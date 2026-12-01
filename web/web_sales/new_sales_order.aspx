@@ -571,7 +571,8 @@
             if (!sv.valid) return { error: sv.error };
             if (String(pv.uom.tum_type_id) !== String(sv.uom.tum_type_id)) return { error: pv.uom.tum_name + " cannot be converted to " + sv.uom.tum_name + "." };
             // price per sales UOM = price per price UOM x (sales UOM factor / price UOM factor)
-            var salesExcl = round2(excl * parseFloat(sv.uom.tum_convertion_fac) / parseFloat(pv.uom.tum_convertion_fac));
+            // Kept at 6 decimals (as the server does) so an inclusive price entered in the sales UOM shows back unchanged; the fields show 2.
+            var salesExcl = round6(excl * parseFloat(sv.uom.tum_convertion_fac) / parseFloat(pv.uom.tum_convertion_fac));
             return { excl: salesExcl, incl: round2(salesExcl * tf), error: "" };
         }
         function specUpdatePrice() {
@@ -646,7 +647,7 @@
                 stock: specItem.stock, tax: specItem.tax, cess: specItem.cess, defUomId: specItem.defUomId, orgPrice: specItem.price, hsn: specItem.hsn,
                 tum_id: parseInt(uomId), uomName: uom ? uom.tum_name : "",
                 no_piece: num(raw.qty), length: num(raw.len), width: num(raw.wid),
-                finalQty: f.qty, price: num(raw.price), discount: d,
+                finalQty: f.qty, price: pc.excl, discount: d,
                 priceEntered: $("#itemSpec_PriceEntered").val(), priceUomId: $("#itemSpec_PriceUom").val(), taxOn: $("#itemSpec_TaxOn").val()
             };
             if (editIndex >= 0) soItems[editIndex] = line; else soItems.push(line);

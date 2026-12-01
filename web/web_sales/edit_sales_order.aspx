@@ -398,7 +398,7 @@
                 if (!pv.valid) return { error: pv.error };
                 if (!sv.valid) return { error: sv.error };
                 if (String(pv.uom.tum_type_id) !== String(sv.uom.tum_type_id)) return { error: pv.uom.tum_name + ' cannot be converted to ' + sv.uom.tum_name + '.' };
-                var excl = round2((s.ptax === 1 ? entered / tf : entered) * parseFloat(sv.uom.tum_convertion_fac) / parseFloat(pv.uom.tum_convertion_fac));
+                var excl = round6((s.ptax === 1 ? entered / tf : entered) * parseFloat(sv.uom.tum_convertion_fac) / parseFloat(pv.uom.tum_convertion_fac));
                 var price = (cfg.taxMethod != 0 && cfg.taxInclusive == 1) ? round6(excl * tf) : excl;
                 return { error: '', excl: excl, incl: round2(excl * tf), price: price };
             }

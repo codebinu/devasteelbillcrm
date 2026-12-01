@@ -2,13 +2,14 @@ using System;
 
 // Price entry of a sales order line (new_sales_order.aspx, edit_sales_order.aspx).
 // The user enters a price per "Price UOM", either tax-inclusive or tax-exclusive. It is converted to the tax-exclusive price per
-// sales UOM of the item (2 decimals) and then stored in the form the order pages and the invoice read sio_price:
+// sales UOM of the item (6 decimals, so that a price entered tax-inclusive is not shifted by rounding; screens show 2) and then stored in the form the order pages and the invoice read sio_price:
 // the exclusive price, or - when the branch prices include tax - that exclusive price plus tax.
 // The entered price, its UOM and its tax mode are kept on the line (sio_price_entered, sio_price_tum_id, sio_price_tax_inclusive)
 // so the line can be edited as it was entered.
 public static class SalesOrderPrice
 {
     const int PriceDecimals = 2;
+    const int SalesPriceDecimals = 6;
 
     // Same divisor the order pages use for a tax-inclusive price (tax, plus cess on the tax).
     public static decimal TaxFactor(decimal tax, decimal cess)
@@ -22,7 +23,7 @@ public static class SalesOrderPrice
         return Math.Round(v, PriceDecimals, MidpointRounding.AwayFromZero);
     }
 
-    // Tax-exclusive price per sales UOM, rounded to 2 decimals. tax / cess must already be zero when the branch has no tax.
+    // Tax-exclusive price per sales UOM, rounded to 6 decimals. tax / cess must already be zero when the branch has no tax.
     // Returns an error text, or null when salesExcl was calculated.
     public static string ToSalesExclusive(decimal entered, bool taxInclusive, decimal tax, decimal cess,
         decimal priceUomFactor, int priceUomType, decimal salesUomFactor, int salesUomType, out decimal salesExcl)
@@ -33,7 +34,7 @@ public static class SalesOrderPrice
         if (salesUomFactor <= 0) return "The conversion factor of the sales unit of measure is missing or invalid.";
         if (priceUomType != salesUomType) return "The price unit of measure cannot be converted to the sales unit of measure.";
         decimal excl = taxInclusive ? Entered(entered) / TaxFactor(tax, cess) : Entered(entered);
-        salesExcl = Math.Round(excl * salesUomFactor / priceUomFactor, PriceDecimals, MidpointRounding.AwayFromZero);
+        salesExcl = Math.Round(excl * salesUomFactor / priceUomFactor, SalesPriceDecimals, MidpointRounding.AwayFromZero);
         return null;
     }
 
