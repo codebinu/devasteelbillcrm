@@ -203,7 +203,8 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
     }
 
     // Unit options for a line: the units that convert into the line's own unit.
-    protected string UomOptions(object lineUomId, object selectedId)
+    // For the Price UOM (isPrice) SQINCH is not offered, unless the line already has it saved.
+    protected string UomOptions(object lineUomId, object selectedId, bool isPrice = false)
     {
         int line, selected;
         int.TryParse(Convert.ToString(lineUomId), out line);
@@ -219,6 +220,8 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
             if (Convert.ToString(u["tum_type_id"]) != typeId || Dec(u["tum_convertion_fac"]) <= 0)
                 continue;
             int id = Convert.ToInt32(u["tum_id"]);
+            if (isPrice && id != selected && string.Equals(Convert.ToString(u["tum_name"]), "SQINCH", StringComparison.OrdinalIgnoreCase))
+                continue;
             sb.Append("<option value=\"").Append(id).Append("\"").Append(id == selected ? " selected=\"selected\"" : "").Append(">")
                 .Append(Enc(u["tum_name"])).Append("</option>");
         }

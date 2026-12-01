@@ -227,7 +227,7 @@
                                                     <td><select class="form-control f-uom"<%= Disabled %>><%= UomOptions(r["tum_id"], r["edit_uom"]) %></select></td>
                                                     <td class="num"><span class="c-final"><%= Num(r["sio_finalqty"]) %></span><span class="row-err"></span><span class="row-note"></span></td>
                                                     <td><%= Enc(r["uom"]) %></td>
-                                                    <td><select class="form-control f-puom"<%= Disabled %>><%= UomOptions(r["tum_id"], r["edit_pe_uom"]) %></select></td>
+                                                    <td><select class="form-control f-puom"<%= Disabled %>><%= UomOptions(r["tum_id"], r["edit_pe_uom"], true) %></select></td>
                                                     <td><select class="form-control f-ptax"<%= Disabled %>><%= TaxOnOptions(r["edit_pe_incl"]) %></select></td>
                                                     <td class="num"><input type="number" min="0" step="0.01" data-dec="2" inputmode="decimal" class="form-control f-pe so-num" value="<%= Money(r["edit_pe"]) %>" data-orig="<%= Enc(r["edit_pe"]) %>"<%= ReadOnly %> /></td>
                                                     <td style="text-align: right;" class="c-sprice"></td>
@@ -562,6 +562,7 @@
                 td().text(UomConversion.findUom(item.uomId).tum_name);
                 var $puom = $('<select class="form-control f-puom"></select>').appendTo(td());
                 $.each(uoms, function (i, u) {
+                    if (String(u.tum_name).toUpperCase() === 'SQINCH') return;
                     $('<option></option>').val(u.tum_id).text(u.tum_name).prop('selected', String(u.tum_id) === String(item.uomId)).appendTo($puom);
                 });
                 $('<select class="form-control f-ptax"><option value="1" selected="selected">Inclusive</option><option value="0">Exclusive</option></select>').appendTo(td());

@@ -520,10 +520,13 @@
             else $d.val("-1");
             var dn = specItem && specItem.defUomId && UomConversion.findUom(specItem.defUomId) ? UomConversion.findUom(specItem.defUomId).tum_name : "";
             $("#itemSpec_FinalQtyUom").text(dn ? " (" + dn + ")" : "");
-            // The Price UOM offers the same units as the UOM dropdown and starts on the item's sales UOM.
+            // The Price UOM offers the same units as the UOM dropdown (except SQINCH) and starts on the item's sales UOM.
             var $p = $("#itemSpec_PriceUom"), prevP = useDefault ? null : $p.val();
             $p.empty().append('<option value="-1">Select</option>');
-            $.each(data, function (i, u) { $p.append($("<option></option>").val(u.tum_id).text(u.tum_name)); });
+            $.each(data, function (i, u) {
+                if (String(u.tum_name).toUpperCase() === "SQINCH") return;
+                $p.append($("<option></option>").val(u.tum_id).text(u.tum_name));
+            });
             if (prevP && $p.find("option[value='" + prevP + "']").length) $p.val(prevP);
             else if (specItem && specItem.defUomId && $p.find("option[value='" + specItem.defUomId + "']").length) $p.val(specItem.defUomId);
             else $p.val("-1");

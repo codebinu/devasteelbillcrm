@@ -971,7 +971,7 @@ function fillItemSpecUom(uom_type) {
             $("#itemSpec_TaxAmount").val(tax.toFixed(2));
             $("#itemSpec_Net").val(net.toFixed(2));
             // Net Purchase Cost = (Taxable Value + Cost With Invoice + Cost Without Invoice + Round Off) / Final Quantity, rounded up to 2 decimals (tax excluded; no line-level round off)
-            $("#itemSpec_NetCost").val(qty > 0 ? (Math.ceil((taxable + costWith + costWithout) / qty * 100 - 1e-9) / 100).toFixed(2) : "");
+            $("#itemSpec_NetCost").val(qty > 0 ? (Math.ceil((taxable + costWithout) / qty * 100 - 1e-9) / 100).toFixed(2) : "");
         }
         $(document).on("input", ".itemspec-decimal, .itemspec-amount", function () {
             var dp = $(this).hasClass("itemspec-amount") ? 2 : 3;
