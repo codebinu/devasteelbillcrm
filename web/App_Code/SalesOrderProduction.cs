@@ -456,7 +456,7 @@ public static partial class SalesOrderStock
             return "This screen allows one production per sales order and " + ctx.DocNo + " already exists. Use Produce in the Reserved Items tab for the rest.";
         inputs = BuildInputs(c, cp, ctx);
         if (inputs.Count == 0)
-            return "Reserve " + Fmt(cp.Required) + " " + cp.UomName + " of " + cp.Name + " for this order in the Reserved Items tab first.";
+            return "Reserve " + cp.Name + " for this order in the Reserved Items tab first.";
         if (!inputs.Any(x => x.issue == null))
             return "The reserved raw material cannot be used: " + inputs[0].issue;
         return null;
@@ -472,7 +472,16 @@ public static partial class SalesOrderStock
             if (!r.IsBomComponent || r.ItemId != cp.ItmId)
                 continue;
             decimal qtySales = r.Quantity * cp.F;
-            decimal implied = cp.PerUnit > 0 ? qtySales / cp.PerUnit : 0m;
+            // Finished quantity this reservation makes, from the figure the procedure gave for this very batch (a manually sized batch covers what is pending).
+            BatchRequirement unit;
+            decimal implied = 0m;
+            string unitIssue = null;
+            if (!cp.Units.TryGetValue(r.BatchId, out unit))
+                unitIssue = "The requirement of this batch could not be calculated.";
+            else if (!unit.ok)
+                unitIssue = unit.message;
+            else
+                implied = unit.mode == "MANUAL" ? c.Needs : (unit.exact > 0 ? qtySales / unit.exact : 0m);
             decimal outBatch = Round6(implied / c.F);
             var row = new ProductionEntryInput
             {
@@ -489,8 +498,10 @@ public static partial class SalesOrderStock
             };
             if (r.BatchBranchId != 0 && r.BatchBranchId != ctx.BranchId)
                 row.issue = "Reserved in another warehouse; this screen produces only in the order's warehouse. Use Produce in the Reserved Items tab, which produces in the warehouse holding the raw material.";
+            else if (unitIssue != null)
+                row.issue = unitIssue;
             else if (implied <= 0)
-                row.issue = "The BOM quantity for this component is not valid.";
+                row.issue = "The quantity this reservation makes could not be calculated.";
             else if (implied - c.Needs > Tolerance)
                 row.issue = "This reservation would produce " + Fmt(implied) + " " + c.UomName + ", more than the " + Fmt(c.Needs) + " " + c.UomName + " pending. Release the surplus in the Reserved Items tab.";
             else if (Math.Round(outBatch, 3) != outBatch)
@@ -549,8 +560,6 @@ public static partial class SalesOrderStock
                     o.componentName = cp.Name;
                     o.componentCode = cp.Code;
                     o.componentUom = cp.UomName;
-                    o.perUnit = R4(cp.PerUnit);
-                    o.requiredRaw = R4(cp.Required);
                 }
             }
             List<ProductionEntryInput> inputs;

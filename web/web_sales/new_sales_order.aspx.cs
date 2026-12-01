@@ -253,21 +253,8 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                 decimal cess = Convert.ToDecimal(d["tp_cess"]);
                 decimal comm = d["itm_commision"] == DBNull.Value ? 0 : Convert.ToDecimal(d["itm_commision"]);
                 decimal qty = it.si_qty.Value;
-                decimal price = it.si_price.Value;
                 decimal rate = it.si_discount_rate ?? 0;
-                decimal basePrice = price;
                 if (taxMethod == 0) { tax = 0; cess = 0; }
-                else if (inclusive == 1)
-                {
-                    if (cess > 0) basePrice = 10000m * price / (10000m + 100m * tax + tax * cess);
-                    else basePrice = price / (tax / 100m + 1m);
-                }
-                decimal real = basePrice * qty;
-                decimal disc = real * rate / 100m;
-                decimal netBase = real - disc;
-                decimal taxAmt = netBase * tax / 100m;
-                taxAmt = taxAmt + taxAmt * cess / 100m;
-                decimal netAmt = netBase + taxAmt;
 
                 // final quantity is always in the item's sales UOM, so the line must be stored with that UOM, not the one entered
                 int salesUom = d["itsv_uom_sales"] == DBNull.Value ? 0 : Convert.ToInt32(d["itsv_uom_sales"]);
@@ -282,6 +269,37 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                     return JsonConvert.SerializeObject(Fail("Sales unit of measure is invalid for " + nm + "."));
                 if (custU.TypeId != salesU.TypeId)
                     return JsonConvert.SerializeObject(Fail("Selected unit of measure cannot be converted to the sales unit for " + nm + "."));
+
+                // The price is recalculated here from what the user entered (price, its UOM and tax mode); the client's si_price is only a fallback.
+                decimal price = it.si_price.Value;
+                if (it.sio_price_entered != null)
+                {
+                    UomInfo priceU;
+                    if (it.sio_price_tum_id == null || !uoms.TryGetValue(it.sio_price_tum_id.Value, out priceU))
+                        return JsonConvert.SerializeObject(Fail("Select a price unit of measure for " + nm + "."));
+                    if (it.sio_price_tax_inclusive != 0 && it.sio_price_tax_inclusive != 1)
+                        return JsonConvert.SerializeObject(Fail("Select whether the price of " + nm + " includes tax."));
+                    decimal salesExcl;
+                    string perr = SalesOrderPrice.ToSalesExclusive(it.sio_price_entered.Value, it.sio_price_tax_inclusive == 1, tax, cess,
+                        priceU.Factor, priceU.TypeId, salesU.Factor, salesU.TypeId, out salesExcl);
+                    if (perr != null)
+                        return JsonConvert.SerializeObject(Fail(nm + ": " + perr));
+                    price = SalesOrderPrice.BranchPrice(salesExcl, taxMethod, inclusive, tax, cess);
+                    it.sio_price_entered = SalesOrderPrice.Entered(it.sio_price_entered.Value);
+                }
+                decimal basePrice = price;
+                if (taxMethod != 0 && inclusive == 1)
+                {
+                    if (cess > 0) basePrice = 10000m * price / (10000m + 100m * tax + tax * cess);
+                    else basePrice = price / (tax / 100m + 1m);
+                }
+                decimal real = basePrice * qty;
+                decimal disc = real * rate / 100m;
+                decimal netBase = real - disc;
+                decimal taxAmt = netBase * tax / 100m;
+                taxAmt = taxAmt + taxAmt * cess / 100m;
+                decimal netAmt = netBase + taxAmt;
+
                 decimal? custLen = it.length > 0 ? it.length : null, custWid = it.width > 0 ? it.width : null;
                 it.sio_length_cust_fraction = custLen;
                 it.sio_width_cust_fraction = custWid;
@@ -354,7 +372,7 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                 if (p.Name.StartsWith("smo_")) p.SetValue(m, null, null);
             foreach (SalesOrderItem it in request.items)
                 foreach (System.Reflection.PropertyInfo p in typeof(SalesOrderItem).GetProperties())
-                    if (p.Name.StartsWith("sio_") && !p.Name.EndsWith("_cust_fraction")) p.SetValue(it, null, null);
+                    if (p.Name.StartsWith("sio_") && !p.Name.EndsWith("_cust_fraction") && !p.Name.StartsWith("sio_price_")) p.SetValue(it, null, null);
 
             JsonSerializerSettings js = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore };
             string orderJson = JsonConvert.SerializeObject(request, js);

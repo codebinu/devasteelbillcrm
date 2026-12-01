@@ -64,6 +64,12 @@ public partial class web_production_start_production : System.Web.UI.Page
     }
 
     [WebMethod]
+    public static BatchRequirementResult CalculateBatchRequirements(int smoId, int sioId, int compItmId, List<BatchRequirementQuery> items)
+    {
+        return ProductionPageService.CalculateBatchRequirements(smoId, sioId, compItmId, items);
+    }
+
+    [WebMethod]
     public static StockActionResult UnreserveItem(int smoId, int sioId, int compItmId)
     {
         return ProductionPageService.Unreserve(smoId, sioId, compItmId);

@@ -198,7 +198,11 @@
                                                     <th>UOM</th>
                                                     <th style="text-align: right;">Final Qty</th>
                                                     <th>Final UOM</th>
-                                                    <th style="text-align: right;">Unit Price</th>
+                                                    <th>Price UOM</th>
+                                                    <th>Tax on Price</th>
+                                                    <th style="text-align: right;">Price</th>
+                                                    <th style="text-align: right;">Sales Price (Excl.)</th>
+                                                    <th style="text-align: right;">Incl. Price</th>
                                                     <th style="text-align: right;">Discount %</th>
                                                     <th style="text-align: right;">Discount</th>
                                                     <th style="text-align: right;">Tax %</th>
@@ -212,6 +216,7 @@
                                                 <tr data-sio-id="<%= Enc(r["sio_id"]) %>" data-itbs-id="<%= Enc(r["itbs_id"]) %>" data-target="<%= Enc(r["tum_id"]) %>"
                                                     data-tax="<%= Raw(r["sio_item_tax"]) %>" data-cess="<%= NumCol(r, "sio_item_cess") %>"
                                                     data-final="<%= Raw(r["sio_finalqty"]) %>" data-total="<%= Raw(r["sio_total"]) %>" data-disc="<%= Raw(r["sio_discount_amount"]) %>"
+                                                    data-price-stored="<%= Raw(r["sio_price"]) %>" data-pe-stored="<%= Enc(r["edit_pe_stored"]) %>"
                                                     data-taxamt="<%= Raw(r["sio_tax_amount"]) %>" data-net="<%= Raw(r["sio_net_amount"]) %>" data-taxable="<%= Enc(r["edit_taxable"]) %>">
                                                     <td class="c-sl"><%= Enc(r["sl"]) %></td>
                                                     <td><%= Enc(r["itm_code"]) %></td>
@@ -222,7 +227,11 @@
                                                     <td><select class="form-control f-uom"<%= Disabled %>><%= UomOptions(r["tum_id"], r["edit_uom"]) %></select></td>
                                                     <td class="num"><span class="c-final"><%= Num(r["sio_finalqty"]) %></span><span class="row-err"></span><span class="row-note"></span></td>
                                                     <td><%= Enc(r["uom"]) %></td>
-                                                    <td class="num"><input type="number" min="0" step="0.01" data-dec="2" inputmode="decimal" class="form-control f-price so-num" value="<%= Money(r["sio_price"]) %>" data-orig="<%= Raw(r["sio_price"]) %>"<%= ReadOnly %> /></td>
+                                                    <td><select class="form-control f-puom"<%= Disabled %>><%= UomOptions(r["tum_id"], r["edit_pe_uom"]) %></select></td>
+                                                    <td><select class="form-control f-ptax"<%= Disabled %>><%= TaxOnOptions(r["edit_pe_incl"]) %></select></td>
+                                                    <td class="num"><input type="number" min="0" step="0.01" data-dec="2" inputmode="decimal" class="form-control f-pe so-num" value="<%= Money(r["edit_pe"]) %>" data-orig="<%= Enc(r["edit_pe"]) %>"<%= ReadOnly %> /></td>
+                                                    <td style="text-align: right;" class="c-sprice"></td>
+                                                    <td style="text-align: right;" class="c-iprice"></td>
                                                     <td class="num"><input type="number" min="0" max="100" step="0.01" data-dec="2" inputmode="decimal" class="form-control f-rate so-num" value="<%= Raw(r["sio_discount_rate"]) %>"<%= ReadOnly %> /></td>
                                                     <td style="text-align: right;" class="c-disc"><%= Money(r["sio_discount_amount"]) %></td>
                                                     <td style="text-align: right;"><%= Raw(r["sio_item_tax"]) %></td>
@@ -232,7 +241,7 @@
                                                 </tr>
                                                 <% } %>
                                                 <% if (Items.Rows.Count == 0) { %>
-                                                <tr><td colspan="16" style="text-align: center">No items found for this sales order.</td></tr>
+                                                <tr><td colspan="20" style="text-align: center">No items found for this sales order.</td></tr>
                                                 <% } %>
                                             </tbody>
                                         </table>
@@ -365,19 +374,44 @@
                     qty: fieldVal($tr.find('.f-qty')),
                     len: req.length ? fieldVal($len) : 0,
                     wid: req.width ? fieldVal($wid) : 0,
-                    priceText: $.trim($tr.find('.f-price').val()),
-                    price: fieldVal($tr.find('.f-price')),
+                    priceText: $.trim($tr.find('.f-pe').val()),
+                    entered: fieldVal($tr.find('.f-pe')),
+                    puom: parseInt($tr.find('.f-puom').val(), 10) || 0,
+                    ptax: parseInt($tr.find('.f-ptax').val(), 10) === 0 ? 0 : 1,
                     rate: num($tr.find('.f-rate').val())
                 };
-                s.sig = [s.uom, s.qty, s.len, s.wid, s.price, s.rate].join('|');
+                s.psig = [s.entered, s.puom, s.ptax].join('|');
+                s.sig = [s.uom, s.qty, s.len, s.wid, s.psig, s.rate].join('|');
                 return s;
+            }
+
+            function round2(v) { return Math.round((v + Number.EPSILON) * 100) / 100; }
+            function round6(v) { return Math.round((v + Number.EPSILON) * 1000000) / 1000000; }
+            function taxFactor(tax, cess) { return 1 + (tax / 100) * (1 + cess / 100); }
+            // Entered price (Price UOM, tax mode) -> tax-exclusive price per sales UOM of the line, and the price in the form the order stores
+            // (the exclusive price, or exclusive plus tax when the branch prices include tax). Same rules as the server.
+            function priceCalc(s, $tr) {
+                var tax = cfg.taxMethod == 0 ? 0 : num($tr.attr('data-tax')), cess = cfg.taxMethod == 0 ? 0 : num($tr.attr('data-cess'));
+                var tf = taxFactor(tax, cess), entered = round2(s.entered);
+                var pv = UomConversion.validate(s.puom), sv = UomConversion.validate($tr.attr('data-target'));
+                if (!s.puom) return { error: 'Select a price UOM.' };
+                if (!pv.valid) return { error: pv.error };
+                if (!sv.valid) return { error: sv.error };
+                if (String(pv.uom.tum_type_id) !== String(sv.uom.tum_type_id)) return { error: pv.uom.tum_name + ' cannot be converted to ' + sv.uom.tum_name + '.' };
+                var excl = round2((s.ptax === 1 ? entered / tf : entered) * parseFloat(sv.uom.tum_convertion_fac) / parseFloat(pv.uom.tum_convertion_fac));
+                var price = (cfg.taxMethod != 0 && cfg.taxInclusive == 1) ? round6(excl * tf) : excl;
+                return { error: '', excl: excl, incl: round2(excl * tf), price: price };
             }
 
             function recalcRow($tr) {
                 var s = readRow($tr);
                 var changed = s.sig !== $tr.data('sig');
+                var priceChanged = s.psig !== $tr.data('psig');
                 var $err = $tr.find('.row-err').text(''), $note = $tr.find('.row-note').text('');
                 $tr.toggleClass('changed', changed).removeClass('invalid');
+                var pc = s.priceText === '' || s.entered < 0 ? { error: 'Enter a valid price.' } : priceCalc(s, $tr);
+                $tr.find('.c-sprice').text(pc.error ? '' : pc.excl.toFixed(2));
+                $tr.find('.c-iprice').text(pc.error ? '' : pc.incl.toFixed(2));
                 var origFinal = num($tr.attr('data-final'));
                 var r = {
                     ok: true, changed: changed, final: origFinal, total: num($tr.attr('data-total')), disc: num($tr.attr('data-disc')),
@@ -390,14 +424,16 @@
                     var msg = '';
                     if (f.error) msg = f.error;
                     else if (f.value === null || !(f.value > 0)) msg = 'Enter a valid quantity.';
-                    else if (s.priceText === '' || s.price < 0) msg = 'Enter a valid price.';
+                    else if (pc.error) msg = pc.error;
                     else if (s.rate < 0 || s.rate > 100) msg = 'Discount must be between 0 and 100.';
                     if (msg) {
                         r.ok = false;
                         $err.text(msg);
                         $tr.addClass('invalid');
                     } else {
-                        var a = lineAmounts(f.value, s.price, s.rate, num($tr.attr('data-tax')), num($tr.attr('data-cess')));
+                        // A line saved before the entry was kept keeps its saved price unless the price is changed (as on the server).
+                        var linePrice = (priceChanged || $tr.attr('data-pe-stored') === '1') ? pc.price : num($tr.attr('data-price-stored'));
+                        var a = lineAmounts(f.value, linePrice, s.rate, num($tr.attr('data-tax')), num($tr.attr('data-cess')));
                         r.final = f.value; r.total = a.total; r.disc = a.disc; r.tax = a.tax; r.net = a.net; r.taxable = a.net - a.tax;
                     }
                 }
@@ -437,7 +473,8 @@
             }
 
             dataRows().each(function () {
-                $(this).data('sig', readRow($(this)).sig);
+                var s0 = readRow($(this));
+                $(this).data('sig', s0.sig).data('psig', s0.psig);
             });
             renumber();
             recalcAll();
@@ -504,7 +541,8 @@
                 }
                 var $tr = $('<tr data-sio-id="0" class="changed"></tr>')
                     .attr('data-itbs-id', item.itbsId).attr('data-target', item.uomId).attr('data-tax', item.tax).attr('data-cess', item.cess)
-                    .attr('data-final', 0).attr('data-total', 0).attr('data-disc', 0).attr('data-taxamt', 0).attr('data-net', 0).attr('data-taxable', 0);
+                    .attr('data-final', 0).attr('data-total', 0).attr('data-disc', 0).attr('data-taxamt', 0).attr('data-net', 0).attr('data-taxable', 0)
+                    .attr('data-price-stored', 0).attr('data-pe-stored', 1);
                 function td(cls) { return $('<td></td>').addClass(cls || '').appendTo($tr); }
                 function numInput(cls, step, dec, value) {
                     return $('<input type="number" min="0" inputmode="decimal" />').addClass('form-control so-num ' + cls)
@@ -522,14 +560,21 @@
                 });
                 $('<span class="c-final"></span>').appendTo(td('num')).after('<span class="row-err"></span><span class="row-note"></span>');
                 td().text(UomConversion.findUom(item.uomId).tum_name);
-                numInput('f-price', '0.01', 2, num(item.price).toFixed(2)).appendTo(td('num'));
+                var $puom = $('<select class="form-control f-puom"></select>').appendTo(td());
+                $.each(uoms, function (i, u) {
+                    $('<option></option>').val(u.tum_id).text(u.tum_name).prop('selected', String(u.tum_id) === String(item.uomId)).appendTo($puom);
+                });
+                $('<select class="form-control f-ptax"><option value="1" selected="selected">Inclusive</option><option value="0">Exclusive</option></select>').appendTo(td());
+                numInput('f-pe', '0.01', 2, num(item.price).toFixed(2)).appendTo(td('num'));
+                td().css('text-align', 'right').addClass('c-sprice');
+                td().css('text-align', 'right').addClass('c-iprice');
                 numInput('f-rate', '0.01', 2, '0').attr('max', 100).appendTo(td('num'));
                 td().css('text-align', 'right').addClass('c-disc');
                 td().css('text-align', 'right').text(item.tax);
                 td().css('text-align', 'right').addClass('c-tax');
                 td().css('text-align', 'right').append('<b class="c-net"></b>');
                 $('<button type="button" class="btn btn-danger btn-xs btn-remove" title="Remove item"><i class="fa fa-trash"></i></button>').appendTo(td());
-                $tr.data('sig', '');
+                $tr.data('sig', '').data('psig', '');
                 $tr.data('specWidth', specWidthFromItem(item));
                 applyRowSpecWidth($tr);
                 $('#itemsTable tbody').append($tr);
@@ -579,10 +624,11 @@
 
                 var lines = [];
                 dataRows().each(function () {
-                    var $tr = $(this), s = readRow($tr);
+                    var $tr = $(this), s = readRow($tr), pc = priceCalc(s, $tr);
                     lines.push({
                         sioId: parseInt($tr.attr('data-sio-id'), 10) || 0, itbsId: parseInt($tr.attr('data-itbs-id'), 10) || 0,
-                        qty: s.qty, length: s.len, width: s.wid, tumIdCust: s.uom, price: s.price, discountRate: s.rate
+                        qty: s.qty, length: s.len, width: s.wid, tumIdCust: s.uom, price: pc.error ? 0 : pc.price,
+                        priceEntered: s.entered, priceUomId: s.puom, priceTaxInclusive: s.ptax, discountRate: s.rate
                     });
                 });
 

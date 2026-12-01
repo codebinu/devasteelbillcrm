@@ -113,6 +113,19 @@ function loadUomTypes() {
         }
 
         // Rows loaded from the grid don't carry the spec width, so fetch it for the item being edited.
+        // Width exactly as stored in the Item Master (e.g. 1.10M); "" when the item has no width spec.
+        function specWidthRaw(item) {
+            if (!item || $.trim(item.itst_name).toLowerCase() !== "width") return "";
+            return $.trim(String(item.itsv_name || "").replace(/&quot;/g, '"'));
+        }
+
+        // Shows the item type (Finished Good / BOM Item) and the Item Master width in the item specification header.
+        function specShowItemInfo() {
+            var k = specItem ? specItem.kind : null;
+            $("#itemSpec_Type").text(!specItem ? "" : k === "finished" ? "Finished Good" : k === "raw" ? "BOM Item" : "Other");
+            $("#itemSpec_DefWidth").text(specItem && specItem.widthRaw ? specItem.widthRaw : "");
+        }
+
         function specFetchSpecWidth(itbsId) {
             var cur = specItem;
             if (!cur || !itbsId) return;
@@ -124,7 +137,12 @@ function loadUomTypes() {
                 dataType: "json",
                 success: function (msg) {
                     var o = JSON.parse(msg.d);
-                    if (specItem === cur && o.length) cur.specWidth = specWidthFromItem(o[0]);
+                    if (specItem === cur && o.length) {
+                        cur.specWidth = specWidthFromItem(o[0]);
+                        cur.widthRaw = specWidthRaw(o[0]);
+                        if (o[0].item_kind) cur.kind = o[0].item_kind;
+                        specShowItemInfo();
+                    }
                 }
             });
         }
@@ -143,31 +161,42 @@ function loadUomTypes() {
             $("#itemSpec_Width").val(val);
         }
 
+        // Purchase rules for the selected UOM and the item kind (finished / raw / other) of the item being entered.
+        function specReq() {
+            var uomId = $("#itemSpec_Uom").val();
+            return UomConversion.getPurchaseRequirements((uomId && uomId != "-1") ? uomId : null, specItem ? specItem.kind : null, $("#itemSpec_TotalKg").val());
+        }
+
         function updateSpecDimLabels() {
             var uomId = $("#itemSpec_Uom").val();
             var name = "";
             if (uomId && uomId != "-1") {
                 name = $.trim($("#itemSpec_Uom option:selected").text());
             }
-            var r = (uomId && uomId != "-1") ? UomConversion.getRequirements(uomId) : { length: false };
-            // Area UOMs take Length/Width in their linear unit: SQMT -> MT, SQFT -> FT, SQINCH -> Inch
+            var r = specReq();
+            // Area UOMs take Length/Width in their linear unit: SQMT -> MT, SQFT -> FT, SQINCH -> Inch; BOM components in KG take metres
             var linear = name;
             if (r.width && name) {
                 var lu = specLinearUnit(name);
                 if (lu) linear = lu;
+            } else if (r.finalFromKg) {
+                linear = "MT";
             }
             var suffix = linear ? " (" + linear + ")" : "";
-            $("label[for='itemSpec_Length']").text("Length/Unit" + suffix);
+            $("label[for='itemSpec_Qty']").text(r.finalFromKg ? "No Of Pieces *" : "No Of Pieces");
+            $("label[for='itemSpec_Length']").text("Length/Unit" + suffix + (r.lengthRequired ? " *" : ""));
             $("label[for='itemSpec_Width']").text("Width/Unit" + suffix);
             var mkg = specMeterKg();
-            $("label[for='itemSpec_TotalKg']").text("Total KG" + (r.length ? " *" : "") + (mkg ? " (Meter KG: " + mkg + ")" : ""));
+            $("label[for='itemSpec_TotalKg']").text("Total KG" + (r.kgRequired ? " *" : "") + (mkg ? " (Meter KG: " + mkg + ")" : ""));
         }
 
         function specApplyFieldRules() {
-            var uomId = $("#itemSpec_Uom").val();
-            var req = (uomId && uomId != "-1") ? UomConversion.getRequirements(uomId) : { length: false, width: true, kg: true };
-            $("#itemSpec_Length,#itemSpec_TotalKg").prop("disabled", false);
-            $("#itemSpec_Width").prop("disabled", !req.width);
+            var r = specReq(), uomId = $("#itemSpec_Uom").val();
+            // Finished Goods don't use Total KG; Length and Width follow the UOM as before
+            $("#itemSpec_Length").prop("disabled", false);
+            $("#itemSpec_TotalKg").prop("disabled", r.noKg);
+            if (r.noKg) $("#itemSpec_TotalKg").val("");
+            $("#itemSpec_Width").prop("disabled", !!(uomId && uomId != "-1" && !r.width));
         }
 
         // Length is entered in the selected UOM's linear unit (Length UOM itself; SQMT -> metres, SQFT -> feet); returns metres or null.
@@ -192,13 +221,22 @@ function loadUomTypes() {
             return len;
         }
 
-        // Meter KG = Total KG / (Qty x Length in metres), 3 decimals; "" unless Length and Total KG are valid.
-        function specMeterKg() {
-            var len = parseFloat($("#itemSpec_Length").val()), kg = parseFloat($("#itemSpec_TotalKg").val());
+        // Total Length (m) = Quantity x Length/Unit (for a KGS UOM the Length/Unit is already the length, so it is not multiplied);
+        // Meter KG = Total KG / Total Length, 3 decimals; "" unless Length and Total KG are valid.
+        // Meter KG is information only - the stock quantity of KG items is the Total KG.
+        function specTotalLengthM() {
+            var len = parseFloat($("#itemSpec_Length").val());
             var qty = parseFloat($("#itemSpec_Qty").val());
-            if (!(qty > 0)) qty = 1;
-            var m = (len > 0 && kg > 0) ? specLengthInMetres(len, $("#itemSpec_Uom").val()) : null;
-            var v = (m > 0) ? kg / (qty * m) : NaN;
+            var uomId = $("#itemSpec_Uom").val();
+            var wt = UomConversion.getTypeByName("Weight"), u = (uomId && uomId != "-1") ? UomConversion.findUom(uomId) : null;
+            if (!(qty > 0) || (u && wt && String(u.tum_type_id) === String(wt.tumt_id))) qty = 1;
+            var m = len > 0 ? specLengthInMetres(len, uomId) : null;
+            return (m > 0) ? qty * m : 0;
+        }
+        function specMeterKg() {
+            var kg = parseFloat($("#itemSpec_TotalKg").val());
+            var total = specTotalLengthM();
+            var v = (kg > 0 && total > 0) ? kg / total : NaN;
             return isFinite(v) ? v.toFixed(3) : "";
         }
 
@@ -212,12 +250,14 @@ function loadUomTypes() {
                 $e.text("");
                 return;
             }
-            var r = UomConversion.calculateFinalQuantity({
+            var r = UomConversion.calculatePurchaseQuantity({
                 uomId: uomId,
+                kind: specItem ? specItem.kind : null,
                 targetUomId: specItem ? specItem.defUomId : null,
                 quantity: $("#itemSpec_Qty").val(),
                 length: $("#itemSpec_Length").val(),
-                width: $("#itemSpec_Width").val()
+                width: $("#itemSpec_Width").val(),
+                totalKg: $("#itemSpec_TotalKg").val()
             });
             if (r.error || r.value === null) {
                 $f.val("");
@@ -662,6 +702,7 @@ function fillItemSpecUom(uom_type) {
 			specApplyFieldRules();
 			updateSpecDimLabels();
 			specShowDefUom("");
+			specShowItemInfo();
 			$("#itemSpec_Taxable,#itemSpec_TaxAmount,#itemSpec_Net").val("");
 			$("#tblPurchaseItems tr.spec-editing")
 			setSpecAction("Add");
@@ -681,7 +722,7 @@ function fillItemSpecUom(uom_type) {
 				success: function (msg) {
 					var obj = JSON.parse(msg.d);
 					specResetForm();
-					specItem = { id: id, itm_id: obj[0].itm_id, cess: parseFloat(obj[0].tp_cess) || 0 };
+					specItem = { id: id, itm_id: obj[0].itm_id, cess: parseFloat(obj[0].tp_cess) || 0, kind: obj[0].item_kind || "other" };
 					itemSpecPopulate(obj[0]);
 					$("#itemNames").val("");
 					var defId = String(obj[0].itsv_uom_purchase);
@@ -715,7 +756,7 @@ function fillItemSpecUom(uom_type) {
 
 		function specCollect() {
 			var d = {
-				id: specItem.id, itm_id: specItem.itm_id, cess: specItem.cess,
+				id: specItem.id, itm_id: specItem.itm_id, cess: specItem.cess, kind: specItem.kind,
 				code: $("#itemSpec_Code").text(), name: $("#itemSpec_Name").text(),
 				hsn: $("#itemSpec_Hsn").text(), taxPerc: $("#itemSpec_TaxPerc").text(),
 				uom: $("#itemSpec_Uom").val(),
@@ -728,8 +769,9 @@ function fillItemSpecUom(uom_type) {
 		}
 
 		function specLoad(d) {
-			specItem = { id: d.id, itm_id: d.itm_id, cess: d.cess, defUomId: d.defUomId, defUomName: d.defUomName };
+			specItem = { id: d.id, itm_id: d.itm_id, cess: d.cess, kind: d.kind, defUomId: d.defUomId, defUomName: d.defUomName };
 			specShowDefUom(d.defUomName);
+			specShowItemInfo();
 			$("#itemSpec_Code").text(d.code);
 			$("#itemSpec_Name").text(d.name);
 			$("#itemSpec_Hsn").text(d.hsn);
@@ -813,25 +855,13 @@ function fillItemSpecUom(uom_type) {
 			}
 			var d = specCollect();
 			if (d.uom && d.uom != "-1") {
-				var req = UomConversion.getRequirements(d.uom);
-				var uomName = specUomName(d.uom);
-				if (req.length && !(parseFloat(d.Length) > 0)) {
-					alert("Length is required for " + uomName);
-					$("#itemSpec_Length").focus();
-					return;
-				}
-				if (req.width && !(parseFloat(d.Width) > 0)) {
-					alert("Width is required for " + uomName);
-					$("#itemSpec_Width").focus();
-					return;
-				}
-				if (req.length && !(parseFloat(d.TotalKg) > 0)) {
-					alert("Total KG is required for " + uomName);
-					$("#itemSpec_TotalKg").focus();
-					return;
-				}
-				if (req.length && !(parseFloat(d.FinalQty) > 0)) {
-					alert($.trim($("#itemSpec_FinalQtyErr").text()) || "Final quantity could not be calculated. Check the quantity, length and width");
+				var bad = UomConversion.validatePurchaseLine({
+					uomId: d.uom, kind: d.kind, uomName: specUomName(d.uom), quantity: d.Qty,
+					length: d.Length, width: d.Width, totalKg: d.TotalKg, finalQty: d.FinalQty
+				});
+				if (bad) {
+					alert(bad.message || $.trim($("#itemSpec_FinalQtyErr").text()) || "Final quantity could not be calculated. Check the quantity, length and width");
+					$("#itemSpec_" + bad.field).focus();
 					return;
 				}
 			}
@@ -907,7 +937,8 @@ function fillItemSpecUom(uom_type) {
             $("#itemSpec_TaxPerc").text(isNaN(rate) ? "" : rate);
             $("#itemSpec_SysBatch").text("");
             $("#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_TotalKg,#itemSpec_FinalQty,#itemSpec_Discount,#itemSpec_CostWith,#itemSpec_CostWithout,#itemSpec_VendorBatch,#itemSpec_NetCost").val("");
-            if (specItem) specItem.specWidth = specWidthFromItem(item);
+            if (specItem) { specItem.specWidth = specWidthFromItem(item); specItem.widthRaw = specWidthRaw(item); }
+            specShowItemInfo();
             if (specItem && specItem.specWidth) $("#itemSpec_Width").val(specItem.specWidth.text);
             var pp = parseFloat(item.itbs_purchase_price);
             $("#itemSpec_Price").val(isNaN(pp) ? "" : specRoundTo(pp, 2));
@@ -929,7 +960,9 @@ function fillItemSpecUom(uom_type) {
             }
             var amount = real * qty;
             var discAmt = amount * disc / 100;
-            var taxable = amount - discAmt;
+            // Cost With Invoice is billed on the invoice, so it is part of the Taxable Value
+            var costWith = itemSpecNum("#itemSpec_CostWith"), costWithout = itemSpecNum("#itemSpec_CostWithout");
+            var taxable = amount - discAmt + costWith;
             var tax = taxable * rate / 100;
             if (cess > 0) tax += tax * cess / 100;
             var net = taxable + tax;
@@ -937,8 +970,8 @@ function fillItemSpecUom(uom_type) {
             $("#itemSpec_Taxable").val(taxable.toFixed(2));
             $("#itemSpec_TaxAmount").val(tax.toFixed(2));
             $("#itemSpec_Net").val(net.toFixed(2));
-            var costQty = itemSpecNum("#itemSpec_Qty") || qty;
-            $("#itemSpec_NetCost").val(costQty > 0 ? ((net + itemSpecNum("#itemSpec_CostWithout")) / costQty).toFixed(2) : "");
+            // Net Purchase Cost = (Taxable Value + Cost With Invoice + Cost Without Invoice + Round Off) / Final Quantity, rounded up to 2 decimals (tax excluded; no line-level round off)
+            $("#itemSpec_NetCost").val(qty > 0 ? (Math.ceil((taxable + costWith + costWithout) / qty * 100 - 1e-9) / 100).toFixed(2) : "");
         }
         $(document).on("input", ".itemspec-decimal, .itemspec-amount", function () {
             var dp = $(this).hasClass("itemspec-amount") ? 2 : 3;
@@ -948,8 +981,7 @@ function fillItemSpecUom(uom_type) {
             this.value = v;
         });
         $(document).on("input", ".itemspec-calc", itemSpecCalc);
-        $(document).on("input", "#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width", function () { specRecalcFinal(); itemSpecCalc(); });
-        $(document).on("input", "#itemSpec_TotalKg", updateSpecDimLabels);
+        $(document).on("input", "#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_TotalKg", function () { specRecalcFinal(); itemSpecCalc(); });
         $(document).on("change", "#itemSpec_Uom", function () { specApplySpecWidth(); specRecalcFinal(); itemSpecCalc(); });
         $(document).on("change", "#warehousediv", function () { $(this).attr("title", $.trim($(this).find("option:selected").text())); });
         // Default purchase date follows the selected warehouse's branch time zone (not the browser clock); a date the user picked is left alone.
@@ -2443,9 +2475,13 @@ function fillItemSpecUom(uom_type) {
                                 <div class="col-md-2 col-sm-6 col-xs-12 form-group"><label>HSN Code</label><div><label id="itemSpec_Hsn" style="font-weight: bold;color:#1e99c7"></label></div></div>
                 <div class="col-md-2 col-sm-6 col-xs-12 form-group"><label>Tax Percentage</label><div><label id="itemSpec_TaxPerc" style="font-weight: bold;color:#1e99c7"></label></div></div>
             </div>
+            <div class="row">
+                <div class="col-md-2 col-sm-6 col-xs-12 form-group"><label>Item Type</label><div><label id="itemSpec_Type" style="font-weight: bold;color:#1e99c7"></label></div></div>
+                <div class="col-md-2 col-sm-6 col-xs-12 form-group"><label>Default Width</label><div><label id="itemSpec_DefWidth" style="font-weight: bold;color:#1e99c7"></label></div></div>
+            </div>
             <hr />
             <div class="row">
-                <div class="col-md-2 col-sm-6 col-xs-12 form-group"><label for="itemSpec_Qty">Quantity</label><input type="text" class="form-control itemspec-decimal itemspec-calc" id="itemSpec_Qty" /></div>
+                <div class="col-md-2 col-sm-6 col-xs-12 form-group"><label for="itemSpec_Qty">No Of Pieces</label><input type="text" class="form-control itemspec-decimal itemspec-calc" id="itemSpec_Qty" /></div>
                 <div class="col-md-2 col-sm-6 col-xs-12 form-group">
                     <label for="itemSpec_Uom">UOM</label>
                     <select class="form-control" id="itemSpec_Uom"><option value="-1">Select</option></select>

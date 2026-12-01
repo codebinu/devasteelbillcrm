@@ -123,7 +123,7 @@ public static partial class SalesOrderStock
                     row.canPickFinished = r.canPick;
                     row.canUnreserveFinished = r.canUnreserve;
                     row.raw = r.bom;
-                    row.rawReady = r.bom.Count > 0 && r.bom.All(b => b.issue == null && b.reserved + 0.0005m >= b.required);
+                    row.rawReady = r.bom.Count > 0 && r.bom.All(b => b.issue == null && b.complete);
                     row.message = r.bomNote ?? r.message;
 
                     if (r.needsProduction <= 0)

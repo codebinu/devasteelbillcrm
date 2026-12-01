@@ -147,6 +147,11 @@ public class SalesOrderItem
     public decimal? sio_price { get; set; }
     public decimal? si_price { get; set; }
 
+    // The price as entered by the user: per Price UOM, tax-inclusive (1) or tax-exclusive (0). sio_price is derived from them.
+    public decimal? sio_price_entered { get; set; }
+    public int? sio_price_tum_id { get; set; }
+    public int? sio_price_tax_inclusive { get; set; }
+
     public decimal? sio_total { get; set; }
     public decimal? si_total { get; set; }
 

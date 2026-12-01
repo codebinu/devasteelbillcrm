@@ -292,6 +292,32 @@ and production is refused (never silently approximated).
 Assumptions to confirm: `itbh_kg` is the weight of the *whole* line (so 3 coils × 69 m with 600 kg gives 2.899 kg/m); the batch's weight-to-quantity ratio is uniform, so partial consumption
 reduces weight and length proportionally; a `Spec Width` without a unit is metres and one ≥ 10 without a unit is rejected as ambiguous.
 
+## 12b. Batch-dependent raw-material reservation (`usp_CalculateBOMRequiredQty`)
+
+Raw material is no longer reserved with a pre-calculated quantity. In the **Reserve Raw Material** picker (sales order page and Production page) no requirement is shown until the user ticks a batch;
+each ticked batch is then calculated on its own by the stored procedure [`usp_CalculateBOMRequiredQty`](usp_CalculateBOMRequiredQty.sql) (read-only; run the script once on the database).
+Path: picker → `CalculateBatchRequirements` web method → `SalesOrderStock.CalculateRequirements` ([`SalesOrderStockBatchRequirement.cs`](web/App_Code/SalesOrderStockBatchRequirement.cs)) → procedure. No formula exists in C# or JavaScript.
+
+| Finished UOM category | BOM UOM category | Result |
+|---|---|---|
+| Area (SQMT) | Weight (KG) | AUTO: `batch kg ÷ (pieces × length m) ÷ width m × qty` |
+| Length (METER) | Weight (KG) | AUTO: `batch kg ÷ (pieces × length m) × qty` |
+| Weight | Weight | AUTO: qty |
+| Count (NOS) | Count (NOS) | AUTO: qty |
+| anything else | | MANUAL: the user enters the quantity in the BOM item's UOM |
+
+**Override:** when the finished good's UOM is `KGS` or `NOS`, the table above is skipped: AUTO `SUM(tbl_item_master_bom.itmbi_qty) × qty` (per finished unit, no conversion, no batch measurement), and the BOM line multiplier is 1 (`Comp.BomQtyFromProc`).
+
+Units come from `tbl_item_uom_type` / `tbl_item_uom.tum_convertion_fac` (no hard-coded ids). `tbl_item_batch` has a single UOM column (`tum_id`) that describes the length: Length UOM → its factor,
+Area UOM → √factor, otherwise metres; `itbh_kg` is taken as KG and `itbh_no_piece` as pieces. Nothing is written to batch or item tables.
+On save, `ReserveBatches` calls the procedure again for every raw-material batch (`BatchQty.finishedQty` carries the finished quantity the batch covers): a stale or edited AUTO quantity is refused,
+MANUAL quantities are validated against the batch's free stock. The reservation row (`tbl_item_batchstock_reserve`) stores the quantity per batch; the original batch values are untouched.
+The one-click **Reserve** button is no longer offered for raw materials.
+No requirement is estimated or shown before reservation: the **Reserved Items** grid and the Produce window show only what is reserved and a status — *Not reserved*, *Partly reserved*
+(covers X of Y) or *Fully reserved*. Coverage is worked out per reserved batch with the same procedure (`quantity ÷ per-unit figure of that batch`); a batch reserved with a manually entered quantity counts as covering the run.
+**Produce** (and its preview) charge each reserved batch with its own per-unit figure from the procedure, so what is consumed always matches what was reserved; the BOM line multiplier (number of BOM lines of
+a batch-calculated material, or the fixed BOM quantity) scales the procedure's result. The older `BomConsumption` engine (section 12a) is no longer used for reserving, planning or producing.
+
 ## 13. Workflow diagram
 
 ```mermaid

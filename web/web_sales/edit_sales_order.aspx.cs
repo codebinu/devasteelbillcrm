@@ -119,7 +119,8 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
                 + "(select u.tum_name from tbl_item_uom u where u.tum_id=sio.tum_id limit 1) as uom "
                 + "from tbl_sales_items_order sio where sio.smo_id=@id order by sio.row_no",
                 new MySqlParameter[] { new MySqlParameter("@id", smoId) });
-            string[] extra = { "sl", "edit_qty", "edit_length", "edit_width", "edit_qty_raw", "edit_length_raw", "edit_width_raw", "edit_uom", "edit_taxable" };
+            string[] extra = { "sl", "edit_qty", "edit_length", "edit_width", "edit_qty_raw", "edit_length_raw", "edit_width_raw", "edit_uom", "edit_taxable",
+                "edit_pe", "edit_pe_uom", "edit_pe_incl", "edit_pe_stored" };
             foreach (string col in extra)
                 Items.Columns.Add(col, typeof(string));
 
@@ -138,6 +139,11 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
                 r["edit_width_raw"] = b.Width > 0 ? Raw(b.Width) : "";
                 r["edit_uom"] = b.TumCust.ToString();
                 r["edit_taxable"] = Raw(hasTaxable ? Dec(r["sio_tax_excluded_total"]) : Dec(r["sio_net_amount"]) - Dec(r["sio_tax_amount"]));
+                EditPriceEntry pe = SalesOrderEdit.PriceEntryOf(r, Items, TaxMethod, TaxInclusive);
+                r["edit_pe"] = Raw(pe.Entered);
+                r["edit_pe_uom"] = pe.UomId.ToString();
+                r["edit_pe_incl"] = pe.Inclusive.ToString();
+                r["edit_pe_stored"] = pe.Stored ? "1" : "0";
                 ItemsQty += Dec(r["sio_finalqty"]);
             }
 
@@ -217,6 +223,14 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
                 .Append(Enc(u["tum_name"])).Append("</option>");
         }
         return sb.ToString();
+    }
+
+    // Tax mode of the entered price.
+    protected string TaxOnOptions(object inclusive)
+    {
+        bool incl = Convert.ToString(inclusive) != "0";
+        return "<option value=\"1\"" + (incl ? " selected=\"selected\"" : "") + ">Inclusive</option>"
+            + "<option value=\"0\"" + (incl ? "" : " selected=\"selected\"") + ">Exclusive</option>";
     }
 
     static decimal Dec(object o)

@@ -132,7 +132,8 @@
                 var d = parseInt($(this).data("dec"), 10), v = this.value, i = v.indexOf(".");
                 if (i >= 0 && v.length - i - 1 > d) this.value = v.substring(0, i + 1 + d);
             });
-            $(document).on("input", "#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_Price,#itemSpec_Discount", function () { specRecalc(); });
+            $(document).on("input", "#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_PriceEntered,#itemSpec_Discount", function () { specRecalc(); });
+            $(document).on("change", "#itemSpec_PriceUom,#itemSpec_TaxOn", function () { specRecalc(); });
             $(document).on("change", "#itemSpec_Uom", function () { specApplySpecWidth(); specRecalc(); });
             renderItems();
         });
@@ -492,7 +493,8 @@
             $("#itemSpec_Stock").text(qty3(it.stock) + (du && du.tum_name ? " " + du.tum_name : ""));
             $("#itemSpec_TaxPerc").text(taxMethod == 0 ? 0 : it.tax);
             $("#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_Discount").val("");
-            $("#itemSpec_Price").val(amt2(it.price));
+            $("#itemSpec_PriceEntered").val(amt2(it.price));
+            $("#itemSpec_TaxOn").val("1");
             $("#btnSpecAdd").html('<i class="fa fa-plus"></i> Add Item');
             fillUom(true);
             specApplySpecWidth();
@@ -502,10 +504,11 @@
         function clearSpec() {
             specItem = null; editIndex = -1;
             $("#itemSpec_Name,#itemSpec_Code,#itemSpec_Stock,#itemSpec_TaxPerc,#itemSpec_Hsn,#itemSpec_DefUom").text("");
-            $("#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_Discount,#itemSpec_Price,#itemSpec_FinalQty,#itemSpec_Net").val("");
+            $("#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_Discount,#itemSpec_PriceEntered,#itemSpec_Price,#itemSpec_PriceIncl,#itemSpec_FinalQty,#itemSpec_Net,#itemSpec_Taxable,#itemSpec_TaxPct,#itemSpec_TaxAmt").val("");
+            $("#itemSpec_TaxOn").val("1");
             $("#btnSpecAdd").html('<i class="fa fa-plus"></i> Add Item');
             fillUom();
-            $("#itemSpec_FinalQtyErr,#itemSpec_LineErr,#itemSpec_SqftPrice,#itemSpec_SqftPriceDisc").text("");
+            $("#itemSpec_FinalQtyErr,#itemSpec_LineErr,#itemSpec_PriceErr,#itemSpec_PriceEnteredUom,#itemSpec_SalesPriceUom,#itemSpec_InclPriceUom,#itemSpec_SqftPrice,#itemSpec_SqftPriceDisc").text("");
         }
         function fillUom(useDefault) {
             var $d = $("#itemSpec_Uom"), prev = useDefault ? null : $d.val(), data = uomData;
@@ -517,6 +520,13 @@
             else $d.val("-1");
             var dn = specItem && specItem.defUomId && UomConversion.findUom(specItem.defUomId) ? UomConversion.findUom(specItem.defUomId).tum_name : "";
             $("#itemSpec_FinalQtyUom").text(dn ? " (" + dn + ")" : "");
+            // The Price UOM offers the same units as the UOM dropdown and starts on the item's sales UOM.
+            var $p = $("#itemSpec_PriceUom"), prevP = useDefault ? null : $p.val();
+            $p.empty().append('<option value="-1">Select</option>');
+            $.each(data, function (i, u) { $p.append($("<option></option>").val(u.tum_id).text(u.tum_name)); });
+            if (prevP && $p.find("option[value='" + prevP + "']").length) $p.val(prevP);
+            else if (specItem && specItem.defUomId && $p.find("option[value='" + specItem.defUomId + "']").length) $p.val(specItem.defUomId);
+            else $p.val("-1");
         }
         // returns {qty, error}
         function calcFinal(o) {
@@ -536,6 +546,45 @@
             var ta = nb * tax / 100; ta = ta + ta * cess / 100;
             return { total: rnd(real), disc: rnd(disc), tax: rnd(ta), net: rnd(nb + ta) };
         }
+        // The Price field is always tax-exclusive; the server and the other order pages read the stored price in the branch's own form,
+        // so a tax-inclusive branch gets the exclusive price grossed up (and divided back to the same exclusive value by lineAmounts / the server).
+        function taxFactor(tax, cess) { return 1 + (tax / 100) * (1 + cess / 100); }
+        function round2(v) { return Math.round((v + Number.EPSILON) * 100) / 100; }
+        function round6(v) { return Math.round((v + Number.EPSILON) * 1000000) / 1000000; }
+        function storedPrice(exclPrice, tax, cess) {
+            if (taxMethod != 0 && taxInclusive == 1) return round6(exclPrice * taxFactor(tax, cess));
+            return exclPrice;
+        }
+        // Converts the entered price (Price UOM, tax mode) to the tax-exclusive price per item sales UOM. Returns { excl, incl, error } or null when no price is entered.
+        function specComputePrice() {
+            var raw = $("#itemSpec_PriceEntered").val();
+            if (raw === "" || isNaN(parseFloat(raw)) || parseFloat(raw) < 0) return null;
+            var entered = parseFloat(raw), tax = taxMethod == 0 ? 0 : num(specItem.tax), cess = taxMethod == 0 ? 0 : num(specItem.cess);
+            var tf = taxFactor(tax, cess), excl = $("#itemSpec_TaxOn").val() === "1" ? entered / tf : entered;
+            var pUom = $("#itemSpec_PriceUom").val();
+            if (!pUom || pUom == "-1") return { error: "Select a price UOM." };
+            var pv = UomConversion.validate(pUom), sv = UomConversion.validate(specItem.defUomId);
+            if (!pv.valid) return { error: pv.error };
+            if (!sv.valid) return { error: sv.error };
+            if (String(pv.uom.tum_type_id) !== String(sv.uom.tum_type_id)) return { error: pv.uom.tum_name + " cannot be converted to " + sv.uom.tum_name + "." };
+            // price per sales UOM = price per price UOM x (sales UOM factor / price UOM factor)
+            var salesExcl = round2(excl * parseFloat(sv.uom.tum_convertion_fac) / parseFloat(pv.uom.tum_convertion_fac));
+            return { excl: salesExcl, incl: round2(salesExcl * tf), error: "" };
+        }
+        function specUpdatePrice() {
+            // Names the unit each price is per, so the entered price and the sales UOM prices are not mixed up.
+            var pu = UomConversion.findUom($("#itemSpec_PriceUom").val()), su = UomConversion.findUom(specItem.defUomId);
+            $("#itemSpec_PriceEnteredUom").text(pu && pu.tum_name ? " (per " + pu.tum_name + ")" : "");
+            $("#itemSpec_SalesPriceUom,#itemSpec_InclPriceUom").text(su && su.tum_name ? " / " + su.tum_name : "");
+            var p = specComputePrice(), $err = $("#itemSpec_PriceErr").text("");
+            if (!p || p.error) {
+                $("#itemSpec_Price,#itemSpec_PriceIncl").val("");
+                if (p) $err.text(p.error);
+                return;
+            }
+            $("#itemSpec_Price").val(amt2(p.excl));
+            $("#itemSpec_PriceIncl").val(amt2(p.incl));
+        }
         // Price is per the item's sales UOM; for area UOMs (SQMT, SQFT, SQINCH) show the same price per square foot.
         function specUpdateSqftPrice() {
             var $l = $("#itemSpec_SqftPrice").text(""), $d = $("#itemSpec_SqftPriceDisc").text("");
@@ -554,6 +603,7 @@
         }
         function specRecalc() {
             if (!specItem) return;
+            specUpdatePrice();
             specUpdateSqftPrice();
             var uomId = $("#itemSpec_Uom").val();
             var req = (uomId && uomId != "-1") ? UomConversion.getRequirements(uomId) : { length: false, width: false };
@@ -562,8 +612,11 @@
             var f = calcFinal({ uomId: uomId, defUomId: specItem.defUomId, quantity: $("#itemSpec_Qty").val(), length: $("#itemSpec_Length").val(), width: $("#itemSpec_Width").val() });
             $("#itemSpec_FinalQty").val(f.qty > 0 ? qty3(f.qty) : "");
             $("#itemSpec_FinalQtyErr").text(f.error);
-            var a = lineAmounts(f.qty, num($("#itemSpec_Price").val()), num($("#itemSpec_Discount").val()), num(specItem.tax), num(specItem.cess));
+            var a = lineAmounts(f.qty, storedPrice(num($("#itemSpec_Price").val()), taxMethod == 0 ? 0 : num(specItem.tax), taxMethod == 0 ? 0 : num(specItem.cess)), num($("#itemSpec_Discount").val()), num(specItem.tax), num(specItem.cess));
             $("#itemSpec_Net").val(f.qty > 0 ? amt2(a.net) : "");
+            $("#itemSpec_Taxable").val(f.qty > 0 ? amt2(a.net - a.tax) : "");
+            $("#itemSpec_TaxAmt").val(f.qty > 0 ? amt2(a.tax) : "");
+            $("#itemSpec_TaxPct").val(taxMethod == 0 ? 0 : num(specItem.tax));
         }
         function addOrUpdateItem() {
             var $e = $("#itemSpec_LineErr");
@@ -572,6 +625,8 @@
             var uomId = $("#itemSpec_Uom").val();
             if (!uomId || uomId == "-1") { $e.text("Select a unit of measure."); return; }
             var raw = { qty: $("#itemSpec_Qty").val(), len: $("#itemSpec_Length").val(), wid: $("#itemSpec_Width").val(), price: $("#itemSpec_Price").val(), disc: $("#itemSpec_Discount").val() };
+            var pc = specComputePrice();
+            if (pc && pc.error) { $e.text(pc.error); return; }
             var f = calcFinal({ uomId: uomId, defUomId: specItem.defUomId, quantity: raw.qty, length: raw.len, width: raw.wid });
             if (f.error) { $e.text(f.error); return; }
             if (!(f.qty > 0)) { $e.text("Enter a valid quantity."); return; }
@@ -588,7 +643,8 @@
                 stock: specItem.stock, tax: specItem.tax, cess: specItem.cess, defUomId: specItem.defUomId, orgPrice: specItem.price, hsn: specItem.hsn,
                 tum_id: parseInt(uomId), uomName: uom ? uom.tum_name : "",
                 no_piece: num(raw.qty), length: num(raw.len), width: num(raw.wid),
-                finalQty: f.qty, price: num(raw.price), discount: d
+                finalQty: f.qty, price: num(raw.price), discount: d,
+                priceEntered: $("#itemSpec_PriceEntered").val(), priceUomId: $("#itemSpec_PriceUom").val(), taxOn: $("#itemSpec_TaxOn").val()
             };
             if (editIndex >= 0) soItems[editIndex] = line; else soItems.push(line);
             clearSpec();
@@ -608,7 +664,8 @@
             fillUom();
             $("#itemSpec_Uom").val(l.tum_id);
             $("#itemSpec_Qty").val(l.no_piece || ""); $("#itemSpec_Length").val(l.length || ""); $("#itemSpec_Width").val(l.width || "");
-            $("#itemSpec_Price").val(amt2(l.price)); $("#itemSpec_Discount").val(l.discount || "");
+            $("#itemSpec_PriceEntered").val(l.priceEntered); $("#itemSpec_PriceUom").val(l.priceUomId); $("#itemSpec_TaxOn").val(l.taxOn);
+            $("#itemSpec_Discount").val(l.discount || "");
             $("#btnSpecAdd").html('<i class="fa fa-check"></i> Update Item');
             specRecalc();
             $("html,body").animate({ scrollTop: $("#itemSpec_Panel").offset().top - 80 }, 200);
@@ -625,7 +682,7 @@
             var $b = $("#tblSoItems tbody").empty(), t = { total: 0, disc: 0, tax: 0, net: 0 };
             if (!soItems.length) $b.append('<tr><td colspan="13" class="text-center text-muted">No items added</td></tr>');
             $.each(soItems, function (i, l) {
-                var a = lineAmounts(l.finalQty, l.price, l.discount, num(l.tax), num(l.cess));
+                var a = lineAmounts(l.finalQty, storedPrice(l.price, num(l.tax), num(l.cess)), l.discount, num(l.tax), num(l.cess));
                 t.total += a.total; t.disc += a.disc; t.tax += a.tax; t.net += a.net;
                 var dims = l.length ? qty3(l.length) : "";
                 var fu = l.defUomId && UomConversion.findUom(l.defUomId), finalUom = fu && fu.tum_name ? " " + esc(fu.tum_name) : "";
@@ -661,7 +718,8 @@
                 return {
                     row_no: i, itbs_id: l.itbs_id, itm_id: l.itm_id, itm_name: l.name, tum_id: l.defUomId, tum_id_cust: l.tum_id,
                     no_piece: l.no_piece, length: l.length, width: l.width,
-                    si_qty: l.finalQty, si_price: l.price, si_discount_rate: l.discount
+                    si_qty: l.finalQty, si_price: storedPrice(l.price, num(l.tax), num(l.cess)), si_discount_rate: l.discount,
+                    sio_price_entered: num(l.priceEntered), sio_price_tum_id: parseInt(l.priceUomId, 10), sio_price_tax_inclusive: parseInt(l.taxOn, 10)
                 };
             });
             return {
@@ -822,15 +880,26 @@
                                         </div>
                                     </div>
                                     <div class="row">
-                                        <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Qty">Quantity</label><input type="number" class="form-control so-num" id="itemSpec_Qty" min="0" step="0.001" data-dec="3" inputmode="decimal" /></div>
+                                        <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Qty">No. Of. Pieces</label><input type="number" class="form-control so-num" id="itemSpec_Qty" min="0" step="0.001" data-dec="3" inputmode="decimal" /></div>
                                         <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Uom">UOM</label><select class="form-control" id="itemSpec_Uom"><option value="-1">Select</option></select></div>
                                         <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Length">Length</label><input type="number" class="form-control so-num" id="itemSpec_Length" min="0" step="0.001" data-dec="3" inputmode="decimal" /></div>
                                         <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Width">Width</label><input type="number" class="form-control so-num" id="itemSpec_Width" min="0" step="0.001" data-dec="3" inputmode="decimal" /></div>
                                     </div>
                                     <div class="row">
                                         <div class="col-sm-3 col-xs-6 form-group"><label>Final Qty<span id="itemSpec_FinalQtyUom"></span></label><input type="number" class="form-control" id="itemSpec_FinalQty" readonly="readonly" tabindex="-1" /><small id="itemSpec_FinalQtyErr" class="so-err"></small></div>
-                                        <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Price">Price</label><input type="number" class="form-control so-num" id="itemSpec_Price" min="0" step="0.01" data-dec="2" inputmode="decimal" /></div>
+                                        <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_PriceUom">Price UOM</label><select class="form-control" id="itemSpec_PriceUom"><option value="-1">Select</option></select><small id="itemSpec_PriceErr" class="so-err"></small></div>
+                                        <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_TaxOn">Tax on Price</label><select class="form-control" id="itemSpec_TaxOn"><option value="1" selected="selected">Inclusive</option><option value="0">Exclusive</option></select></div>
+                                        <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_PriceEntered">Price<span id="itemSpec_PriceEnteredUom"></span></label><input type="number" class="form-control so-num" id="itemSpec_PriceEntered" min="0" step="0.01" data-dec="2" inputmode="decimal" /></div>
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Price">Sales Price (Excl.)<span id="itemSpec_SalesPriceUom"></span></label><input type="number" class="form-control" id="itemSpec_Price" step="any" readonly="readonly" tabindex="-1" /></div>
+                                        <div class="col-sm-3 col-xs-6 form-group"><label>Incl. Price<span id="itemSpec_InclPriceUom"></span></label><input type="number" class="form-control" id="itemSpec_PriceIncl" readonly="readonly" tabindex="-1" /></div>
                                         <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Discount">Discount %</label><input type="number" class="form-control so-num" id="itemSpec_Discount" min="0" max="100" step="0.01" data-dec="2" inputmode="decimal" /></div>
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-sm-3 col-xs-6 form-group"><label>Taxable Value</label><input type="number" class="form-control" id="itemSpec_Taxable" readonly="readonly" tabindex="-1" /></div>
+                                        <div class="col-sm-3 col-xs-6 form-group"><label>Tax %</label><input type="number" class="form-control" id="itemSpec_TaxPct" readonly="readonly" tabindex="-1" /></div>
+                                        <div class="col-sm-3 col-xs-6 form-group"><label>Tax Amount</label><input type="number" class="form-control" id="itemSpec_TaxAmt" readonly="readonly" tabindex="-1" /></div>
                                         <div class="col-sm-3 col-xs-6 form-group"><label>Line Net</label><input type="number" class="form-control" id="itemSpec_Net" readonly="readonly" tabindex="-1" /></div>
                                     </div>
                                     <div class="so-err" id="itemSpec_LineErr" style="margin-bottom: 8px;"></div>
@@ -858,7 +927,7 @@
                             <div class="x_content" style="overflow-x: auto;">
                                 <table class="table table-striped table-bordered" id="tblSoItems">
                                     <thead>
-                                        <tr><th>#</th><th>Code</th><th>Item</th><th>UOM</th><th>Qty</th><th>Length</th><th>Final Qty</th><th>Price</th><th>Disc</th><th>Tax %</th><th>Tax</th><th>Net</th><th></th></tr>
+                                        <tr><th>#</th><th>Code</th><th>Item</th><th>UOM</th><th>Qty</th><th>Length</th><th>Final Qty</th><th>Price (Excl)</th><th>Disc</th><th>Tax %</th><th>Tax</th><th>Net</th><th></th></tr>
                                     </thead>
                                     <tbody></tbody>
                                 </table>

@@ -26,6 +26,15 @@ public class ReservedBomComponent
     public decimal surplus;
     // Calculation method name when the quantity is worked out from the batch weight/length instead of a fixed BOM quantity (empty otherwise).
     public string method;
+    // Raw materials are reserved batch by batch, so no requirement is estimated here: covered is the finished quantity (sales UOM) the reserved
+    // batches can make, coverTarget the quantity to produce, complete whether the reservation is enough, manual that a batch was sized by hand.
+    public bool byBatch;
+    public decimal covered;
+    public decimal coverTarget;
+    public bool complete;
+    public bool manual;
+    // A reserved batch that could not be calculated (missing weight / length ...); shown next to the status.
+    public string problem;
     public List<ReservedAllocation> allocations = new List<ReservedAllocation>();
 }
 
@@ -52,6 +61,9 @@ public class BatchQty
 {
     public int batchId;
     public decimal qty;
+    // Raw-material (BOM component) reservations only: the finished quantity (sales UOM) this batch was calculated for. The server recalculates the
+    // requirement from it with usp_CalculateBOMRequiredQty, so a stale or edited calculation is never saved.
+    public decimal finishedQty;
 }
 
 // Production quantity the user chose for an order line (sales UOM).
@@ -96,6 +108,11 @@ public class ReserveOptionsResult
     public decimal required;
     public decimal reservedThis;
     public decimal remaining;
+    // Raw material: the quantity is worked out per selected batch (CalculateRequirements), so required/remaining are not sent.
+    // finishedQty is the production quantity (finishedUom) the batches are to cover.
+    public bool batchCalc;
+    public decimal finishedQty;
+    public string finishedUom;
     public List<WarehouseOption> warehouses = new List<WarehouseOption>();
 }
 
@@ -272,6 +289,8 @@ public static partial class SalesOrderStock
         public int ItmId, ItbsId;
         public string Name, UomName;
         public decimal F, Remaining, Free;
+        // Times the BOM uses a raw material per finished unit (see MultOf).
+        public decimal Mult = 1m;
         public bool IsComponent;
     }
 
@@ -298,10 +317,18 @@ public static partial class SalesOrderStock
         public string Name, Code, UomName, Issue;
         public decimal PerUnit, Required, Free, F, Reserved;
         public bool Enough;
+        // Reservation coverage (see ComputeCoverage): finished quantity the reserved batches can make, whether it reaches the quantity to produce,
+        // and whether any reserved batch was sized by hand.
+        public Dictionary<int, BatchRequirement> Units = new Dictionary<int, BatchRequirement>();
+        public decimal Covered;
+        public string Problem;
+        public bool Complete, HasManual;
         // Dynamic (batch-calculated) component: Method is the BOM consumption method and Multiplier the summed BOM quantity (raw-material layers per unit).
         public string Method;
         public decimal Multiplier;
         public bool HasFixedLine;
+        // Finished good sold in KGS/NOS: usp_CalculateBOMRequiredQty already returns the whole BOM quantity per finished unit, so no multiplier applies.
+        public bool BomQtyFromProc;
         public bool Dynamic { get { return BomConsumption.IsDynamic(Method); } }
         public List<Batch> Batches = new List<Batch>();
     }
@@ -331,6 +358,8 @@ public static partial class SalesOrderStock
         public Dictionary<int, List<Batch>> Batches = new Dictionary<int, List<Batch>>();
         public List<ResRow> Reservations = new List<ResRow>();
         public List<OwnRes> Own = new List<OwnRes>();
+        // Per-batch requirement of one finished unit from usp_CalculateBOMRequiredQty (see UnitOf), filled on first use.
+        public Dictionary<int, BatchRequirement> Units = new Dictionary<int, BatchRequirement>();
 
         public IEnumerable<OwnRes> OwnOnItem(int itmId, int sioId)
         {
@@ -410,6 +439,8 @@ public static partial class SalesOrderStock
             if (c.Error != null)
                 throw new StockException(c.Error);
             Target t = ResolveTarget(c, compItmId);
+            if (t.IsComponent)
+                throw new StockException("Choose the batch to reserve " + t.Name + " from: its required quantity is calculated from the selected batch.");
             decimal reservable = Floor3(Math.Min(t.Remaining, t.Free));
             if (reservable <= 0)
                 throw new StockException(Floor3(t.Remaining) <= 0
@@ -467,6 +498,11 @@ public static partial class SalesOrderStock
                 throw new StockException(c.Error);
             Target t = ResolveTarget(c, compItmId);
 
+            // Raw material: the quantity depends on the selected batch, so it is recalculated for every batch before anything is locked or saved.
+            var autoBatches = new HashSet<int>();
+            if (t.IsComponent)
+                ApplyBatchRequirements(l, t, allocations, wanted, autoBatches);
+
             decimal total = wanted.Values.Sum();
             // Reserving more than the remaining requirement is allowed as long as every selected batch has enough free stock (validated below).
             var ps = new List<MySqlParameter>();
@@ -503,7 +539,7 @@ public static partial class SalesOrderStock
                 decimal asked = wanted[id];
                 if (asked > free * t.F + Tolerance)
                     throw new StockException("Batch " + no + " has only " + Fmt(free * t.F) + " " + t.UomName + " available, but " + Fmt(asked) + " was requested.");
-                decimal take = Math.Min(Floor3(asked / t.F), free);
+                decimal take = Math.Min(autoBatches.Contains(id) ? Ceil3(Round6(asked / t.F)) : Floor3(asked / t.F), free);
                 if (take <= 0)
                     throw new StockException("The quantity entered for batch " + no + " is too small to reserve.");
                 plan.Add(new KeyValuePair<int, decimal>(id, take));
@@ -555,6 +591,15 @@ public static partial class SalesOrderStock
             result.reservedThis = R4(t.IsComponent ? c.Comps.First(x => x.ItmId == t.ItmId).Reserved : c.This);
             result.remaining = R4(Math.Max(0m, t.Remaining));
             result.required = R4(result.reservedThis + result.remaining);
+            if (t.IsComponent)
+            {
+                // The raw-material requirement depends on the batch the user selects, so it is not worked out (or shown) before that.
+                result.batchCalc = true;
+                result.finishedQty = R6(c.ProduceQty);
+                result.finishedUom = c.UomName;
+                result.remaining = 0m;
+                result.required = 0m;
+            }
 
             var byBranch = new Dictionary<int, WarehouseOption>();
             foreach (DataRow r in db.SelectQueryForTransaction("select distinct tis.branch_id,tb.branch_name from tbl_itembranch_stock tis "
@@ -721,7 +766,7 @@ public static partial class SalesOrderStock
             throw new StockException(cp.Name + ": " + cp.Issue + ".");
         if (c.ProduceQty <= 0)
             throw new StockException("No production is required for this item, so raw material cannot be reserved.");
-        return new Target { ItmId = cp.ItmId, ItbsId = cp.ItbsId, Name = cp.Name, UomName = cp.UomName, F = cp.F, Remaining = Math.Max(0m, cp.Required - cp.Reserved), Free = cp.Free, IsComponent = true };
+        return new Target { ItmId = cp.ItmId, ItbsId = cp.ItbsId, Name = cp.Name, UomName = cp.UomName, F = cp.F, Remaining = 0m, Free = cp.Free, Mult = MultOf(cp), IsComponent = true };
     }
 
     sealed class LockedReservation
@@ -773,13 +818,6 @@ public static partial class SalesOrderStock
                 }
             });
         return rows;
-    }
-
-    // Raw material (batch UOM) a component needs for qty finished units (sales UOM). Rounded up to the 3 decimals a reservation row can hold,
-    // so the reservation that is left is exact and the batch quantity is reduced by exactly what the reservation gives up.
-    static decimal ComponentNeed(Comp cp, decimal qty)
-    {
-        return Ceil3(cp.PerUnit * qty / cp.F);
     }
 
     // Finished quantity (sales UOM) already produced for the line in one warehouse.
@@ -878,7 +916,7 @@ public static partial class SalesOrderStock
                 foreach (Take u in used)
                     InsertLedger(db, now, staffId, u.Row.ItbsId, itpmId, warehouseId, u.Row.BatchId, u.Qty, 0m, u.Row.Cost,
                         "Raw material consumed for production #" + docNo + " (sales order #" + smoId + ")"
-                        + (u.Factor != null ? ": " + Fmt(u.Kg) + " kg at " + Fmt(u.Factor.KgPerMetre) + " kg/m" : ""));
+                        + (u.Factor != null && u.Factor.KgPerMetre > 0 ? ": " + Fmt(u.Kg) + " kg at " + Fmt(u.Factor.KgPerMetre) + " kg/m" : ""));
             }
 
             decimal unitCost = outQty > 0 ? totalCost / outQty : 0m;
@@ -891,8 +929,8 @@ public static partial class SalesOrderStock
                 InsertReservation(db, newBatchId, reserveQty, sioId, now, staffId);
             SalesOrderStatus.TryUpdateSalesOrderStatus(db, smoId, staffId);
 
-            string usage = string.Join("; ", plans.Where(p => p.Takes.Any(t => t.Factor != null)).Select(p => p.C.Name + " " + Fmt(p.Takes.Sum(t => t.Kg)) + " kg ("
-                + string.Join(", ", p.Takes.Select(t => "batch " + t.Row.BatchNo + " " + Fmt(t.Kg) + " kg")) + ")"));
+            string usage = string.Join("; ", plans.Select(p => p.C.Name + " " + Fmt(p.Takes.Sum(t => t.Kg)) + " " + p.C.UomName + " ("
+                + string.Join(", ", p.Takes.Select(t => "batch " + t.Row.BatchNo + " " + Fmt(t.Kg) + " " + p.C.UomName)) + ")"));
 
             return "Produced " + Fmt(qty) + " " + c.UomName + " of " + l.Name + " in the " + warehouse + " warehouse (production #" + docNo + ")"
                 + (reserveQty > 0 ? " and reserved " + Fmt(reserveQty * c.F) + " " + c.UomName + " for this order." : "; it was added to finished stock.")
@@ -900,9 +938,10 @@ public static partial class SalesOrderStock
         });
     }
 
-    // Raw material one production run of qty (sales UOM) takes from the line's reservations in one warehouse, batch by batch. Fixed BOM lines use the BOM
-    // quantity; batch-calculated lines use each reserved batch's own weight and length. Throws a StockException with a readable message when anything
-    // needed is missing or too small. forUpdate locks the reservation rows (production); a preview reads them without locking.
+    // Raw material one production run of qty (sales UOM) takes from the line's reservations in one warehouse, batch by batch. Every reserved batch is
+    // charged with the figure usp_CalculateBOMRequiredQty gives for that batch (the same one used when it was reserved), and the consumption is booked against
+    // the batch it came from. Throws a StockException with a readable message when anything needed is missing or too small. forUpdate locks the
+    // reservation rows (production); a preview reads them without locking.
     static List<ComponentPlan> BuildProductionPlans(mySqlConnection db, Snapshot s, Line l, Calc c, int sioId, int warehouseId, string warehouse, decimal qty, bool forUpdate)
     {
         var plans = new List<ComponentPlan>();
@@ -911,28 +950,7 @@ public static partial class SalesOrderStock
             if (cp.Issue != null)
                 throw new StockException(cp.Name + ": " + cp.Issue + ".");
             var plan = new ComponentPlan { C = cp, Rows = LockWarehouseReservations(db, sioId, cp.ItmId, warehouseId, forUpdate) };
-            decimal reserved = plan.Rows.Sum(x => x.Qty);
-            if (cp.Dynamic)
-                PlanDynamic(s, l, c, plan, qty, warehouse);
-            else
-            {
-                if (cp.PerUnit <= 0)
-                    throw new StockException(cp.Name + ": the BOM quantity is not valid.");
-                plan.Need = ComponentNeed(cp, qty);
-                if (plan.Need > reserved)
-                    throw new StockException(reserved <= 0
-                        ? cp.Name + " is not reserved for this order in the " + warehouse + " warehouse."
-                        : "Only " + Fmt(reserved * cp.F) + " " + cp.UomName + " of " + cp.Name + " is reserved in the " + warehouse + " warehouse, but " + Fmt(plan.Need * cp.F) + " " + cp.UomName + " is needed to produce " + Fmt(qty) + " " + c.UomName + ".");
-                decimal left = plan.Need;
-                foreach (LockedReservation row in plan.Rows)
-                {
-                    if (left <= 0)
-                        break;
-                    decimal take = Math.Min(left, row.Qty);
-                    plan.Takes.Add(new Take { Row = row, Qty = take });
-                    left -= take;
-                }
-            }
+            PlanFromBatches(s, l, c, plan, qty, warehouse);
             plans.Add(plan);
         }
         if (plans.Count == 0)
@@ -940,42 +958,48 @@ public static partial class SalesOrderStock
         return plans;
     }
 
-    // Calculates the take from each reserved batch on its own weight and length, so batches of the same material with different weight-to-length
-    // ratios are each charged correctly and the consumption is booked against the batch it came from.
-    static void PlanDynamic(Snapshot s, Line l, Calc c, ComponentPlan plan, decimal qty, string warehouse)
+    static void PlanFromBatches(Snapshot s, Line l, Calc c, ComponentPlan plan, decimal qty, string warehouse)
     {
         Comp cp = plan.C;
-        FinishedBasis fb = FinishedBasisOf(s, l);
-        if (fb.Error != null)
-            throw new StockException(cp.Name + ": " + fb.Error + ".");
-        if (cp.Multiplier <= 0)
-            throw new StockException(cp.Name + ": the BOM quantity is not valid.");
-        decimal? baseQty = Conv(s, qty, l.SalesTum, fb.BaseTum);
-        if (!baseQty.HasValue)
-            throw new StockException("Invalid UOM conversion between the quantity to produce and the calculation unit.");
         if (plan.Rows.Count == 0)
             throw new StockException(cp.Name + " is not reserved for this order in the " + warehouse + " warehouse.");
-
-        AllocationResult a = BomConsumption.Allocate(cp.Method, DynamicInput(l, cp, fb), ReservationSlices(plan.Rows), baseQty.Value, 3);
-        if (a.Errors.Count > 0)
-            throw new StockException(string.Join(" ", a.Errors));
-        if (a.Shortfall > 0)
+        decimal left = qty;
+        foreach (LockedReservation row in plan.Rows)
         {
-            decimal madeBase = baseQty.Value - a.Shortfall;
-            decimal? made = Conv(s, madeBase, fb.BaseTum, l.SalesTum);
-            throw new StockException("The " + cp.Name + " reserved in the " + warehouse + " warehouse is enough for only " + Fmt(made ?? 0m) + " " + c.UomName
-                + " (calculated from the weight and length of each reserved batch), but " + Fmt(qty) + " " + c.UomName + " is to be produced.");
-        }
-        plan.Need = a.TotalBatchQty;
-        foreach (BatchAllocation row in a.Rows)
-        {
-            decimal? finished = Conv(s, row.FinishedUnits, fb.BaseTum, l.SalesTum);
+            if (left <= 0)
+                break;
+            BatchRequirement u = UnitOf(s, l, cp, row.BatchId);
+            if (!u.ok)
+                throw new StockException(cp.Name + ": " + u.message);
+            decimal finished, batchQty;
+            if (u.mode == "MANUAL")
+            {
+                // Sized by hand when reserving: the whole reserved quantity goes into this run.
+                finished = left;
+                batchQty = row.Qty;
+            }
+            else
+            {
+                decimal perUnitBatch = u.exact / cp.F;
+                decimal capacity = perUnitBatch > 0 ? row.Qty / perUnitBatch : 0m;
+                finished = Math.Min(left, capacity);
+                if (finished <= 0)
+                    continue;
+                batchQty = finished >= capacity ? row.Qty : Math.Min(row.Qty, Ceil3(finished * perUnitBatch));
+            }
+            decimal inBom = batchQty * cp.F;
             plan.Takes.Add(new Take
             {
-                Row = (LockedReservation)row.Slice.Tag, Qty = row.BatchQty, Factor = row.Factor,
-                Finished = finished ?? 0m, Kg = row.Kg, Metres = row.Metres
+                Row = row, Qty = batchQty,
+                Factor = new ConsumptionFactor { Method = BatchMethodName, KgPerMetre = u.meterKg, KgPerUnit = u.mode == "MANUAL" ? 0m : u.exact },
+                Finished = finished, Kg = inBom, Metres = u.meterKg > 0 ? inBom / u.meterKg : 0m
             });
+            left -= finished;
         }
+        if (left > Tolerance / 10m)
+            throw new StockException("The " + cp.Name + " reserved in the " + warehouse + " warehouse is enough for only " + Fmt(qty - left) + " " + c.UomName
+                + " (calculated for each reserved batch), but " + Fmt(qty) + " " + c.UomName + " is to be produced.");
+        plan.Need = plan.Takes.Sum(t => t.Qty);
     }
 
     // Read-only calculation of what producing qty in one warehouse would consume, for display before the production is confirmed.
@@ -1014,7 +1038,7 @@ public static partial class SalesOrderStock
                 var m = new ProductionPreviewMaterial
                 {
                     itmId = p.C.ItmId, name = p.C.Name, code = p.C.Code, uom = p.C.UomName,
-                    method = p.C.Dynamic ? BomConsumption.Describe(p.C.Method) : "",
+                    method = BatchMethodName,
                     required = R4(p.Takes.Sum(t => t.Qty) * p.C.F),
                     kg = R4(p.Takes.Sum(t => t.Kg)),
                     metres = R4(p.Takes.Sum(t => t.Metres))
@@ -1177,7 +1201,7 @@ public static partial class SalesOrderStock
     static decimal Ceil6(decimal d) { return Math.Ceiling(d * 1000000m) / 1000000m; }
     static decimal R4(decimal d) { return Math.Round(d, 4, MidpointRounding.AwayFromZero); }
     static decimal R6(decimal d) { return Math.Round(d, 6, MidpointRounding.AwayFromZero); }
-    static string Fmt(decimal d) { return Math.Round(d, 3, MidpointRounding.AwayFromZero).ToString("0.###"); }
+    static string Fmt(decimal d) { return Math.Round(d, 3, MidpointRounding.AwayFromZero).ToString("0.000"); }
 
     static IEnumerable<Batch> Fifo(IEnumerable<Batch> batches)
     {
@@ -1492,10 +1516,12 @@ public static partial class SalesOrderStock
             if (cp.Issue != null)
                 issues.Add(cp.Name + ": " + cp.Issue);
             else if (!cp.Enough)
-                issues.Add(cp.Name + " short by " + Fmt(cp.Required - cp.Free - cp.Reserved) + " " + cp.UomName);
+                issues.Add(cp.Name + (cp.Reserved > 0
+                    ? " is reserved for only " + Fmt(cp.Covered) + " of " + Fmt(c.ProduceQty) + " " + c.UomName
+                    : " is not reserved") + (cp.Problem != null ? " (" + cp.Problem + ")" : ""));
         }
         if (issues.Count > 0)
-            c.ProduceIssue = "Insufficient raw material - " + string.Join("; ", issues) + ".";
+            c.ProduceIssue = "Reserve the raw material first - " + string.Join("; ", issues) + ".";
         return c;
     }
 
@@ -1539,41 +1565,37 @@ public static partial class SalesOrderStock
                     .OrderByDescending(o => o.Priority).ThenBy(o => o.B.Created == null ? 1 : 0).ThenBy(o => o.B.Created, StringComparer.Ordinal).ThenBy(o => o.B.Id).ToList();
                 decimal reservedSales = rows.Sum(o => o.Qty) * cp.F;
                 var batchRows = rows.Select(o => new ReservedAllocation { batchId = o.B.Id, branchId = o.B.BranchId, warehouse = wp.warehouse, batchNo = o.B.No, qty = R4(o.Qty * cp.F), uom = cp.UomName, status = "Reserved", priority = o.Priority }).ToList();
-                decimal supports;
-                if (cp.Dynamic)
+                decimal supports = 0m;
+                // What the reserved batches can make is the sum of what each one can make on its own figures from the procedure.
+                for (int i = 0; i < rows.Count; i++)
                 {
-                    // What the reserved batches can make is the sum of what each one can make on its own weight-to-length ratio.
-                    supports = 0m;
-                    FinishedBasis fb = FinishedBasisOf(s, l);
-                    decimal? baseUnit = fb.Error == null ? Conv(s, 1m, l.SalesTum, fb.BaseTum) : null;
-                    if (baseUnit.HasValue && baseUnit.Value > 0)
+                    BatchRequirement u = UnitOf(s, l, cp, rows[i].B.Id);
+                    if (!u.ok)
                     {
-                        ConsumptionInput tpl = DynamicInput(l, cp, fb);
-                        for (int i = 0; i < rows.Count; i++)
-                        {
-                            ConsumptionFactor f = BomConsumption.Calculate(cp.Method, BomConsumption.ForBatch(tpl, rows[i].B.Profile()));
-                            if (!f.Ok)
-                            {
-                                foreach (string e in f.Errors)
-                                    if (!missing.Contains(e))
-                                        missing.Add(e);
-                                continue;
-                            }
-                            decimal makes = BomConsumption.Capacity(f, rows[i].Qty) / baseUnit.Value;
-                            batchRows[i].kgPerMetre = R4(f.KgPerMetre);
-                            batchRows[i].kgPerUnit = R4(f.KgPerUnit * baseUnit.Value);
-                            batchRows[i].makes = R4(makes);
-                            supports += makes;
-                        }
+                        if (!missing.Contains(u.message))
+                            missing.Add(u.message);
+                        continue;
                     }
+                    decimal makes;
+                    if (u.mode == "MANUAL")
+                    {
+                        // Sized by hand when reserving: it can cover whatever is still to be produced.
+                        makes = c.ProduceQty;
+                    }
+                    else
+                    {
+                        makes = u.exact > 0 ? rows[i].Qty * cp.F / u.exact : 0m;
+                        batchRows[i].kgPerMetre = R4(u.meterKg);
+                        batchRows[i].kgPerUnit = R4(u.exact);
+                    }
+                    batchRows[i].makes = R4(makes);
+                    supports += makes;
                 }
-                else
-                    supports = cp.PerUnit > 0 ? reservedSales / cp.PerUnit : 0m;
                 wp.materials.Add(new WarehouseProductionMaterial
                 {
-                    itmId = cp.ItmId, name = cp.Name, code = cp.Code, uom = cp.UomName, perUnit = R4(cp.PerUnit),
+                    itmId = cp.ItmId, name = cp.Name, code = cp.Code, uom = cp.UomName, perUnit = 0m,
                     reserved = R4(reservedSales), supports = R4(supports),
-                    method = cp.Dynamic ? BomConsumption.Describe(cp.Method) : "",
+                    method = BatchMethodName,
                     batches = batchRows
                 });
                 if (reservedSales <= 0)
@@ -1640,7 +1662,7 @@ public static partial class SalesOrderStock
             }
             if (!byItem.TryGetValue(b.InputItm, out cp))
             {
-                cp = new Comp { ItmId = b.InputItm, ItbsId = b.InputItbsId, Name = b.Name, Code = b.Code, UomName = UomName(s, b.InputSalesTum) };
+                cp = new Comp { ItmId = b.InputItm, ItbsId = b.InputItbsId, Name = b.Name, Code = b.Code, UomName = UomName(s, b.InputSalesTum), BomQtyFromProc = UsesBomQty(c.UomName) };
                 byItem[b.InputItm] = cp;
                 c.Comps.Add(cp);
                 decimal? f = Conv(s, 1m, b.InputPurchaseTum > 0 ? b.InputPurchaseTum : b.InputSalesTum, b.InputSalesTum);
@@ -1687,158 +1709,18 @@ public static partial class SalesOrderStock
             cp.Batches = s.BatchesOf(cp.ItbsId);
             cp.Free = cp.Batches.Sum(x => x.Free) * cp.F;
             cp.Reserved = s.OwnQty(cp.ItmId, c.L.SioId) * cp.F;
-            if (cp.Dynamic)
-            {
-                ApplyDynamic(s, c, cp);
-                if (cp.Issue != null)
-                    continue;
-            }
-            else
-                cp.Required = cp.PerUnit * c.ProduceQty;
-            cp.Enough = Ceil6(cp.Required) <= cp.Free + cp.Reserved;
+            // The requirement of a raw material depends on the batch it is taken from, so none is estimated: what counts is whether the batches
+            // already reserved (each calculated on its own) can make the quantity to produce.
+            cp.Required = 0m;
+            var problems = new List<string>();
+            ComputeCoverage(s, c.L, cp, c.ProduceQty, problems);
+            cp.Enough = cp.Complete;
+            if (problems.Count > 0 && !cp.Complete)
+                cp.Problem = string.Join(" ", problems);
         }
     }
 
-    // ---- Batch-based consumption (see BomConsumption) ----
-
-    // What the finished good's sales UOM measures (Length / Area), the unit the calculation runs in and the Item Master width, resolved once per line.
-    sealed class FinishedBasis
-    {
-        public ConsumptionBasis Basis;
-        public decimal? Width;
-        public int BaseTum;
-        public string Error;
-    }
-
-    static FinishedBasis FinishedBasisOf(Snapshot s, Line l)
-    {
-        var fb = new FinishedBasis();
-        Uom u;
-        if (l.SalesTum <= 0 || !s.Uoms.TryGetValue(l.SalesTum, out u))
-        {
-            fb.Error = "The sales UOM of " + l.Name + " is not defined, so its raw-material consumption cannot be calculated";
-            return fb;
-        }
-        UomCategory cat;
-        if (!s.UomCategories.TryGetValue(u.TypeId, out cat))
-        {
-            fb.Error = "The category of the sales UOM " + u.Name + " is not configured";
-            return fb;
-        }
-        fb.Basis = BomConsumption.BasisOf(cat.Name);
-        if (fb.Basis == ConsumptionBasis.Unsupported)
-        {
-            fb.Error = "The sales UOM of " + l.Name + " (" + u.Name + ") is a " + cat.Name + " unit; the batch-based calculation needs a Length or Area unit";
-            return fb;
-        }
-        Uom def;
-        if (cat.DefaultUomId <= 0 || !s.Uoms.TryGetValue(cat.DefaultUomId, out def))
-        {
-            fb.Error = "No default UOM is configured for the " + cat.Name + " category";
-            return fb;
-        }
-        string unitIssue = BomConsumption.CheckBaseUnit(fb.Basis, def.Name);
-        if (unitIssue != null)
-        {
-            fb.Error = unitIssue.TrimEnd('.');
-            return fb;
-        }
-        fb.BaseTum = def.Id;
-        if (fb.Basis == ConsumptionBasis.Area)
-        {
-            decimal width;
-            string why;
-            if (string.IsNullOrWhiteSpace(l.WidthText))
-                fb.Error = "The width of " + l.Name + " is not configured in the Item Master (Spec Width); it is needed to convert square metres to raw-material length";
-            else if (!BomConsumption.TryParseMetres(l.WidthText, out width, out why))
-                fb.Error = "The Spec Width of " + l.Name + " in the Item Master is invalid: " + why;
-            else
-                fb.Width = width;
-        }
-        return fb;
-    }
-
-    static ConsumptionInput DynamicInput(Line l, Comp cp, FinishedBasis fb)
-    {
-        return new ConsumptionInput { FinishedName = l.Name, MaterialName = cp.Name, Basis = fb.Basis, FinishedWidthMetres = fb.Width, Multiplier = cp.Multiplier };
-    }
-
-    // The batches a requirement estimate is spread over: what the line already holds reserved (in its priority order), then free stock first-in-first-out.
-    static List<BatchSlice> EstimateSlices(Snapshot s, Line l, Comp cp)
-    {
-        var list = new List<BatchSlice>();
-        foreach (OwnRes o in s.OwnOnItem(cp.ItmId, l.SioId).Where(x => x.Qty > 0)
-            .OrderByDescending(x => x.Priority).ThenBy(x => x.B.Created == null ? 1 : 0).ThenBy(x => x.B.Created, StringComparer.Ordinal).ThenBy(x => x.B.Id))
-            list.Add(new BatchSlice { Batch = o.B.Profile(), AvailableQty = o.Qty, Tag = o.B });
-        foreach (Batch b in Fifo(cp.Batches))
-            if (b.Free > 0)
-                list.Add(new BatchSlice { Batch = b.Profile(), AvailableQty = b.Free, Tag = b });
-        return list;
-    }
-
-    // Requirement of a batch-calculated component for the production quantity, taken batch by batch. It is an estimate until the raw material is
-    // reserved: the real figures are recalculated from the batches actually reserved when production runs.
-    static void ApplyDynamic(Snapshot s, Calc c, Comp cp)
-    {
-        FinishedBasis fb = FinishedBasisOf(s, c.L);
-        if (fb.Error != null)
-        {
-            cp.Issue = fb.Error;
-            return;
-        }
-        if (cp.Multiplier <= 0)
-        {
-            cp.Issue = "The BOM quantity must be greater than zero";
-            return;
-        }
-        decimal? baseQty = Conv(s, c.ProduceQty, c.L.SalesTum, fb.BaseTum);
-        decimal? baseUnit = Conv(s, 1m, c.L.SalesTum, fb.BaseTum);
-        if (!baseQty.HasValue || !baseUnit.HasValue)
-        {
-            cp.Issue = "Invalid UOM conversion for the finished item";
-            return;
-        }
-        List<BatchSlice> slices = EstimateSlices(s, c.L, cp);
-        if (slices.Count == 0)
-        {
-            cp.Issue = "No batch of " + cp.Name + " has stock, so the requirement cannot be calculated from batch weight and length";
-            return;
-        }
-        ConsumptionInput tpl = DynamicInput(c.L, cp, fb);
-        AllocationResult alloc = BomConsumption.Allocate(cp.Method, tpl, slices, baseQty.Value, 3);
-        ConsumptionFactor reference = alloc.Rows.Count > 0 ? alloc.Rows[0].Factor : null;
-        if (reference == null)
-        {
-            // Nothing is needed (zero quantity) or nothing could be calculated: use the first usable batch to show the rate.
-            var errors = new List<string>(alloc.Errors);
-            foreach (BatchSlice sl in slices)
-            {
-                ConsumptionFactor f = BomConsumption.Calculate(cp.Method, BomConsumption.ForBatch(tpl, sl.Batch));
-                if (f.Ok)
-                {
-                    reference = f;
-                    break;
-                }
-                foreach (string e in f.Errors)
-                    if (!errors.Contains(e))
-                        errors.Add(e);
-            }
-            if (reference == null)
-            {
-                cp.Issue = string.Join(" ", errors);
-                return;
-            }
-        }
-        // Batches that cannot be calculated are skipped here (they are reported when production is previewed or run), so one batch without a
-        // recorded weight does not block planning from the others.
-        cp.PerUnit = reference.BatchQtyPerUnit * baseUnit.Value * cp.F;
-        cp.Required = (alloc.TotalBatchQty + alloc.Shortfall * reference.BatchQtyPerUnit) * cp.F;
-    }
-
-    static List<BatchSlice> ReservationSlices(IEnumerable<LockedReservation> rows)
-    {
-        return rows.Select(r => new BatchSlice { Batch = r.Profile, AvailableQty = r.Qty, Tag = r }).ToList();
-    }
+    // ---- Batch-based consumption: every figure comes from usp_CalculateBOMRequiredQty (see SalesOrderStockBatchRequirement.cs) ----
 
     static int UomType(Snapshot s, int id)
     {
@@ -1894,18 +1776,16 @@ public static partial class SalesOrderStock
         bool rawLocked = l.ProducedByBranch.Count > 0;
         foreach (Comp cp in c.Comps)
         {
-            decimal compRemaining = Math.Max(0m, cp.Required - cp.Reserved);
+            decimal compReservable = Floor3(cp.Free);
             bool usable = cp.Issue == null && c.ProduceQty > 0;
-            decimal compReservable = Floor3(Math.Min(compRemaining, cp.Free));
             var comp = new ReservedBomComponent
             {
-                code = cp.Code, name = cp.Name, uom = cp.UomName, perUnit = R4(cp.PerUnit),
-                required = R4(cp.Required), free = R4(cp.Free), enough = cp.Enough, issue = cp.Issue,
-                itmId = cp.ItmId, reserved = R4(cp.Reserved), remaining = R4(compRemaining), available = R4(compReservable),
-                method = cp.Dynamic ? BomConsumption.Describe(cp.Method) : "",
-                shortage = cp.Issue == null ? R4(Math.Max(0m, cp.Required - cp.Reserved - cp.Free)) : 0m,
-                surplus = cp.Issue == null && cp.Reserved - cp.Required > Tolerance ? R4(cp.Reserved - cp.Required) : 0m,
-                canReserve = open && usable && compReservable > 0,
+                code = cp.Code, name = cp.Name, uom = cp.UomName,
+                free = R4(cp.Free), enough = cp.Enough, issue = cp.Issue,
+                itmId = cp.ItmId, reserved = R4(cp.Reserved), available = R4(compReservable),
+                byBatch = cp.Issue == null, covered = R6(cp.Covered), coverTarget = R6(c.ProduceQty), complete = cp.Complete, manual = cp.HasManual, problem = cp.Problem,
+                // Raw material is only reserved from a batch the user selects, because its requirement depends on that batch.
+                canReserve = false,
                 canPick = open && usable,
                 canUnreserve = canRelease && !rawLocked && cp.Issue == null && cp.Reserved > 0
             };

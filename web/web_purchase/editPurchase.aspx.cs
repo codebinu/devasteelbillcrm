@@ -31,7 +31,7 @@ public partial class web_purchase_editPurchase : System.Web.UI.Page
         string selectvar2 = "";
         string qry = "";
         selectvar2 = selectvar2 + " row_no, ibs.itm_code,";
-        selectvar2 = selectvar2 + " ibs.itm_name,pi.itbs_id as itbs_id,ibs.itm_id, pi_qty, pi_price,pi_total, pi_discount_rate, pi_discount_amount, pi_net_amount,pi_tax_amount,pi_id,pi_tax_excluded_total,pi_item_tax,pi_item_cess, tp.tp_tax_title, IFNULL(im.itsv_uom_purchase,0) as itsv_uom_purchase,ib.itbh_no_piece,ib.itbh_length,ib.itbh_width,ib.itbh_kg,ib.tum_id,ib.itbh_no,ib.itbh_custbatchid,ib.itbh_cost,ib.itbh_costwithinvoice,ib.itbh_costwithoutinvoice ";
+        selectvar2 = selectvar2 + " ibs.itm_name,pi.itbs_id as itbs_id,ibs.itm_id, pi_qty, pi_price,pi_total, pi_discount_rate, pi_discount_amount, pi_net_amount,pi_tax_amount,pi_id,pi_tax_excluded_total,pi_item_tax,pi_item_cess, tp.tp_tax_title, IFNULL(im.itsv_uom_purchase,0) as itsv_uom_purchase,ib.itbh_no_piece,ib.itbh_length,ib.itbh_width,ib.itbh_kg,ib.tum_id,ib.itbh_no,ib.itbh_custbatchid,ib.itbh_cost,ib.itbh_costwithinvoice,ib.itbh_costwithoutinvoice, " + PurchaseItemKind.Sql("im") + " ";
         qry = "select " + selectvar2 + " from tbl_purchase_items pi inner join tbl_itembranch_stock ibs on ibs.itbs_id=pi.itbs_id left join tbl_item_master im on im.itm_id=ibs.itm_id INNER JOIN tbl_item_batch ib ON ib.itbh_id=pi.itbh_id left join tbl_tax_profile tp on tp.tp_tax_code=ibs.tp_tax_code where pm_id='" + purchaseId + "' order by row_no";
         dtItems = db.SelectQuery(qry);
         sb.Append("\"items\":");
@@ -1147,7 +1147,7 @@ public partial class web_purchase_editPurchase : System.Web.UI.Page
     {
         mySqlConnection db = new mySqlConnection();
         DataTable dt = new DataTable();
-        string query = "select tis.itm_id,tis.itm_code,tis.itm_name,tp_tax_percentage,tp_cess,tis.itbs_purchase_price,        tp_tax_title,itm.itsv_uom_purchase,spw.itst_name,spw.itsv_name from tbl_itembranch_stock tis inner join"
+        string query = "select tis.itm_id,tis.itm_code,tis.itm_name,tp_tax_percentage,tp_cess,tis.itbs_purchase_price,        tp_tax_title,itm.itsv_uom_purchase,spw.itst_name,spw.itsv_name," + PurchaseItemKind.Sql("itm") + " from tbl_itembranch_stock tis inner join"
             + " tbl_tax_profile tp on tp.tp_tax_code=tis.tp_tax_code inner join tbl_item_master itm on itm.itm_id=tis.itm_id"
                     + " left join tbl_item_master_spe_values spw on itm.itsv_spec_width=spw.itsv_id"
         + "  where itbs_id=" + itemId + "";

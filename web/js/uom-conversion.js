@@ -16,6 +16,8 @@
  *       Length only        -> length converted to the Length category default UOM.
  *       Length and Width   -> (length x width) converted to the Area category default UOM.
  *       Neither            -> quantity converted to its own category default UOM.
+ *   UomConversion.getPurchaseRequirements(uomId, kind, totalKg) / calculatePurchaseQuantity({ uomId, kind, ... }) / validatePurchaseLine(...)
+ *       Purchase rules by item kind: 'finished' = quantity only, 'raw' (BOM component, KG) = pieces + Length + Total KG, Final = Total KG.
  *   UomConversion.checkMasterData()            Array of inconsistency messages.
  *
  * Usage:
@@ -111,6 +113,67 @@ var UomConversion = (function () {
         return r;
     }
 
+    function isWeightUom(u) {
+        var wt = getTypeByName("Weight");
+        return !!(u && wt && String(u.tum_type_id) === String(wt.tumt_id));
+    }
+
+    // Purchase-screen rules by item kind (the item_kind the server returns):
+    //   'finished' (Finished Good, e.g. SQMT / METER / NOS): the normal UOM rules (Length / Area UOMs multiply by Length (and Width))
+    //     but no Total KG.
+    //   'raw' (BOM component) in a Weight UOM (KG): Quantity = pieces, Length and Total KG mandatory, Final Quantity = Total KG.
+    //   anything else: the plain UOM rules of getRequirements (Length/Area UOMs need Length (and Width) and Total KG).
+    //     In a Weight UOM (KG) such an item also takes Final Quantity = Total KG as soon as a Total KG is entered (totalKg),
+    //     so Total KG and Final Quantity can never differ for KG stock; without a Total KG the entered quantity is the KG quantity.
+    // Returns { length, width, kg (input enabled), lengthRequired, widthRequired, kgRequired, qtyRequired, noKg, finalFromKg }.
+    function getPurchaseRequirements(uomId, kind, totalKg) {
+        var b = getRequirements(uomId);
+        var r = { length: b.length, width: b.width, kg: true, lengthRequired: b.length, widthRequired: b.width, kgRequired: b.length,
+                  qtyRequired: false, noKg: false, finalFromKg: false };
+        var weight = isWeightUom(findUom(uomId));
+        if (kind === "finished") {
+            r.kg = r.kgRequired = false;
+            r.noKg = true;
+        } else if (kind === "raw" && weight) {
+            r.length = true;
+            r.lengthRequired = r.kgRequired = r.qtyRequired = r.finalFromKg = true;
+        } else if (weight && num(totalKg) > 0) {
+            r.finalFromKg = true;
+        }
+        return r;
+    }
+
+    // Final Quantity of a purchase line (o.kind as above, o.totalKg = Total KG). Same result shape as calculateFinalQuantity.
+    // KG stock: Final Quantity = Total KG (never Meter KG, which is only Total KG / length).
+    function calculatePurchaseQuantity(o) {
+        o = o || {};
+        var req = getPurchaseRequirements(o.uomId, o.kind, o.totalKg);
+        if (req.finalFromKg) {
+            var kg = num(o.totalKg);
+            if (kg <= 0) return res(null, null, "");
+            var wt = getTypeByName("Weight"), kgUom = wt ? getDefaultUom(wt.tumt_id) : null;
+            if (!kgUom) return res(null, null, "No default UOM configured for Weight.");
+            if (!o.targetUomId) return res(round(kg), kgUom);
+            return convert(kg, kgUom.tum_id, o.targetUomId);
+        }
+        return calculateFinalQuantity(o);
+    }
+
+    // First problem of a purchase line, or null. o = { uomId, kind, uomName, quantity, length, width, totalKg, finalQty };
+    // returns { field: "Qty" | "Length" | "Width" | "TotalKg" | "FinalQty", message }.
+    function validatePurchaseLine(o) {
+        o = o || {};
+        if (!o.uomId || String(o.uomId) === "-1") return null;
+        var req = getPurchaseRequirements(o.uomId, o.kind, o.totalKg);
+        var label = o.kind === "raw" ? "BOM component items" : o.uomName;
+        if (req.qtyRequired && !(num(o.quantity) > 0)) return { field: "Qty", message: "No Of Pieces is required for " + label };
+        if (req.lengthRequired && !(num(o.length) > 0)) return { field: "Length", message: "Length is required for " + label };
+        if (req.widthRequired && !(num(o.width) > 0)) return { field: "Width", message: "Width is required for " + label };
+        if (req.kgRequired && !(num(o.totalKg) > 0)) return { field: "TotalKg", message: "Total KG is required for " + label };
+        if ((req.lengthRequired || req.finalFromKg) && !(num(o.finalQty) > 0)) return { field: "FinalQty", message: null };
+        return null;
+    }
+
     // Target-aware calculation: o.targetUomId = item's Final Quantity UOM (itsv_uom_purchase).
     // Length UOM: Length x Quantity (Quantity treated as 1 when blank). Area UOM: Length x Width x Quantity,
     // with Length/Width entered in the selected UOM's linear unit (SQMT->MTR, SQFT->FEET). Others: Quantity.
@@ -181,6 +244,8 @@ var UomConversion = (function () {
         init: init, findUom: findUom, findType: findType, getDefaultUom: getDefaultUom,
         getTypeByName: getTypeByName, validate: validate, convert: convert, toDefault: toDefault,
         getCompatibleUoms: getCompatibleUoms, getRequirements: getRequirements,
+        getPurchaseRequirements: getPurchaseRequirements, calculatePurchaseQuantity: calculatePurchaseQuantity,
+        validatePurchaseLine: validatePurchaseLine,
         calculateFinalQuantity: calculateFinalQuantity, checkMasterData
     };
 })();

@@ -131,6 +131,22 @@ public static class ProductionPageService
         }
     }
 
+    public static BatchRequirementResult CalculateBatchRequirements(int smoId, int sioId, int compItmId, List<BatchRequirementQuery> items)
+    {
+        ProductionOrderAccess a = OpenOrder(smoId);
+        try
+        {
+            if (a.StaffType == "2")
+                return new BatchRequirementResult { ok = false, message = NoReservePermission };
+            return SalesOrderStock.CalculateRequirements(smoId, a.BranchId, a.StaffId, sioId, compItmId, 0m, items);
+        }
+        catch (Exception ex)
+        {
+            new LogClass("salesorderstockerror").write(ex);
+            return new BatchRequirementResult { ok = false, message = "Unable to calculate the requirement. Please try again." };
+        }
+    }
+
     public static StockActionResult Unreserve(int smoId, int sioId, int compItmId)
     {
         ProductionOrderAccess a = OpenOrder(smoId);

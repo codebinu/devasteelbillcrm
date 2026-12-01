@@ -301,6 +301,23 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
     }
 
     [WebMethod]
+    public static BatchRequirementResult CalculateBatchRequirements(int smoId, int sioId, int compItmId, List<BatchRequirementQuery> items, decimal planQty)
+    {
+        OrderAccess a = OpenOrder(smoId);
+        try
+        {
+            if (a.StaffType == "2")
+                return new BatchRequirementResult { ok = false, message = "You do not have permission to reserve stock for this order." };
+            return SalesOrderStock.CalculateRequirements(smoId, a.BranchId, a.StaffId, sioId, compItmId, planQty, items);
+        }
+        catch (Exception ex)
+        {
+            new LogClass("salesorderstockerror").write(ex);
+            return new BatchRequirementResult { ok = false, message = "Unable to calculate the requirement. Please try again." };
+        }
+    }
+
+    [WebMethod]
     public static StockActionResult UnreserveItem(int smoId, int sioId, int compItmId)
     {
         OrderAccess a = OpenOrder(smoId);

@@ -103,6 +103,9 @@ public partial class web_purchase_purchaseentry : System.Web.UI.Page
                 if (it == null || it.itm_id == null || it.pi_qty == null || it.pi_qty <= 0 || it.pi_price == null || it.pi_price < 0)
                     return JsonConvert.SerializeObject(new { status = false, message = "Each item needs item id, positive quantity and valid price." });
             }
+            string kindError = PurchaseItemKind.Validate(request.purchase_items);
+            if (kindError != null)
+                return JsonConvert.SerializeObject(new { status = false, message = kindError });
 
             // Time comes from the purchase branch's configured time zone, not from the browser/user cookie.
             string currentDateTime;
@@ -220,7 +223,7 @@ public partial class web_purchase_purchaseentry : System.Web.UI.Page
     {
         mySqlConnection db = new mySqlConnection();
         DataTable dt = new DataTable();
-        string query = "select tis.itm_id,tis.itm_code,tis.itm_name,tp_tax_percentage,tp_cess,tis.itbs_purchase_price,        tp_tax_title,itm.itsv_uom_purchase,spw.itst_name,spw.itsv_name from tbl_itembranch_stock tis inner join"
+        string query = "select tis.itm_id,tis.itm_code,tis.itm_name,tp_tax_percentage,tp_cess,tis.itbs_purchase_price,        tp_tax_title,itm.itsv_uom_purchase,spw.itst_name,spw.itsv_name," + PurchaseItemKind.Sql("itm") + " from tbl_itembranch_stock tis inner join"
             + " tbl_tax_profile tp on tp.tp_tax_code=tis.tp_tax_code inner join tbl_item_master itm on itm.itm_id=tis.itm_id"
                     + " left join tbl_item_master_spe_values spw on itm.itsv_spec_width=spw.itsv_id"
         + "  where itbs_id=" + itemId + "";

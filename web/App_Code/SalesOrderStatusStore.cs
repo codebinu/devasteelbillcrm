@@ -248,8 +248,8 @@ public static partial class SalesOrderStatus
         {
             decimal ordered = Dec(r["ordered"]), others = Dec(r["others"]), mine = Dec(r["mine"]);
             if (others + mine > ordered + QtyTolerance)
-                return "Cannot reactivate this invoice: " + Convert.ToString(r["itm_name"]) + " would be invoiced " + (others + mine).ToString("0.###")
-                    + " against " + ordered.ToString("0.###") + " ordered in sales order #" + smoId + " (only " + Math.Max(0m, ordered - others).ToString("0.###")
+                return "Cannot reactivate this invoice: " + Convert.ToString(r["itm_name"]) + " would be invoiced " + (others + mine).ToString("0.000")
+                    + " against " + ordered.ToString("0.000") + " ordered in sales order #" + smoId + " (only " + Math.Max(0m, ordered - others).ToString("0.000")
                     + " can still be invoiced).";
         }
         return null;

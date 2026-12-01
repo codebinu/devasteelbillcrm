@@ -24,7 +24,22 @@ public class SalesOrderEditLine
     public decimal width;
     public int tumIdCust;
     public decimal price;
+    // The price as the user entered it: per Price UOM, tax-inclusive (1) or tax-exclusive (0). When priceUomId > 0 the server derives
+    // the line price from these; price (the stored sio_price form) is only used by clients that do not send them.
+    public decimal priceEntered;
+    public int priceUomId;
+    public int priceTaxInclusive;
     public decimal discountRate;
+}
+
+// The price of a saved line as it was entered. Lines saved before the entry was kept (the columns are NULL) show sio_price
+// in the line's UOM, with the branch's tax mode.
+public sealed class EditPriceEntry
+{
+    public decimal Entered;
+    public int UomId;
+    public int Inclusive;
+    public bool Stored;
 }
 
 public class SalesOrderEditRequest
@@ -149,6 +164,29 @@ public static class SalesOrderEdit
         return b;
     }
 
+    public static EditPriceEntry PriceEntryOf(DataRow r, DataTable cols, int taxMethod, int branchInclusive)
+    {
+        if (cols.Columns.Contains("sio_price_entered") && cols.Columns.Contains("sio_price_tum_id") && cols.Columns.Contains("sio_price_tax_inclusive")
+            && r["sio_price_entered"] != DBNull.Value && r["sio_price_tum_id"] != DBNull.Value && r["sio_price_tax_inclusive"] != DBNull.Value)
+            return new EditPriceEntry { Entered = D(r["sio_price_entered"]), UomId = I(r["sio_price_tum_id"]), Inclusive = I(r["sio_price_tax_inclusive"]) == 1 ? 1 : 0, Stored = true };
+        return new EditPriceEntry { Entered = D(r["sio_price"]), UomId = I(r["tum_id"]), Inclusive = taxMethod != 0 && branchInclusive == 1 ? 1 : 0, Stored = false };
+    }
+
+    // The line price (sio_price form) from the entered price, its UOM and tax mode; throws EditException when they are invalid.
+    static decimal PriceFromEntry(SalesOrderEditLine s, string name, Dictionary<int, EditUom> uoms, EditUom sales, decimal rate, decimal cess, int taxMethod, int branchInclusive)
+    {
+        EditUom pu;
+        if (s.priceUomId <= 0 || !uoms.TryGetValue(s.priceUomId, out pu))
+            throw new EditException(name + ": select a valid price unit of measure.");
+        if (s.priceTaxInclusive != 0 && s.priceTaxInclusive != 1)
+            throw new EditException(name + ": select whether the price includes tax.");
+        decimal excl;
+        string err = SalesOrderPrice.ToSalesExclusive(s.priceEntered, s.priceTaxInclusive == 1, rate, cess, pu.Factor, pu.TypeId, sales.Factor, sales.TypeId, out excl);
+        if (err != null)
+            throw new EditException(name + ": " + err);
+        return SalesOrderPrice.BranchPrice(excl, taxMethod, branchInclusive, rate, cess);
+    }
+
     // Returns an error text, or null when the final quantity (in the line's UOM) was calculated.
     public static string CalcFinal(Dictionary<int, EditUom> uoms, int custUom, int targetUom, decimal qty, decimal len, decimal wid, out decimal final)
     {
@@ -256,7 +294,7 @@ public static class SalesOrderEdit
             foreach (string c in new[] { "smo_delivery_status", "smo_netamount", "smo_specialnote", "smo_payment_type", "smo_order_type" })
                 if (m.Columns.Contains(c)) sb.Append(c).Append('=').Append(Convert.ToString(m.Rows[0][c])).Append('|');
         foreach (DataRow r in l.Rows)
-            foreach (string c in new[] { "sio_id", "sio_finalqty", "sio_price", "sio_discount_rate", "sio_no_piece", "tum_id_cust", "sio_length_cust_fraction", "sio_width_cust_fraction" })
+            foreach (string c in new[] { "sio_id", "sio_finalqty", "sio_price", "sio_price_entered", "sio_price_tum_id", "sio_price_tax_inclusive", "sio_discount_rate", "sio_no_piece", "tum_id_cust", "sio_length_cust_fraction", "sio_width_cust_fraction" })
                 if (l.Columns.Contains(c)) sb.Append(c).Append('=').Append(Convert.ToString(r[c])).Append('|');
         using (var sha = SHA1.Create())
             return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()))).Replace("-", "");
@@ -385,13 +423,18 @@ public static class SalesOrderEdit
                 EditUom cu;
                 uoms.TryGetValue(s.tumIdCust, out cu);
                 decimal qty = s.qty, len = NeedsLength(cu) ? s.length : 0m, wid = NeedsWidth(cu) ? s.width : 0m;
+                EditPriceEntry pe = PriceEntryOf(r, lines, taxMethod, inclusive);
+                bool useEntry = s.priceUomId > 0;
+                bool priceChanged = useEntry
+                    ? !Same(s.priceEntered, pe.Entered) || s.priceUomId != pe.UomId || s.priceTaxInclusive != pe.Inclusive
+                    : !Same(s.price, D(r["sio_price"]));
                 bool changed = s.tumIdCust != b.TumCust || !Same(qty, b.Qty) || !Same(len, b.Length) || !Same(wid, b.Width)
-                    || !Same(s.price, D(r["sio_price"])) || !Same(s.discountRate, D(r["sio_discount_rate"]));
+                    || priceChanged || !Same(s.discountRate, D(r["sio_discount_rate"]));
 
                 if (changed)
                 {
                     anyLineChanged = true;
-                    if (s.price < 0)
+                    if (!useEntry && s.price < 0)
                         throw new EditException(name + ": enter a valid price.");
                     if (s.discountRate < 0 || s.discountRate > 100)
                         throw new EditException(name + ": discount must be between 0 and 100.");
@@ -413,11 +456,16 @@ public static class SalesOrderEdit
                     decimal rate = D(r["sio_item_tax"]);
                     decimal cess = lines.Columns.Contains("sio_item_cess") ? D(r["sio_item_cess"]) : 0m;
                     if (taxMethod == 0) { rate = 0; cess = 0; }
-                    decimal basePrice = s.price;
+                    EditUom sales = uoms[target];
+                    // A line whose entry was kept is always recalculated from it (so its price stays exact); an older line keeps its saved price unless the user changed it.
+                    bool fromEntry = useEntry && (priceChanged || pe.Stored);
+                    decimal linePrice = fromEntry ? PriceFromEntry(s, name, uoms, sales, rate, cess, taxMethod, inclusive)
+                        : (priceChanged ? s.price : D(r["sio_price"]));
+                    decimal basePrice = linePrice;
                     if (taxMethod != 0 && inclusive == 1)
                     {
-                        if (cess > 0) basePrice = 10000m * s.price / (10000m + 100m * rate + rate * cess);
-                        else basePrice = s.price / (rate / 100m + 1m);
+                        if (cess > 0) basePrice = 10000m * linePrice / (10000m + 100m * rate + rate * cess);
+                        else basePrice = linePrice / (rate / 100m + 1m);
                     }
                     decimal real = basePrice * final;
                     decimal discAmt = real * s.discountRate / 100m;
@@ -432,7 +480,6 @@ public static class SalesOrderEdit
                     net = Rnd(netAmt, acc);
                     taxable = net - tax;
 
-                    EditUom sales = uoms[target];
                     var set = new SetList(lines);
                     set.Add("sio_no_piece", qty);
                     set.Add("sio_length", ToSalesLinear(len, cu, sales, false) ?? Unset(r, lines, "sio_length"));
@@ -441,7 +488,13 @@ public static class SalesOrderEdit
                     set.Add("sio_length_cust_fraction", len > 0 ? (object)len : DBNull.Value);
                     set.Add("sio_width_cust_fraction", wid > 0 ? (object)wid : DBNull.Value);
                     set.Add("sio_finalqty", final);
-                    set.Add("sio_price", Rnd(s.price, acc));
+                    set.Add("sio_price", Rnd(linePrice, acc));
+                    if (fromEntry)
+                    {
+                        set.Add("sio_price_entered", SalesOrderPrice.Entered(s.priceEntered));
+                        set.Add("sio_price_tum_id", s.priceUomId);
+                        set.Add("sio_price_tax_inclusive", s.priceTaxInclusive);
+                    }
                     set.Add("sio_discount_rate", s.discountRate);
                     set.Add("sio_total", total);
                     set.Add("sio_discount_amount", disc);
@@ -482,7 +535,7 @@ public static class SalesOrderEdit
                     DataRow d = it.Rows[0];
                     string name = Convert.ToString(d["itm_name"]);
 
-                    if (s.price < 0)
+                    if (s.priceUomId <= 0 && s.price < 0)
                         throw new EditException(name + ": enter a valid price.");
                     if (s.discountRate < 0 || s.discountRate > 100)
                         throw new EditException(name + ": discount must be between 0 and 100.");
@@ -504,11 +557,13 @@ public static class SalesOrderEdit
                     decimal cess = D(d["tp_cess"]);
                     decimal comm = D(d["itm_commision"]);
                     if (taxMethod == 0) { rate = 0; cess = 0; }
-                    decimal basePrice = s.price;
+                    bool fromEntry = s.priceUomId > 0;
+                    decimal linePrice = fromEntry ? PriceFromEntry(s, name, uoms, sales, rate, cess, taxMethod, inclusive) : s.price;
+                    decimal basePrice = linePrice;
                     if (taxMethod != 0 && inclusive == 1)
                     {
-                        if (cess > 0) basePrice = 10000m * s.price / (10000m + 100m * rate + rate * cess);
-                        else basePrice = s.price / (rate / 100m + 1m);
+                        if (cess > 0) basePrice = 10000m * linePrice / (10000m + 100m * rate + rate * cess);
+                        else basePrice = linePrice / (rate / 100m + 1m);
                     }
                     decimal real = basePrice * final;
                     decimal discAmt = real * s.discountRate / 100m;
@@ -529,8 +584,12 @@ public static class SalesOrderEdit
                         { "sio_length_cust_fraction", len > 0 ? (object)len : DBNull.Value },
                         { "sio_width_cust_fraction", wid > 0 ? (object)wid : DBNull.Value },
                         { "sio_finalqty", final },
-                        { "sio_org_price", d["classPrice"] == DBNull.Value ? Rnd(s.price, acc) : Rnd(D(d["classPrice"]), acc) },
-                        { "sio_price", Rnd(s.price, acc) }, { "sio_discount_rate", s.discountRate }, { "sio_total", total },
+                        { "sio_org_price", d["classPrice"] == DBNull.Value ? Rnd(linePrice, acc) : Rnd(D(d["classPrice"]), acc) },
+                        { "sio_price", Rnd(linePrice, acc) },
+                        { "sio_price_entered", fromEntry ? (object)SalesOrderPrice.Entered(s.priceEntered) : DBNull.Value },
+                        { "sio_price_tum_id", fromEntry ? (object)s.priceUomId : DBNull.Value },
+                        { "sio_price_tax_inclusive", fromEntry ? (object)s.priceTaxInclusive : DBNull.Value },
+                        { "sio_discount_rate", s.discountRate }, { "sio_total", total },
                         { "sio_discount_amount", disc }, { "sio_tax_amount", tax }, { "sio_net_amount", net },
                         { "sio_tax_excluded_total", net - tax }, { "sio_item_tax", rate }, { "sio_item_cess", cess },
                         { "sio_item_cgst", taxMethod == 2 && sameState ? Rnd(rate / 2m, acc) : 0m },
