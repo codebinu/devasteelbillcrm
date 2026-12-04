@@ -590,8 +590,8 @@ WHERE sri.sri_recieved_id='0' AND srm.srm_id='" + srm_id + "'";
             //join tbl_item_brand brd on brd.brand_id=itm.itm_brand_id 
             //join tbl_item_category cat on cat.cat_id=itm.itm_category_id 
             //and tub.user_id='" + user_id + "' and itb.itm_code!='1234567891234' order by itb.branch_id asc";
-            var item_fetch_query = @"select itm.itm_type,itm.itm_qty_per_carton,brd.brand_name,cat.cat_name,itb.branch_id,tax.tp_tax_title,tax.tp_tax_percentage,tax.tp_cess,itb.itbs_id,itb.itm_id,itb.itm_brand_id,itb.itm_category_id,itb.itm_name,itb.itbs_stock,itb.itm_code,itb.itm_mrp,itb.itm_commision,itb.itm_rating,itb.itbs_available, 
-            itm.itsv_spec_item, itm.itsv_spec_brand, itm.itsv_spec_thickness, itm.itsv_spec_colour,itm.itsv_spec_pitch,itm.itsv_spec_crust,itm.itsv_uom_sales,itm.itsv_printing_name 
+            var item_fetch_query = @"select itm.itm_type,itm.itm_qty_per_carton,0 as brand_name, 0 as cat_name,itb.branch_id,tax.tp_tax_title,tax.tp_tax_percentage,tax.tp_cess,itb.itbs_id,itb.itm_id,itb.itm_brand_id,itb.itm_category_id,0 as itm_name,itb.itbs_stock,itb.itm_code,itb.itm_mrp,itb.itm_commision,itb.itm_rating,itb.itbs_available, 
+            itm.itsv_spec_item, itm.itsv_spec_brand, itm.itsv_spec_thickness, itm.itsv_spec_colour,itm.itsv_spec_pitch,itm.itsv_spec_crust,itm.itsv_uom_sales,itm.itsv_printing_name,itm.itsv_spec_width 
 									 from tbl_itembranch_stock itb 
 									 join tbl_tax_profile tax on itb.tp_tax_code=tax.tp_tax_code 
 									 join tbl_item_master itm on itm.itm_id=itb.itm_id 
@@ -612,7 +612,7 @@ WHERE sri.sri_recieved_id='0' AND srm.srm_id='" + srm_id + "'";
 
             var itm_price_qry = @"SELECT ip.tip_id,ip.itbs_id,ip.tpm_id,ip.tip_price FROM tbl_item_pricelist ip 
 INNER JOIN tbl_itembranch_stock itb ON itb.itbs_id=ip.itbs_id 
-WHERE 1=1 GROUP BY tip_id";
+WHERE 1=1 and itb.branch_id=3 GROUP BY tip_id";
             DataTable dt_item_price = db_select.SelectQuery(itm_price_qry);
 
             // 4. fetching branches and tax details
@@ -623,7 +623,7 @@ WHERE 1=1 GROUP BY tip_id";
             //LEFT OUTER JOIN tbl_sales_master sm ON sm.branch_id=br.branch_id 
             //WHERE tub.user_id=" + user_id + "  GROUP BY br.branch_id ORDER BY br.branch_name ASC ";
             var branch_query = @"SELECT br.branch_id,br.branch_name,br.branch_timezone,br.branch_tax_method,br.branch_tax_inclusive,br.branch_orderPrefix as branch_prefix,0 AS branch_serial,br.branch_orderSuffix as branch_suffix,br.branch_type as branch_type  
-FROM tbl_branch br ORDER BY br.branch_name ASC ";
+FROM tbl_branch br WHERE br.branch_id=3 ORDER BY br.branch_name ASC ";
             DataTable dt_branch = db_select.SelectQuery(branch_query);
 
             // 5. fetching customer states , district , locations
@@ -669,7 +669,7 @@ FROM tbl_print_info tpi ";
             DataTable dt_item_uom = db_select.SelectQuery(item_uom_qry);
 
             //11. Item master specification values
-            DataTable dt_item_spe_values = db_select.SelectQuery("SELECT * FROM tbl_item_master_spe_values");
+            DataTable dt_item_spe_values = db_select.SelectQuery("SELECT * FROM tbl_item_master_spe_values where itst_id !=2");
 
             var dt_item_branchstockData = JsonConvert.SerializeObject(dt_item_branchstock, Formatting.Indented); //
             var dt_branchData = JsonConvert.SerializeObject(dt_branch, Formatting.Indented); //
