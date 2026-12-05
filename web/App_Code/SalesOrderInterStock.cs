@@ -10,7 +10,7 @@ using System.Linq;
 using System.Web;
 
 // Inter-warehouse stock transfer against a sales order (sales_order_interstock_transfer.aspx).
-//  - The source warehouse (tbl_branch) issues a sales invoice through sp_save_sales_entry1.1: branch_id = source warehouse, cust_id = the customer
+//  - The source warehouse (tbl_branch) issues a sales invoice through sp_save_sales_entry1.2: branch_id = source warehouse, cust_id = the customer
 //    account mapped to the target warehouse (tbl_branch.cust_id), sm_is_inter_stock_transfer_invoice = 1. The procedure takes the stock, the batch and
 //    the order line's reservation of every row (itbs_id / itbh_id / sio_id) from the source warehouse and uses the customer state against the source
 //    warehouse state for CGST/SGST or IGST.
@@ -146,7 +146,7 @@ public static partial class SalesOrderStock
         public string BranchName, CustName, TimeZone;
     }
 
-    // Procedure error codes 30001-30016 carry messages written for users; any other error is a database error that is logged, not shown.
+    // Procedure error codes 30001-30019 carry messages written for users; any other error is a database error that is logged, not shown.
     static string ProcedureMessage(JObject o, string procedure, string fallback)
     {
         int code = 0;
@@ -154,9 +154,9 @@ public static partial class SalesOrderStock
         if (c != null && c.Type != JTokenType.Null)
             int.TryParse(Convert.ToString((object)c), out code);
         string message = o == null || o["message"] == null ? "" : Convert.ToString((object)o["message"]);
-        if (code == 30008 && procedure == "sp_save_sales_entry1.1")
+        if (code == 30008 && procedure == "sp_save_sales_entry1.2")
             return "This transfer was already submitted. Please reload the page.";
-        if (code >= 30001 && code <= 30016 && message != "")
+        if (code >= 30001 && code <= 30019 && message != "")
             return message;
         new LogClass("salesorderinterstockerror").write(new Exception(procedure + " failed: " + (o == null ? "no result" : o.ToString(Formatting.None))));
         return fallback;
@@ -586,7 +586,7 @@ public static partial class SalesOrderStock
     static int CallSalesProcedure(MySqlConnection con, JObject filters, JArray items, DateTime now, out string message)
     {
         message = null;
-        using (var cmd = new MySqlCommand("CALL `sp_save_sales_entry1.1`(@pf,@pi,@pn,@osm,@ores)", con))
+        using (var cmd = new MySqlCommand("CALL `sp_save_sales_entry1.2`(@pf,@pi,@pn,@osm,@ores)", con))
         {
             cmd.Parameters.Add(new MySqlParameter("@pf", MySqlDbType.LongText) { Value = filters.ToString(Formatting.None) });
             cmd.Parameters.Add(new MySqlParameter("@pi", MySqlDbType.LongText) { Value = items.ToString(Formatting.None) });
@@ -597,7 +597,7 @@ public static partial class SalesOrderStock
         int smId = ReadProcedureOutput(con, "@osm", "@ores", out o);
         if (smId > 0 && o != null && o["success"] != null && (bool)o["success"])
             return smId;
-        message = ProcedureMessage(o, "sp_save_sales_entry1.1", "The invoice could not be saved and no changes were made. Please try again.");
+        message = ProcedureMessage(o, "sp_save_sales_entry1.2", "The invoice could not be saved and no changes were made. Please try again.");
         return 0;
     }
 

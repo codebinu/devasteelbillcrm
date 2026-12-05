@@ -71,6 +71,12 @@ function loadMenu() {
     htm += '</li>';
 
 
+    htm += '<li><a><i class="fa fa-exchange"></i> <label style="font-size:12px;">Stock Transfer</label><span class="fa fa-chevron-down"></span></a>';
+    htm += '<ul class="nav child_menu">';
+    htm += '<li><a href="../web_sales/new_stock_transfer.aspx"><label style="font-size:12px;">New Transfer</label></a></li>';
+    htm += '</ul>';
+    htm += '</li>';
+
     htm += '<li><a><i class="fa fa-cubes"></i> <label style="font-size:12px;">Inventory</label><span class="fa fa-chevron-down"></span></a>';
     htm += '<ul class="nav child_menu">';
    // htm += '<li><a href="../web_inventory/itembrand.aspx"><label style="font-size:12px;">Item Brand</label></a></li>';
