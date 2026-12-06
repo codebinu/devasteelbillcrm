@@ -74,6 +74,7 @@ public static class InvoiceBatchStock
             if (Exec(db, "update tbl_item_batch set itbh_currentqty=itbh_currentqty+@q where itbh_id=@b",
                 new MySqlParameter("@q", net), new MySqlParameter("@b", r.BatchId)) != 1)
                 throw new InvalidOperationException("Batch " + r.BatchNo + " could not be updated.");
+            BatchBranchStock.Credit(db, r.BatchId, net);
             db.ExecuteQueryForTransaction("update tbl_itembranch_stock set itbs_stock=coalesce(itbs_stock,0)+@d,itm_last_update_date=@t where itbs_id=@i",
                 new MySqlParameter[] { new MySqlParameter("@d", net), new MySqlParameter("@t", date), new MySqlParameter("@i", r.ItbsId) });
             Ledger(db, r, smId, userId, date, "Credited " + net.ToString("0.######", CultureInfo.InvariantCulture) + " back to batch " + r.BatchNo + " of order #" + smId + ": " + reason, 0m, net);
@@ -95,6 +96,7 @@ public static class InvoiceBatchStock
             if (Exec(db, "update tbl_item_batch set itbh_currentqty=itbh_currentqty-@q where itbh_id=@b and itbh_currentqty>=@q",
                 new MySqlParameter("@q", amount), new MySqlParameter("@b", r.BatchId)) != 1)
                 throw new InvalidOperationException("Batch " + r.BatchNo + " no longer has " + amount.ToString("0.######", CultureInfo.InvariantCulture) + " in stock, so this invoice cannot be made active again.");
+            BatchBranchStock.Debit(db, r.BatchId, amount);
             db.ExecuteQueryForTransaction("update tbl_itembranch_stock set itbs_stock=coalesce(itbs_stock,0)-@d,itm_last_update_date=@t where itbs_id=@i",
                 new MySqlParameter[] { new MySqlParameter("@d", amount), new MySqlParameter("@t", date), new MySqlParameter("@i", r.ItbsId) });
             Ledger(db, r, smId, userId, date, "Debited " + amount.ToString("0.######", CultureInfo.InvariantCulture) + " from batch " + r.BatchNo + " of order #" + smId + ": " + reason, amount, 0m);

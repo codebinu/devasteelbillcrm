@@ -691,6 +691,7 @@ public static partial class SalesOrderStock
                         if (Exec(db, "update tbl_item_batch set itbh_currentqty=itbh_currentqty+@q where itbh_id=@b",
                             new MySqlParameter("@q", qty), new MySqlParameter("@b", batchId)) != 1)
                             throw new StockException("A raw-material batch of this production no longer exists, so it cannot be undone.");
+                        BatchBranchStock.Credit(db, batchId, qty);
                         AdjustBranchStock(db, itbsId, qty);
                         InsertLedger(db, now, staffId, itbsId, itpmId, rowBranch, batchId, 0m, qty, cost,
                             "Raw material returned: production #" + docNo + " undone (sales order #" + smoId + ")");
@@ -711,6 +712,7 @@ public static partial class SalesOrderStock
             Exec(db, "delete from tbl_item_batchstock_reserve where itbh_id=@b and sio_id=@s", new MySqlParameter("@b", j.BatchId), new MySqlParameter("@s", j.SioId));
             if (Exec(db, "update tbl_item_batch set itbh_currentqty=0,itbh_status=0 where itbh_id=@b", new MySqlParameter("@b", j.BatchId)) != 1)
                 throw new StockException("The finished batch could not be retired. No changes were made.");
+            BatchBranchStock.Clear(db, j.BatchId);
             Exec(db, "delete from tbl_item_pro_items where itpm_id=@j", new MySqlParameter("@j", itpmId));
             if (Exec(db, "delete from tbl_item_pro_master where itpm_id=@j", new MySqlParameter("@j", itpmId)) != 1)
                 throw new StockException("The production record could not be removed. No changes were made.");
@@ -751,12 +753,14 @@ public static partial class SalesOrderStock
                     if (Exec(db, "update tbl_item_batch set itbh_currentqty=itbh_currentqty-@q where itbh_id=@b and itbh_currentqty>=@q",
                         new MySqlParameter("@q", qty), new MySqlParameter("@b", batchId)) != 1)
                         throw new StockException("Raw material stock changed during production.");
+                    BatchBranchStock.Debit(db, batchId, qty);
                     AdjustBranchStock(db, itbsId, -qty);
                     InsertLedger(db, now, staffId, itbsId, itpmId, branchId, batchId, qty, 0m, cost,
                         "Raw material consumed for production #" + docNo + " (sales order #" + smoId + ")");
                 }
                 else
                 {
+                    BatchBranchStock.EnsureRow(db, batchId);
                     AdjustBranchStock(db, itbsId, qty);
                     InsertLedger(db, now, staffId, itbsId, itpmId, branchId, batchId, 0m, qty, cost,
                         "Produced for sales order #" + smoId + " (production #" + docNo + ")");
