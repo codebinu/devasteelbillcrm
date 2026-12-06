@@ -1839,8 +1839,8 @@ public static partial class SalesOrderStock
 
     static void InsertReservation(mySqlConnection db, int batchId, decimal qty, int sioId, DateTime now, int staffId)
     {
-        db.ExecuteQueryForTransaction("insert into tbl_item_batchstock_reserve (itbh_id,itbsr_qty,sio_id,itbrs_date,itbrs_by,itbrs_priority) "
-            + "values (@b,@q,@s,@d,@u,0)",
+        db.ExecuteQueryForTransaction("insert into tbl_item_batchstock_reserve (itbh_id,branch_id,itbsr_qty,sio_id,itbrs_date,itbrs_by,itbrs_priority) "
+            + "values (@b,ifnull((select branch_id from tbl_item_batch where itbh_id=@b),0),@q,@s,@d,@u,0)",
             new MySqlParameter[] { new MySqlParameter("@b", batchId), new MySqlParameter("@q", qty), new MySqlParameter("@s", sioId),
                 new MySqlParameter("@d", now), new MySqlParameter("@u", staffId) });
     }

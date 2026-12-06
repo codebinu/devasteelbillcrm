@@ -74,6 +74,7 @@ function loadMenu() {
     htm += '<li><a><i class="fa fa-exchange"></i> <label style="font-size:12px;">Stock Transfer</label><span class="fa fa-chevron-down"></span></a>';
     htm += '<ul class="nav child_menu">';
     htm += '<li><a href="../web_sales/new_stock_transfer.aspx"><label style="font-size:12px;">New Transfer</label></a></li>';
+    htm += '<li><a href="../web_sales/stock_transfer_list.aspx"><label style="font-size:12px;">Transfers</label></a></li>';
     htm += '</ul>';
     htm += '</li>';
 

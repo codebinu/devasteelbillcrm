@@ -16,7 +16,13 @@ WHERE b.branch_id IS NOT NULL
       WHERE x.itbh_id = b.itbh_id AND x.branch_id = b.branch_id
   );
 
--- 3. Check: batches whose warehouse quantity differs from the batch quantity (expected: none right after the backfill).
+-- 3. Existing reservations were saved without a warehouse (branch_id = 0): set it from the batch.
+UPDATE tbl_item_batchstock_reserve AS r
+INNER JOIN tbl_item_batch AS b ON b.itbh_id = r.itbh_id
+SET r.branch_id = b.branch_id
+WHERE IFNULL(r.branch_id, 0) = 0 AND b.branch_id IS NOT NULL;
+
+-- 4. Check: batches whose warehouse quantity differs from the batch quantity (expected: none right after the backfill).
 SELECT b.itbh_id, b.itbh_no, b.branch_id, b.itbh_currentqty, bb.ibhb_qty
 FROM tbl_item_batch AS b
 LEFT JOIN tbl_item_batchbranch AS bb ON bb.itbh_id = b.itbh_id AND bb.branch_id = b.branch_id

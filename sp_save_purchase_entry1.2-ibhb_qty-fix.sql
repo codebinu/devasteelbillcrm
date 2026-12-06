@@ -889,10 +889,12 @@ BEGIN
             INSERT INTO tbl_item_batchstock_reserve (
                 sio_id,
                 itbh_id,
+                branch_id,
                 itbsr_qty
             ) VALUES (
                 v_sio_id,
                 v_itbh_id,
+                IFNULL((SELECT branch_id FROM tbl_item_batch WHERE itbh_id = v_itbh_id), 0),
                 v_item_qty
             );
         END IF;
