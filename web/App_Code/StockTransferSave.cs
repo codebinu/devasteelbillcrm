@@ -12,7 +12,8 @@ using System.Linq;
 //  - Payload: { "master": { user_id, from_branch_id, to_branch_id, st_date, st_type }, "items": [ { itm_id, itbh_id, sio_id, smo_id, quantity } ] }
 //  - The procedure takes quantities only: it values every line at the batch cost (tbl_item_batch.itbh_cost, else the item's purchase price) and does not
 //    store price, discount or GST. It writes tbl_stock_transfer_header/items, the debit and credit rows of tbl_stock_transactions (action type 8),
-//    tbl_itembranch_stock and tbl_item_batchbranch. It does not change tbl_item_batch or the reservations (tbl_item_batchstock_reserve).
+//    tbl_itembranch_stock and tbl_item_batchbranch. It does not change tbl_item_batch or the reservations (tbl_item_batchstock_reserve); after a successful
+//    save MoveReservations sets the branch_id of the transferred reservations to the target warehouse.
 //  - An item and batch may appear only once per call (error 31006), so the same batch cannot be sent for two sales order lines.
 public class StockTransferDraft
 {
@@ -113,6 +114,7 @@ public static class StockTransferSaveGateway
                     result.ok = true;
                     result.transferId = stId;
                     result.message = "Stock transfer #" + stId + " was saved.";
+                    MoveReservations(draft, stId);
                     return result;
                 }
                 result.message = ProcedureMessage(o);
@@ -137,6 +139,23 @@ public static class StockTransferSaveGateway
             }
         }
         return result;
+    }
+
+    // The procedure moves the stock but leaves the reservation where it was, so the transferred row would be offered again. The whole reservation of the
+    // order line on the batch (that is the quantity transferred) now sits in the target warehouse: its branch_id says so, and the transfer list reads the
+    // warehouse of a reservation from that column. The transfer itself is already committed, so a failure here is logged and does not fail the save.
+    static void MoveReservations(StockTransferDraft draft, int stId)
+    {
+        var db = new mySqlConnection();
+        foreach (StockTransferReviewLine l in draft.lines.Where(x => x.sioId > 0))
+        {
+            bool done = false;
+            for (int attempt = 0; attempt < 2 && !done; attempt++)
+                done = db.ExecuteQuery("update tbl_item_batchstock_reserve set branch_id=@to where sio_id=@s and itbh_id=@b",
+                    new MySqlParameter[] { new MySqlParameter("@to", draft.context.target.branchId), new MySqlParameter("@s", l.sioId), new MySqlParameter("@b", l.itbhId) });
+            if (!done)
+                new LogClass("stocktransfererror").write(new Exception("Transfer #" + stId + ": the reservation of sales order line " + l.sioId + " on batch " + l.itbhId + " could not be moved to warehouse " + draft.context.target.branchId));
+        }
     }
 
     // Procedure error codes 31001-31014 carry messages written for users; any other error is a database error that is logged, not shown.

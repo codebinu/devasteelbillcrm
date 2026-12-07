@@ -13,12 +13,22 @@ using Newtonsoft.Json;
 //  - Inter-state / intra-state is not stored: it follows the warehouse states (tbl_branch.branch_state_id) of the source and target, as New Transfer decides it.
 //    A transfer whose warehouse has no state set is "unknown".
 //  - A user sees the transfers whose source or target warehouse is one of their own warehouses (tbl_user_branches).
-public static class StockTransferList
+public static partial class StockTransferList
 {
     // Same permission as New Transfer.
     public const int PageId = 7;
 
     const string DateFmt = "'%Y-%m-%d %H:%i:%s'";
+
+    // tbl_stock_transfer_header.sm_id / pm_id (stock-transfer-documents.sql): the invoice and purchase created from the transfer, 0 = none.
+    // Until that script has run, the pages keep working and report no documents.
+    static bool docColumns;
+    static string DocCols()
+    {
+        if (!docColumns)
+            docColumns = I(Q("select count(*) from information_schema.columns where table_schema=database() and table_name='tbl_stock_transfer_header' and column_name in ('sm_id','pm_id')").Rows[0][0]) == 2;
+        return docColumns ? "h.sm_id,h.pm_id" : "0 as sm_id,0 as pm_id";
+    }
 
     // Both warehouses have a state and the states differ / match.
     const string InterSql = "(ifnull(fb.branch_state_id,0)>0 and ifnull(tb.branch_state_id,0)>0 and fb.branch_state_id<>tb.branch_state_id)";
@@ -169,6 +179,7 @@ public static class StockTransferList
             + "(select concat_ws(' ',u.first_name,u.last_name) from tbl_user_details u where u.user_id=h.user_id) as user_name,"
             + "(select count(*) from tbl_stock_transfer_items si where si.st_id=h.st_id) as item_count,"
             + "(select count(distinct si.smo_id) from tbl_stock_transfer_items si where si.st_id=h.st_id and si.smo_id>0) as order_count,"
+            + DocCols() + ","
             + amountSql + " as amount"
             + FromSql + "left join tbl_state fs on fs.state_id=fb.branch_state_id left join tbl_state ts on ts.state_id=tb.branch_state_id"
             + cond + " order by " + key + " " + dir + ",h.st_id desc limit " + offset + "," + perpage, Clone(ps));
@@ -187,6 +198,8 @@ public static class StockTransferList
             user = S(r["user_name"]),
             items = I(r["item_count"]),
             orders = I(r["order_count"]),
+            invoiceId = I(r["sm_id"]),
+            purchaseId = I(r["pm_id"]),
             amount = D(r["amount"])
         }).ToList();
         return JsonConvert.SerializeObject(new { count = count, totalAmount = totalAmount, rows = rows });
@@ -224,6 +237,8 @@ public static class StockTransferList
         DataTable h = Q("select h.st_id,date_format(h.st_date," + DateFmt + ") as st_date,date_format(h.st_updated_date," + DateFmt + ") as st_updated,h.st_type,"
             + "fb.branch_id as f_id,fb.branch_name as f_name,fb.branch_state_id as f_stateid,fs.state_name as f_state,fb.branch_reg_id as f_reg,fb.branch_phone1 as f_phone,fb.branch_email as f_email,fb.branch_address as f_addr,"
             + "tb.branch_id as t_id,tb.branch_name as t_name,tb.branch_state_id as t_stateid,ts.state_name as t_state,tb.branch_reg_id as t_reg,tb.branch_phone1 as t_phone,tb.branch_email as t_email,tb.branch_address as t_addr,"
+            + DocCols() + ","
+            + "(select count(*) from tbl_user_branches ub where ub.user_id=@staff and ub.branch_id=h.st_from_branch_id) as owns_source,"
             + "(select concat_ws(' ',u.first_name,u.last_name) from tbl_user_details u where u.user_id=h.user_id) as user_name,"
             + "(select concat_ws(' ',u.first_name,u.last_name) from tbl_user_details u where u.user_id=h.st_updated_user) as updated_name"
             + FromSql + "left join tbl_state fs on fs.state_id=fb.branch_state_id left join tbl_state ts on ts.state_id=tb.branch_state_id "
@@ -264,6 +279,26 @@ public static class StockTransferList
 
         var quantities = lines.GroupBy(l => l.uom).Select(g => new { uom = g.Key, qty = g.Sum(x => x.qty) }).ToList();
 
+        // The documents created from the transfer (stock-transfer-documents.sql); they record it and move no stock.
+        int smId = I(r0["sm_id"]), pmId = I(r0["pm_id"]);
+        object invoice = null, purchase = null;
+        if (smId > 0)
+        {
+            DataTable sm = Q("select sm.sm_id,sm.sm_invoice_no,date_format(sm.sm_date," + DateFmt + ") as d,sm.sm_total,sm.sm_tax_amount,sm.sm_netamount,c.cust_name "
+                + "from tbl_sales_master sm left join tbl_customer c on c.cust_id=sm.cust_id where sm.sm_id=@s", P("@s", smId));
+            if (sm.Rows.Count > 0)
+                invoice = new { id = smId, no = S(sm.Rows[0]["sm_invoice_no"]), date = S(sm.Rows[0]["d"]), customer = S(sm.Rows[0]["cust_name"]),
+                    total = D(sm.Rows[0]["sm_total"]), tax = D(sm.Rows[0]["sm_tax_amount"]), net = D(sm.Rows[0]["sm_netamount"]) };
+        }
+        if (pmId > 0)
+        {
+            DataTable pm = Q("select pm.pm_id,pm.pm_invoice_no,date_format(pm.pm_date," + DateFmt + ") as d,pm.pm_total,pm.pm_tax_amount,pm.pm_netamount,v.vn_name "
+                + "from tbl_purchase_master pm left join tbl_vendor v on v.vn_id=pm.vn_id where pm.pm_id=@p", P("@p", pmId));
+            if (pm.Rows.Count > 0)
+                purchase = new { id = pmId, no = S(pm.Rows[0]["pm_invoice_no"]), date = S(pm.Rows[0]["d"]), vendor = S(pm.Rows[0]["vn_name"]),
+                    total = D(pm.Rows[0]["pm_total"]), tax = D(pm.Rows[0]["pm_tax_amount"]), net = D(pm.Rows[0]["pm_netamount"]) };
+        }
+
         // Stock ledger rows written by the transfer (action type 8): debit in the source warehouse, credit in the target.
         DataTable st = Q("select st.dr_qty,st.cr_qty,st.closing_stock,st.Cost,st.itbh_id,st.branch_id,bt.itbh_no,tbr.branch_name,tis.itm_code,tis.itm_name,date_format(st.date," + DateFmt + ") as d "
             + "from tbl_stock_transactions st left join tbl_itembranch_stock tis on tis.itbs_id=st.itbs_id left join tbl_item_batch bt on bt.itbh_id=st.itbh_id "
@@ -296,7 +331,11 @@ public static class StockTransferList
             quantities = quantities,
             orders = orders,
             lines = lines,
-            ledger = ledger
+            ledger = ledger,
+            invoice = invoice,
+            purchase = purchase,
+            canCreateInvoice = smId == 0 && I(r0["owns_source"]) > 0,
+            canCreatePurchase = smId > 0 && pmId == 0
         });
     }
 

@@ -334,18 +334,24 @@ public static partial class SalesOrderStock
     // Reserved order stock of the source warehouse. The sales procedure consumes the order line's reservation of the batch it is given, so only reserved
     // batches of that warehouse can be transferred, in whole units of the batch UOM (the procedure's quantity is an integer), never above the reservation
     // row it reduces, the batch's physical quantity or the warehouse stock.
-    static List<InterStockLine> ReadTransferLines(mySqlConnection db, int smoId, int sourceBranchId)
+    // exactReserved (the common stock transfer, sp_save_stock_transfer_entry1.1 takes up to 3 decimals): the quantity is the whole reservation of the order line on the
+    // batch (all its reservation rows added up), never rounded down, and is transferable (max) only when the warehouse batch (tbl_item_batchbranch.ibhb_qty) and the item
+    // stock hold all of it; otherwise max is 0.
+    static List<InterStockLine> ReadTransferLines(mySqlConnection db, int smoId, int sourceBranchId, bool exactReserved = false)
     {
         Snapshot uoms = LoadUomSnapshot(db, false);
         DataTable lines = db.SelectQuery("select sio.sio_id,sio.row_no,sio.itm_id,sio.itm_name as sio_name,sio.tum_id,sio.sio_finalqty,sio.sio_org_price,sio.sio_price,sio.sio_discount_rate,"
             + "m.itm_name,m.itm_type,m.itsv_uom_purchase,m.itsv_uom_sales from tbl_sales_items_order sio left join tbl_item_master m on m.itm_id=sio.itm_id "
             + "where sio.smo_id=@o order by sio.row_no,sio.sio_id", new MySqlParameter[] { new MySqlParameter("@o", smoId) });
-        DataTable stock = db.SelectQuery("select r.itbsr_id,r.sio_id,r.itbh_id,r.itbsr_qty,b.itbh_no,b.itbh_currentqty,b.itbs_id,tis.itm_id,tis.itm_code,tis.itbs_stock,tp.tp_tax_percentage,tp.tp_cess,"
+        DataTable stock = db.SelectQuery("select r.itbsr_id,r.sio_id,r.itbh_id,r.itbsr_qty,b.itbh_no,b.itbh_currentqty,ifnull(bb.ibhb_qty,0) as ibhb_qty,tis.itbs_id,tis.itm_id,tis.itm_code,tis.itbs_stock,tp.tp_tax_percentage,tp.tp_cess,"
             + "cm.itm_name as comp_name,cm.itsv_uom_purchase as comp_purchase,cm.itsv_uom_sales as comp_sales "
-            + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id inner join tbl_itembranch_stock tis on tis.itbs_id=b.itbs_id "
+            + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
+            // The warehouse a reservation is held in is its own branch_id (the common stock transfer moves it to the target warehouse); 0 = the batch's warehouse.
+            + "inner join tbl_itembranch_stock tis on tis.itm_id=tis0.itm_id and tis.branch_id=ifnull(nullif(r.branch_id,0),b.branch_id) "
+            + "left join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id and bb.branch_id=tis.branch_id "
             + "left join tbl_item_master cm on cm.itm_id=tis.itm_id "
             + "left join tbl_tax_profile tp on tp.tp_tax_code=tis.tp_tax_code "
-            + "where r.sio_id in (select sio_id from tbl_sales_items_order where smo_id=@o) and b.branch_id=@s and tis.branch_id=@s and ifnull(b.itbh_status,1)=1 "
+            + "where r.sio_id in (select sio_id from tbl_sales_items_order where smo_id=@o) and tis.branch_id=@s and ifnull(b.itbh_status,1)=1 "
             + "order by r.sio_id,r.itbsr_id",
             new MySqlParameter[] { new MySqlParameter("@o", smoId), new MySqlParameter("@s", sourceBranchId) });
 
@@ -375,7 +381,7 @@ public static partial class SalesOrderStock
             l.price = Math.Round(linePrice * factor, 2, MidpointRounding.AwayFromZero);
             l.orgPrice = Math.Round((r["sio_org_price"] == DBNull.Value ? linePrice : D(r["sio_org_price"])) * factor, 2, MidpointRounding.AwayFromZero);
 
-            bool taxMissing = AddTransferBatches(l, stock.Rows.Cast<DataRow>().Where(s => I(s["sio_id"]) == sioId && I(s["itm_id"]) == itmId));
+            bool taxMissing = AddTransferBatches(l, stock.Rows.Cast<DataRow>().Where(s => I(s["sio_id"]) == sioId && I(s["itm_id"]) == itmId), exactReserved);
             if (!uomOk)
             {
                 l.note = "Invalid UOM conversion between the order line and the item's stock UOM.";
@@ -385,7 +391,7 @@ public static partial class SalesOrderStock
                 l.note = "The item has no tax profile.";
             else if (l.batches.Count == 0)
                 l.note = "No stock is reserved for this order item in the source warehouse. Reserve stock from this warehouse in the Reserved Items tab first.";
-            else if (l.batches.All(b => b.max <= 0))
+            else if (!exactReserved && l.batches.All(b => b.max <= 0))
                 l.note = "The reserved quantity in the source warehouse is less than one whole unit.";
             result.Add(l);
 
@@ -397,7 +403,7 @@ public static partial class SalesOrderStock
                 int cPurchase = I(first["comp_purchase"]), cSales = I(first["comp_sales"]);
                 string cUom = UomName(uoms, cPurchase > 0 ? cPurchase : cSales);
                 var c = new InterStockLine { sioId = sioId, itmId = comp.Key, name = S(first["comp_name"]), uom = cUom, lineUom = cUom };
-                AddTransferBatches(c, comp);
+                AddTransferBatches(c, comp, exactReserved);
                 if (c.batches.Count > 0)
                     result.Add(c);
             }
@@ -406,14 +412,12 @@ public static partial class SalesOrderStock
     }
 
     // Adds the reserved batches of one item. The procedure reduces the first reservation row of a batch only. Returns true when a batch was skipped for lack of a tax profile.
-    static bool AddTransferBatches(InterStockLine l, IEnumerable<DataRow> rows)
+    static bool AddTransferBatches(InterStockLine l, IEnumerable<DataRow> rows, bool exactReserved)
     {
-        var seen = new HashSet<int>();
         bool taxMissing = false;
-        foreach (DataRow s in rows)
+        foreach (var g in rows.GroupBy(x => I(x["itbh_id"])))
         {
-            if (!seen.Add(I(s["itbh_id"])))
-                continue;
+            DataRow s = g.First();
             if (s["tp_tax_percentage"] == DBNull.Value)
             {
                 taxMissing = true;
@@ -422,9 +426,22 @@ public static partial class SalesOrderStock
             l.code = S(s["itm_code"]);
             l.taxPercent = D(s["tp_tax_percentage"]);
             l.cessPercent = D(s["tp_cess"]);
-            decimal physical = D(s["itbh_currentqty"]), reserved = D(s["itbsr_qty"]);
-            decimal max = Math.Floor(Math.Min(Math.Min(reserved, physical), Math.Max(0m, D(s["itbs_stock"]))));
-            l.batches.Add(new InterStockBatch { itbhId = I(s["itbh_id"]), itbsId = I(s["itbs_id"]), batchNo = S(s["itbh_no"]), reserved = reserved, physical = physical, max = Math.Max(0m, max) });
+            decimal stockQty = Math.Max(0m, D(s["itbs_stock"]));
+            decimal physical, reserved, max;
+            if (exactReserved)
+            {
+                // The whole reservation of the line on the batch, against the stock of the batch in this warehouse.
+                reserved = Math.Round(g.Sum(x => D(x["itbsr_qty"])), 3, MidpointRounding.AwayFromZero);
+                physical = D(s["ibhb_qty"]);
+                max = reserved > 0 && reserved <= physical + 0.0005m && reserved <= stockQty + 0.0005m ? reserved : 0m;
+            }
+            else
+            {
+                physical = D(s["itbh_currentqty"]);
+                reserved = D(s["itbsr_qty"]);
+                max = Math.Max(0m, Math.Floor(Math.Min(Math.Min(reserved, physical), stockQty)));
+            }
+            l.batches.Add(new InterStockBatch { itbhId = I(s["itbh_id"]), itbsId = I(s["itbs_id"]), batchNo = S(s["itbh_no"]), reserved = reserved, physical = physical, max = max });
         }
         return taxMissing;
     }

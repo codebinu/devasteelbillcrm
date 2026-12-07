@@ -64,6 +64,9 @@
         .od-due { color: #d9534f; font-weight: 600; }
         .od-settled { color: #26b99a; }
         .od-status { font-size: 11px; padding: 4px 8px; border-radius: 10px; font-weight: 600; margin: 0 2px 2px 0; display: inline-block; }
+        .od-type { display: inline-block; padding: 3px 9px; border-radius: 10px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+        .od-type-so { background: #e8f0fe; color: #1a56c4; }
+        .od-type-st { background: #fff1e0; color: #b25e00; }
         .od-hl { background: #fff3a8; color: inherit; padding: 0; }
         .od-empty { text-align: center; padding: 40px 10px !important; color: var(--od-muted); }
         .od-empty .fa { font-size: 36px; display: block; margin-bottom: 10px; color: #c5ccd3; }
@@ -119,13 +122,13 @@
         function odSkeleton() {
             var htm = '';
             for (var i = 0; i < 5; i++) {
-                htm += '<tr class="od-skeleton"><td colspan="8"><div class="od-bar"></div></td></tr>';
+                htm += '<tr class="od-skeleton"><td colspan="9"><div class="od-bar"></div></td></tr>';
             }
             $('#tblOrders > tbody').html(htm);
         }
 
         function odEmpty(message) {
-            $('#tblOrders > tbody').html('<tr><td colspan="8" class="od-empty"><i class="fa fa-inbox"></i>' + message + '</td></tr>');
+            $('#tblOrders > tbody').html('<tr><td colspan="9" class="od-empty"><i class="fa fa-inbox"></i>' + message + '</td></tr>');
             $('#txttotalordercount').text(0);
             $('#divPagination').html('');
         }
@@ -218,7 +221,7 @@
             }
             if (!saved) return false;
             $("#slBranch").val(saved.branch == undefined ? -1 : saved.branch);
-            $("#selType").val(saved.type == undefined ? -1 : saved.type);
+            $("#selType").val(saved.type == "so" || saved.type == "st" ? saved.type : -1);
             $("#comboSalesPerson").val(saved.seller_id == undefined ? 0 : saved.seller_id);
             $("#slOrderStatus").val(saved.order_status == undefined ? -1 : saved.order_status);
             $("#slPaymentStatus").val(saved.payment_status == undefined ? -1 : saved.payment_status);
@@ -339,6 +342,9 @@
                         }
                         htm += '<small>Order #' + odHighlight(filters.search, row.sm_id) + '</small></a></td>';
 
+                        htm += '<td data-label="Type">' + (parseInt(row.is_transfer, 10) === 1
+                            ? '<span class="od-type od-type-st"><i class="fa fa-exchange"></i> Stock Transfer</span>'
+                            : '<span class="od-type od-type-so"><i class="fa fa-shopping-cart"></i> Sales Order</span>') + '</td>';
                         htm += '<td data-label="Customer" class="od-customer">' + odHighlight(filters.custSearch, row.cust_name);
                         if (row['class']) htm += '<span class="od-tag">Class ' + odEscape(row['class']) + '</span>';
                         htm += '</td>';
@@ -507,11 +513,11 @@
                                                 </select>
                                             </div>
                                             <div class="col-md-3 col-sm-6 col-xs-12 form-group">
-                                                <label for="selType">Orders / Invoices</label>
+                                                <label for="selType">Sales Order / Stock Transfers</label>
                                                 <select class="form-control" id="selType" onchange="searchOrders(1);">
-                                                    <option value="-1" selected="selected">All orders &amp; invoices</option>
-                                                    <option value="0">Orders only</option>
-                                                    <option value="1">Invoices only</option>
+                                                    <option value="-1" selected="selected">All sales orders &amp; stock transfers</option>
+                                                    <option value="so">Sales Order</option>
+                                                    <option value="st">Stock Transfers</option>
                                                 </select>
                                             </div>
                                             <div class="col-md-3 col-sm-6 col-xs-12 form-group">
@@ -594,6 +600,7 @@
                                             <thead>
                                                 <tr>
                                                     <th>Invoice</th>
+                                                    <th>Type</th>
                                                     <th>Customer</th>
                                                     <th class="od-hide-sm">Dates</th>
                                                     <th class="od-num">Net Amount</th>
@@ -605,7 +612,7 @@
                                             </thead>
                                             <tbody>
                                                 <tr>
-                                                    <td colspan="8" class="od-empty"><i class="fa fa-spinner fa-spin"></i>Loading orders...</td>
+                                                    <td colspan="9" class="od-empty"><i class="fa fa-spinner fa-spin"></i>Loading orders...</td>
                                                 </tr>
                                             </tbody>
                                         </table>

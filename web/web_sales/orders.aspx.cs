@@ -163,39 +163,26 @@ public partial class web_sales_orders : System.Web.UI.Page
                 }
                 if (filters.ContainsKey("type"))
                 {
-                    if (filters["type"] == "0")
+                    // so = ordinary sales documents, st = stock transfer invoices (sm_is_inter_stock_transfer_invoice = 1)
+                    if (filters["type"] == "so")
                     {
-                        query_condition += " and sm.sm_invoice_no is null";
+                        query_condition += " and ifnull(sm.sm_is_inter_stock_transfer_invoice,0) = 0";
                     }
-                    else if (filters["type"] == "1")
+                    else if (filters["type"] == "st")
                     {
-                        query_condition += " and sm.sm_invoice_no is not null";
+                        query_condition += " and sm.sm_is_inter_stock_transfer_invoice = 1";
                     }
                 }
                 if (filters.ContainsKey("from_date"))
                 {
                     string fromDateVal = filters["from_date"].Replace("-", "/");
-                    if (filters.ContainsKey("type") && filters["type"] == "1")
-                    {
-                        query_condition += " and sm.sm_processed_date >= STR_TO_DATE(@from_date, '%d/%m/%Y')";
-                    }
-                    else
-                    {
-                        query_condition += " and sm.sm_date >= STR_TO_DATE(@from_date, '%d/%m/%Y')";
-                    }
+                    query_condition += " and sm.sm_date >= STR_TO_DATE(@from_date, '%d/%m/%Y')";
                     parameters.Add(new MySqlParameter("@from_date", fromDateVal));
                 }
                 if (filters.ContainsKey("to_date"))
                 {
                     string toDateVal = filters["to_date"].Replace("-", "/");
-                    if (filters.ContainsKey("type") && filters["type"] == "1")
-                    {
-                        query_condition += " and sm.sm_processed_date < DATE_ADD(STR_TO_DATE(@to_date, '%d/%m/%Y'), INTERVAL 1 DAY)";
-                    }
-                    else
-                    {
-                        query_condition += " and sm.sm_date < DATE_ADD(STR_TO_DATE(@to_date, '%d/%m/%Y'), INTERVAL 1 DAY)";
-                    }
+                    query_condition += " and sm.sm_date < DATE_ADD(STR_TO_DATE(@to_date, '%d/%m/%Y'), INTERVAL 1 DAY)";
                     parameters.Add(new MySqlParameter("@to_date", toDateVal));
                 }
             }
@@ -235,6 +222,7 @@ public partial class web_sales_orders : System.Web.UI.Page
 
             innerqry = "select sm.sm_id,sm.sm_refno as ref_id,tpm_name as class,sm.cust_id,tc.cust_name,sm.sm_netamount as net_amount,sum(dr)-sum(cr) as total_balance,sm.sm_netamount-(sum(dr)-sum(cr)) as total_paid"
                + ",DATE_FORMAT(sm.sm_date,'%d-%b-%Y %H:%i') AS orderDate,DATE_FORMAT(sm.sm_processed_date,'%d-%b-%Y %H:%i') AS billedDate,branch_tax_method"
+               + ",ifnull(sm.sm_is_inter_stock_transfer_invoice,0) as is_transfer"
                + ",sm.sm_delivery_status as order_status, concat(ud.first_name,' ',ud.last_name) as seller_name,concat(udone.first_name,' ',udone.last_name) as billedBy,srm.sm_id as srm_smid,cust_type,sm_invoice_no as invoiceNum"
                + " from tbl_sales_master sm "
                + " inner join tbl_user_details ud on sm.sm_userid=ud.user_id left join tbl_user_details udone on sm.sm_processed_id=udone.user_id inner join tbl_customer tc on tc.cust_id=sm.cust_id inner join tbl_price_master tpm on tpm.tpm_id=tc.cust_type"

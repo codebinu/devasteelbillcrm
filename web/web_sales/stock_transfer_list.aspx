@@ -42,7 +42,7 @@
     <script type="text/javascript">
         // The filters of the last search; paging, sorting and the page size reuse them.
         var query = { filters: {}, perpage: 25, sortBy: "date", sortDir: "desc" };
-        var COLS = 10;
+        var COLS = 11;
 
         $(document).ready(function () {
             if (!$.cookie("invntrystaffBranchId")) {
@@ -89,6 +89,11 @@
             if (t == "inter") return '<span class="tb-badge tb-badge-inter"><i class="fa fa-random"></i> Inter-state</span>';
             if (t == "intra") return '<span class="tb-badge tb-badge-intra"><i class="fa fa-exchange"></i> Intra-state</span>';
             return '<span class="tb-badge tb-badge-unknown" title="The state of a warehouse is not set">Unknown</span>';
+        }
+
+        function docBadge(label, id) {
+            return id > 0 ? '<span class="tb-badge tb-badge-intra" title="' + label + ' created"><i class="fa fa-check"></i> ' + label + ' #' + TB.esc(id) + '</span>'
+                : '<span class="tb-badge tb-badge-unknown" title="' + label + ' not created yet">' + label + ': pending</span>';
         }
 
         function readFilters() {
@@ -178,6 +183,7 @@
                 h += '<td class="tb-nowrap">' + TB.esc(r.items) + '</td>';
                 h += '<td class="tb-nowrap">' + (r.orders > 0 ? TB.esc(r.orders) : '<span class="tb-muted">&mdash;</span>') + '</td>';
                 h += '<td class="st-amount"><b>' + money(r.amount) + '</b></td>';
+                h += '<td class="tb-nowrap">' + docBadge("Invoice", r.invoiceId) + '<br />' + docBadge("Purchase", r.purchaseId) + '</td>';
                 h += '<td>' + (r.user ? TB.esc(r.user) : '<span class="tb-muted">&mdash;</span>') + '</td>';
                 h += '<td class="tb-nowrap"><a class="btn btn-primary btn-xs" href="stock_transfer_details.aspx?stId=' + encodeURIComponent(r.id) + '"><i class="fa fa-eye"></i> View Details</a> '
                     + '<button type="button" class="btn btn-default btn-xs" onclick="toggleLines(' + r.id + ', this)"><i class="fa fa-list"></i> Items</button></td>';
@@ -346,6 +352,7 @@
                                                 <th class="sortable" data-col="items" onclick="sortBy('items')">Items<i class="fa fa-sort"></i></th>
                                                 <th>Sales Orders</th>
                                                 <th class="sortable st-amount" data-col="amount" onclick="sortBy('amount')">Amount<i class="fa fa-sort"></i></th>
+                                                <th>Documents</th>
                                                 <th class="sortable" data-col="user" onclick="sortBy('user')">Created By<i class="fa fa-sort"></i></th>
                                                 <th>Actions</th>
                                             </tr>

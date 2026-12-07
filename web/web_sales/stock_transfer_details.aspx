@@ -24,20 +24,26 @@
         .tb-badge-inter { background: #fff1e0; color: #b25e00; }
         .tb-badge-intra { background: #e3f6ec; color: #17794a; }
         .tb-badge-unknown { background: #eef0f3; color: #4b5563; }
-        .st-no { font-size: 26px; font-weight: 700; color: #1f2937; }
-        .st-wh { border: 1px solid #e5e7eb; border-left: 4px solid #1d7fd1; border-radius: 4px; padding: 12px 16px; background: #f8fbfe; height: 100%; }
+        .st-no { font-size: 22px; font-weight: 700; color: #1f2937; line-height: 1.2; }
+        .right_col .x_panel { padding: 8px 12px; margin-bottom: 8px; }
+        .st-wh { border: 1px solid #e5e7eb; border-left: 4px solid #1d7fd1; border-radius: 4px; padding: 8px 12px; background: #f8fbfe; height: 100%; }
         .st-wh.target { border-left-color: #17794a; background: #f6fbf8; }
-        .st-wh .st-wh-role { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: #6b7280; font-weight: 700; }
-        .st-wh .st-wh-name { font-size: 16px; font-weight: 700; color: #1f2937; margin: 2px 0 6px; }
-        .st-wh dl { margin: 0; }
-        .st-wh dt { font-size: 11px; text-transform: uppercase; color: #8a8f98; font-weight: 600; margin-top: 6px; }
-        .st-wh dd { margin: 0; font-size: 13px; color: #1f2937; white-space: pre-line; }
-        .st-wh-row { display: flex; flex-wrap: wrap; margin: 0 -8px; }
-        .st-wh-row > div { padding: 8px; flex: 1 1 340px; }
-        .st-flow { text-align: center; color: #b0b5bd; font-size: 22px; align-self: center; flex: 0 0 auto !important; padding: 0 !important; }
+        .st-wh .st-wh-role { font-size: 10px; text-transform: uppercase; letter-spacing: .4px; color: #6b7280; font-weight: 700; }
+        .st-wh .st-wh-name { font-size: 14px; font-weight: 700; color: #1f2937; margin: 0 0 3px; }
+        .st-wh .st-wh-info { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; color: #1f2937; }
+        .st-wh .st-kv > span { font-size: 10px; text-transform: uppercase; color: #8a8f98; font-weight: 600; margin-right: 2px; }
+        .st-wh .st-wh-addr { margin-top: 3px; font-size: 12px; color: #6b7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .st-wh-row { display: flex; flex-wrap: wrap; margin: 0 -6px; }
+        .st-wh-row > div { padding: 4px 6px; flex: 1 1 340px; min-width: 0; }
+        .st-flow { text-align: center; color: #b0b5bd; font-size: 18px; align-self: center; flex: 0 0 auto !important; padding: 0 !important; }
         .st-credit { color: #17794a; font-weight: 600; }
         .st-debit { color: #b42318; font-weight: 600; }
         .st-total td { border-top: 2px solid #1d7fd1 !important; font-weight: 700; background: #f8fafc; }
+        .st-doc { border: 1px solid #e5e7eb; border-left: 4px solid #b0b5bd; border-radius: 4px; padding: 12px 16px; background: #fff; }
+        .st-doc.done { border-left-color: #17794a; background: #f6fbf8; }
+        .st-doc .st-doc-title { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: #6b7280; font-weight: 700; }
+        .st-doc .st-doc-main { font-size: 16px; font-weight: 700; color: #1f2937; margin: 2px 0 6px; }
+        .st-doc .st-doc-line { font-size: 13px; color: #374151; }
     </style>
 
     <script type="text/javascript">
@@ -80,7 +86,54 @@
             return '<a href="view_sales_order.aspx?smoId=' + encodeURIComponent(id) + '">#' + TB.esc(id) + '</a>' + (no ? ' <span class="tb-muted tb-small">(' + TB.esc(no) + ')</span>' : '');
         }
 
-        function load() {
+        function docCard(title, doc, party, partyLabel, action, url, viewLabel) {
+            if (doc) {
+                return '<div><div class="st-doc done"><div class="st-doc-title">' + title + '</div><div class="st-doc-main"><i class="fa fa-check-circle" style="color:#17794a"></i> '
+                    + '<a href="' + TB.esc(url) + '">#' + TB.esc(doc.id) + (doc.no && String(doc.no) != String(doc.id) ? ' (' + TB.esc(doc.no) + ')' : '') + '</a></div>'
+                    + '<div class="st-doc-line">' + TB.date(doc.date) + '</div>'
+                    + (party ? '<div class="st-doc-line">' + partyLabel + ': ' + dash(party) + '</div>' : '')
+                    + '<div class="st-doc-line">Amount: <b>' + money(doc.total) + '</b> &middot; Tax: <b>' + money(doc.tax) + '</b> &middot; Net: <b>' + money(doc.net) + '</b></div>'
+                    + '<div style="margin-top:8px"><a class="btn btn-default btn-xs" href="' + TB.esc(url) + '"><i class="fa fa-eye"></i> ' + viewLabel + '</a></div></div></div>';
+            }
+            return '<div><div class="st-doc"><div class="st-doc-title">' + title + '</div><div class="st-doc-main">Not created</div>' + action + '</div></div>';
+        }
+
+        function renderDocs(t) {
+            var inv = docCard("Invoice (source warehouse to target warehouse)", t.invoice, t.invoice && t.invoice.customer, "Customer",
+                t.canCreateInvoice ? '<button type="button" class="btn btn-primary btn-sm" onclick="createDoc(\'invoice\')"><i class="fa fa-file-text-o"></i> Create Invoice</button>'
+                    : '<div class="st-doc-line tb-muted">Only a user of the source warehouse can create the invoice.</div>',
+                t.invoice ? 'manageorders.aspx?orderId=' + encodeURIComponent(t.invoice.id) : '', "View Invoice");
+            var pur = docCard("Purchase entry (target warehouse)", t.purchase, t.purchase && t.purchase.vendor, "Vendor",
+                t.canCreatePurchase ? '<button type="button" class="btn btn-primary btn-sm" onclick="createDoc(\'purchase\')"><i class="fa fa-shopping-cart"></i> Create Purchase Entry</button>'
+                    : '<div class="st-doc-line tb-muted">Create the invoice first.</div>',
+                t.purchase ? '../web_purchase/managepurchase.aspx?purchaseId=' + encodeURIComponent(t.purchase.id) : '', "View Purchase");
+            $("#divDocs").html(inv + '<div class="st-flow"><i class="fa fa-long-arrow-right"></i></div>' + pur);
+        }
+
+        function showDocMessage(ok, text) {
+            $("#divDocMessage").html('<div class="alert alert-' + (ok ? 'success' : 'danger') + '" style="margin-bottom:10px">' + TB.esc(text) + '</div>');
+        }
+
+        function createDoc(kind) {
+            var invoice = kind == "invoice";
+            bootbox.confirm(invoice
+                ? "Create the invoice for stock transfer #" + StId + "? It is issued to the target warehouse's customer account with GST added to the transfer rate. No stock is moved."
+                : "Create the purchase entry for stock transfer #" + StId + " in the target warehouse? It is booked against the source warehouse's vendor account. No stock is moved.",
+                function (yes) {
+                    if (!yes) return;
+                    $("#divDocs button").prop("disabled", true);
+                    TB.ajax("stock_transfer_details.aspx/" + (invoice ? "createInvoice" : "createPurchase"), { stId: StId }, function (r) {
+                        if (r.ok) { load(r.message); return; }
+                        showDocMessage(false, r.message || "The document could not be created.");
+                        $("#divDocs button").prop("disabled", false);
+                    }, function () {
+                        showDocMessage(false, "The request failed. Check the documents below before trying again.");
+                        $("#divDocs button").prop("disabled", false);
+                    });
+                });
+        }
+
+        function load(notice) {
             $("#divBody").hide();
             $("#divState").html('<div class="tb-state"><i class="fa fa-spinner fa-spin"></i>Loading transfer...</div>').show();
             TB.ajax("stock_transfer_details.aspx/getDetails", { stId: StId }, function (t) {
@@ -90,6 +143,7 @@
                     return;
                 }
                 render(t);
+                if (notice) showDocMessage(true, notice);
             }, function () {
                 $("#divState").html('<div class="tb-state tb-error"><i class="fa fa-exclamation-triangle"></i>Unable to load the stock transfer.<br />'
                     + '<button type="button" class="btn btn-primary btn-sm" style="margin-top:10px" onclick="load()"><i class="fa fa-refresh"></i> Retry</button></div>');
@@ -97,12 +151,11 @@
         }
 
         function warehouseCard(w, role, cls) {
-            return '<div class="st-wh ' + cls + '"><div class="st-wh-role">' + role + '</div><div class="st-wh-name">' + TB.esc(w.name) + '</div><dl>'
-                + '<dt>State</dt><dd>' + dash(w.state) + '</dd>'
-                + '<dt>GST registration no.</dt><dd>' + dash(w.regId) + '</dd>'
-                + '<dt>Phone</dt><dd>' + dash(w.phone) + '</dd>'
-                + '<dt>Email</dt><dd>' + dash(w.email) + '</dd>'
-                + '<dt>Address</dt><dd>' + dash(w.address) + '</dd></dl></div>';
+            function kv(label, value) { return value ? '<span class="st-kv"><span>' + label + '</span> ' + TB.esc(value) + '</span>' : ''; }
+            var address = (w.address || "").replace(/\n+/g, ", ");
+            return '<div class="st-wh ' + cls + '"><div class="st-wh-role">' + role + '</div><div class="st-wh-name">' + TB.esc(w.name) + '</div>'
+                + '<div class="st-wh-info">' + kv("State", w.state) + kv("GST", w.regId) + kv("Phone", w.phone) + kv("Email", w.email) + '</div>'
+                + (address ? '<div class="st-wh-addr" title="' + TB.esc(address) + '"><i class="fa fa-map-marker"></i> ' + TB.esc(address) + '</div>' : '') + '</div>';
         }
 
         function render(t) {
@@ -119,6 +172,8 @@
                 + '<div>' + warehouseCard(t.to, "Target warehouse (stock in)", "target") + '</div>');
 
             var qtys = $.map(t.quantities, function (q) { return TB.qtyUom(q.qty, q.uom); }).join(' &middot; ');
+            $("#divDocMessage").html("");
+            renderDocs(t);
             $("#divTiles").html(
                 '<div class="tb-tile"><div class="v">' + t.lines.length + '</div><div class="l">Items</div></div>'
                 + '<div class="tb-tile"><div class="v">' + t.orders.length + '</div><div class="l">Sales orders</div></div>'
@@ -228,6 +283,15 @@
                         <div class="x_panel">
                             <div class="x_content">
                                 <div class="st-wh-row" id="divWarehouses"></div>
+                            </div>
+                        </div>
+
+                        <div class="x_panel">
+                            <div class="x_title"><strong>Documents</strong><div class="clearfix"></div></div>
+                            <div class="x_content">
+                                <div id="divDocMessage"></div>
+                                <div class="st-wh-row" id="divDocs"></div>
+                                <div class="tb-note">The transfer has already moved the stock. The invoice and the purchase entry are records of it and do not change any stock.</div>
                             </div>
                         </div>
 

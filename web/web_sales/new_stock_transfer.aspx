@@ -176,7 +176,7 @@
                         <div class="x_panel so-section">
                             <div class="x_title">
                                 <h2><i class="fa fa-list"></i> Reserved Items <span class="badge" id="lblCount">0</span>
-                                    <i class="fa fa-info-circle text-muted" title="Each row is one sales order item reserved from one batch of the source warehouse. Select rows from any number of sales orders and batches. Quantities are in whole units of the batch's unit and cannot exceed the reserved quantity."></i>
+                                    <i class="fa fa-info-circle text-muted" title="Each row is one sales order item reserved from one batch of the source warehouse. Select rows from any number of sales orders and batches. The whole reserved quantity of a row is transferred (decimals included); a row whose batch or warehouse stock is lower than its reservation cannot be selected."></i>
                                     <small id="selectionSummary" class="text-muted">No items selected.</small></h2>
                                 <div class="clearfix"></div>
                             </div>
@@ -387,16 +387,18 @@
                         body.append($('<tr class="so-head"></tr>').append(head));
                     }
                     var tr = $('<tr class="tr-row row-unselected"></tr>').data('row', row).attr('data-sio', row.sioId).attr('data-batch', row.itbhId).attr('data-smo', row.smoId);
-                    tr.append($('<td></td>').append($('<input type="checkbox" class="row-check" />')));
+                    var canMove = row.max > 0;
+                    tr.append($('<td></td>').append($('<input type="checkbox" class="row-check" />').prop('disabled', !canMove)));
                     tr.append($('<td></td>').text(++n));
                     var nameCell = $('<td></td>').text(row.itemName);
                     if (row.itemCode) nameCell.append($('<span class="sub-note"></span>').text(row.itemCode));
+                    if (!canMove) nameCell.append($('<span class="row-note"></span>').text('Cannot be transferred: the batch or warehouse stock is lower than the reserved quantity.'));
                     tr.append(nameCell);
                     tr.append($('<td></td>').text(row.batchNo));
                     tr.append($('<td></td>').text(row.uom));
                     tr.append($('<td class="text-right"></td>').text(qty3(row.reserved)));
                     tr.append($('<td class="text-right"></td>').text(qty3(row.max)));
-                    tr.append($('<td class="text-right"></td>').append($('<input type="number" class="form-control input-sm qty-input" min="1" step="1" />').attr('max', row.max).prop('disabled', true)));
+                    tr.append($('<td class="text-right qty-cell"></td>').text(canMove ? qty3(row.reserved) : '-'));
                     tr.append($('<td class="text-right"></td>').append($('<input type="number" class="form-control input-sm price-input" min="0" step="0.01" />').val(row.price).prop('disabled', true)));
                     tr.append($('<td class="text-right"></td>').text(trim4(row.discountRate) + '%'));
                     tr.append($('<td class="text-right"></td>').text(taxLabel(row)));
@@ -406,12 +408,10 @@
                 recalc();
             }
 
+            // The whole reserved quantity of the row is transferred (decimals allowed); a row that cannot move in full is not selectable.
             function rowQty(tr) {
-                var text = $.trim(tr.find('.qty-input').val());
-                var max = tr.data('row').max;
-                if (!/^\d+$/.test(text)) return { valid: false, qty: 0 };
-                var qty = parseInt(text, 10);
-                return { valid: qty >= 1 && qty <= max, qty: qty };
+                var row = tr.data('row');
+                return { valid: row.max > 0, qty: row.reserved };
             }
 
             function rowPrice(tr) {
@@ -425,7 +425,7 @@
                 $('#transferItems tr.tr-row').each(function () {
                     var tr = $(this), row = tr.data('row'), on = tr.find('.row-check').prop('checked');
                     tr.removeClass('row-error').toggleClass('row-unselected', !on);
-                    tr.find('.qty-input, .price-input').prop('disabled', !on);
+                    tr.find('.price-input').prop('disabled', !on);
                     if (!on) { tr.find('.line-total').text('0.00'); return; }
                     var q = rowQty(tr), p = rowPrice(tr);
                     if (!q.valid || !p.valid) { invalid++; tr.addClass('row-error'); tr.find('.line-total').text('0.00'); return; }
@@ -439,7 +439,7 @@
                     sub += c.real; disc += c.disc; tax += c.tax + c.cess; total += c.total;
                 });
                 $.each(picked, function (i, x) {
-                    if (byBatch[x.row.itbhId] > x.row.physical || byStock[x.row.itbsId] > x.row.itemStock) { invalid++; x.tr.addClass('row-error'); }
+                    if (byBatch[x.row.itbhId] > x.row.physical + 0.0005 || byStock[x.row.itbsId] > x.row.itemStock + 0.0005) { invalid++; x.tr.addClass('row-error'); }
                 });
                 $('#tSubTotal').text(fmt(sub));
                 $('#tDiscount').text(fmt(disc));
@@ -510,19 +510,10 @@
                 loadContext();
             });
 
-            $('#transferItems').on('change', '.row-check', function () {
-                var tr = $(this).closest('tr'), row = tr.data('row');
-                if (this.checked && $.trim(tr.find('.qty-input').val()) === '') tr.find('.qty-input').val(row.max);
-                recalc();
-            });
-            $('#transferItems').on('input change', '.qty-input, .price-input', recalc);
+            $('#transferItems').on('change', '.row-check', recalc);
+            $('#transferItems').on('input change', '.price-input', recalc);
             $('#checkAll').on('change', function () {
-                var on = this.checked;
-                $('#transferItems tr.tr-row').each(function () {
-                    var tr = $(this), row = tr.data('row');
-                    tr.find('.row-check').prop('checked', on);
-                    if (on && $.trim(tr.find('.qty-input').val()) === '') tr.find('.qty-input').val(row.max);
-                });
+                $('#transferItems tr.tr-row .row-check:not(:disabled)').prop('checked', this.checked);
                 recalc();
             });
 
@@ -550,7 +541,7 @@
                 if (d > ctx.today) { showMessage('warning', 'The transfer date cannot be later than today.'); return false; }
                 var t = recalc();
                 if (t.selected + t.invalid === 0) { showMessage('warning', 'Select at least one item to transfer.'); return false; }
-                if (t.invalid > 0) { showMessage('danger', 'Enter a whole number between 1 and the transferable quantity, and a valid unit price, for every selected item. The rows of one batch cannot exceed the stock of the batch.'); return false; }
+                if (t.invalid > 0) { showMessage('danger', 'Enter a valid unit price for every selected item. The rows of one batch cannot exceed the stock of the batch.'); return false; }
                 // The save procedure accepts a batch once per transfer.
                 var seen = {}, dup = false;
                 $('#transferItems tr.tr-row').each(function () {

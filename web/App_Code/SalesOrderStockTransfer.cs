@@ -222,11 +222,11 @@ public static partial class SalesOrderStock
                 continue;
             int smoId = I(o["smo_id"]);
             string orderNo = "#" + smoId + (S(o["smo_invoice_no"]) != "" ? " (" + S(o["smo_invoice_no"]) + ")" : "");
-            foreach (InterStockLine line in ReadTransferLines(db, smoId, sourceBranchId))
+            foreach (InterStockLine line in ReadTransferLines(db, smoId, sourceBranchId, true))
             {
                 foreach (InterStockBatch b in line.batches)
                 {
-                    if (b.max <= 0)
+                    if (b.reserved <= 0)
                         continue;
                     decimal itemStock;
                     stock.TryGetValue(b.itbsId, out itemStock);
@@ -296,8 +296,8 @@ public static partial class SalesOrderStock
         // The save procedure accepts a batch once per transfer, so one batch cannot be sent for two sales order lines.
         if (rq.lines.Select(x => x.itbhId).Distinct().Count() != rq.lines.Count)
             throw new StockException("The same batch is selected for more than one sales order item. A batch can be transferred only once in a stock transfer - select it for one sales order item and transfer the rest in a separate transfer.");
-        if (rq.lines.Any(x => x.qty < 1 || x.qty != Math.Floor(x.qty) || x.qty > 999999999m))
-            throw new StockException("The transfer quantity must be a whole number greater than zero.");
+        if (rq.lines.Any(x => x.qty <= 0 || x.qty > 999999999m || Math.Round(x.qty, 3) != x.qty))
+            throw new StockException("The transfer quantity must be the reserved quantity (up to three decimal places).");
         if (rq.lines.Any(x => x.price.HasValue && (x.price.Value < 0m || x.price.Value > 999999999m)))
             throw new StockException("The unit price must be zero or more.");
     }
@@ -319,8 +319,11 @@ public static partial class SalesOrderStock
             if (row == null || row.smoId != q.smoId)
                 throw new StockException("A selected batch is no longer reserved for its sales order in the source warehouse. Reload the items and select again.");
             string what = row.itemName + " (batch " + row.batchNo + ", order " + row.orderNo + ")";
-            if (q.qty > row.max)
-                throw new StockException(what + ": only " + Fmt(row.max) + " " + row.uom + " can be transferred.");
+            if (row.max <= 0)
+                throw new StockException(what + ": the stock of the batch or of the warehouse is lower than the reserved quantity " + Fmt(row.reserved) + " " + row.uom + ", so it cannot be transferred.");
+            // The whole reservation moves: a transfer of a different quantity is refused.
+            if (Math.Abs(q.qty - row.reserved) > 0.0005m)
+                throw new StockException(what + ": the transfer quantity must be the reserved quantity " + Fmt(row.reserved) + " " + row.uom + ".");
             review.lines.Add(new StockTransferReviewLine
             {
                 smoId = row.smoId, sioId = row.sioId, itmId = row.itmId, itbhId = row.itbhId, itbsId = row.itbsId,
@@ -336,13 +339,13 @@ public static partial class SalesOrderStock
         foreach (var g in review.lines.GroupBy(x => x.itbhId))
         {
             StockTransferReviewLine f = g.First();
-            if (g.Sum(x => x.qty) > f.physical)
+            if (g.Sum(x => x.qty) > f.physical + 0.0005m)
                 throw new StockException(f.itemName + " (batch " + f.batchNo + "): the selected quantity exceeds the " + Fmt(f.physical) + " " + f.uom + " available in the batch.");
         }
         foreach (var g in review.lines.GroupBy(x => x.itbsId))
         {
             StockTransferReviewLine f = g.First();
-            if (g.Sum(x => x.qty) > f.itemStock)
+            if (g.Sum(x => x.qty) > f.itemStock + 0.0005m)
                 throw new StockException(f.itemName + ": the selected quantity exceeds the " + Fmt(f.itemStock) + " " + f.uom + " in stock in the source warehouse.");
         }
         review.ok = true;
