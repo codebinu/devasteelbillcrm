@@ -9,7 +9,7 @@ using System.Linq;
 // New Transfer (web_sales/new_stock_transfer.aspx): a stock transfer between two warehouses built from the reserved stock of many sales orders and batches.
 //  - Eligible rows are produced by ReadTransferLines (SalesOrderInterStock.cs) for every open sales order that has stock reserved in the source warehouse, so the
 //    reservation, batch, UOM, price and tax rules are the ones of the single-order inter stock transfer. One row = one sales order line x one batch.
-//  - The GST structure follows the warehouse states: same state = CGST + SGST, different state = IGST. Tax percentages come from the item tax profile and the
+//  - The tax follows the warehouse states: same state (intra-state) = no tax, 0%; different state = IGST. IGST percentages come from the item tax profile and the
 //    calculation is the one of the invoice page; the amounts are shown by the page, nothing is persisted here.
 //  - Nothing in this file writes to the database. The final save is isolated in StockTransferSaveGateway (StockTransferSave.cs).
 public class StockTransferWarehouse
@@ -174,7 +174,7 @@ public static partial class SalesOrderStock
         var c = new StockTransferContext { source = source, target = target, taxMethod = source.taxMethod, taxInclusive = source.taxInclusive };
         c.interState = source.stateId != target.stateId;
         c.transferType = c.interState ? "Inter-state" : "Intra-state";
-        c.taxStructure = c.interState ? "IGST" : "CGST + SGST";
+        c.taxStructure = c.interState ? "IGST" : "No tax (0%)";
         try { c.today = BranchClock.FromBranchTimeZone(source.timeZone, source.branchId).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
         catch (InvalidOperationException ex) { throw new StockException(ex.Message); }
         if (source.taxMethod == 2)
@@ -235,7 +235,7 @@ public static partial class SalesOrderStock
                         smoId = smoId, orderNo = orderNo, orderDate = S(o["orderDate"]), customer = S(o["cust_name"]), orderWarehouse = S(o["branch_name"]), orderStatus = SalesOrderStatus.Name(status),
                         sioId = line.sioId, itmId = line.itmId, itbhId = b.itbhId, itbsId = b.itbsId, itemCode = line.code, itemName = line.name, uom = line.uom, batchNo = b.batchNo,
                         reserved = b.reserved, physical = b.physical, max = b.max, itemStock = itemStock,
-                        price = line.price, orgPrice = line.orgPrice, discountRate = line.discountRate, taxPercent = line.taxPercent, cessPercent = line.cessPercent
+                        price = b.cost, orgPrice = line.orgPrice, discountRate = line.discountRate, taxPercent = line.taxPercent, cessPercent = line.cessPercent
                     });
                 }
             }
@@ -297,7 +297,7 @@ public static partial class SalesOrderStock
         if (rq.lines.Select(x => x.itbhId).Distinct().Count() != rq.lines.Count)
             throw new StockException("The same batch is selected for more than one sales order item. A batch can be transferred only once in a stock transfer - select it for one sales order item and transfer the rest in a separate transfer.");
         if (rq.lines.Any(x => x.qty <= 0 || x.qty > 999999999m || Math.Round(x.qty, 3) != x.qty))
-            throw new StockException("The transfer quantity must be the reserved quantity (up to three decimal places).");
+            throw new StockException("The transfer quantity must be greater than zero and have no more than three decimal places.");
         if (rq.lines.Any(x => x.price.HasValue && (x.price.Value < 0m || x.price.Value > 999999999m)))
             throw new StockException("The unit price must be zero or more.");
     }
@@ -320,10 +320,9 @@ public static partial class SalesOrderStock
                 throw new StockException("A selected batch is no longer reserved for its sales order in the source warehouse. Reload the items and select again.");
             string what = row.itemName + " (batch " + row.batchNo + ", order " + row.orderNo + ")";
             if (row.max <= 0)
-                throw new StockException(what + ": the stock of the batch or of the warehouse is lower than the reserved quantity " + Fmt(row.reserved) + " " + row.uom + ", so it cannot be transferred.");
-            // The whole reservation moves: a transfer of a different quantity is refused.
-            if (Math.Abs(q.qty - row.reserved) > 0.0005m)
-                throw new StockException(what + ": the transfer quantity must be the reserved quantity " + Fmt(row.reserved) + " " + row.uom + ".");
+                throw new StockException(what + ": no batch or warehouse stock is available to transfer.");
+            if (q.qty > row.max)
+                throw new StockException(what + ": transfer no more than " + Fmt(row.max) + " " + row.uom + ", the available quantity.");
             review.lines.Add(new StockTransferReviewLine
             {
                 smoId = row.smoId, sioId = row.sioId, itmId = row.itmId, itbhId = row.itbhId, itbsId = row.itbsId,

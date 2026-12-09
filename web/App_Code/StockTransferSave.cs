@@ -4,6 +4,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Globalization;
 using System.Linq;
 
@@ -13,7 +14,7 @@ using System.Linq;
 //  - The procedure takes quantities only: it values every line at the batch cost (tbl_item_batch.itbh_cost, else the item's purchase price) and does not
 //    store price, discount or GST. It writes tbl_stock_transfer_header/items, the debit and credit rows of tbl_stock_transactions (action type 8),
 //    tbl_itembranch_stock and tbl_item_batchbranch. It does not change tbl_item_batch or the reservations (tbl_item_batchstock_reserve); after a successful
-//    save MoveReservations sets the branch_id of the transferred reservations to the target warehouse.
+//    save ReleaseReservations releases the transferred reservation quantity (deleting a reservation transferred in full), leaving any remainder at the source.
 //  - An item and batch may appear only once per call (error 31006), so the same batch cannot be sent for two sales order lines.
 public class StockTransferDraft
 {
@@ -114,7 +115,7 @@ public static class StockTransferSaveGateway
                     result.ok = true;
                     result.transferId = stId;
                     result.message = "Stock transfer #" + stId + " was saved.";
-                    MoveReservations(draft, stId);
+                    ReleaseReservations(draft, stId);
                     return result;
                 }
                 result.message = ProcedureMessage(o);
@@ -141,20 +142,75 @@ public static class StockTransferSaveGateway
         return result;
     }
 
-    // The procedure moves the stock but leaves the reservation where it was, so the transferred row would be offered again. The whole reservation of the
-    // order line on the batch (that is the quantity transferred) now sits in the target warehouse: its branch_id says so, and the transfer list reads the
-    // warehouse of a reservation from that column. The transfer itself is already committed, so a failure here is logged and does not fail the save.
-    static void MoveReservations(StockTransferDraft draft, int stId)
+    // The procedure moves the stock but leaves reservations where they were. Release the transferred quantity from the source reservation: a reservation that is
+    // transferred in full is deleted, a partly transferred one keeps only the remainder. Nothing is reserved at the target.
+    // The transfer itself is already committed, so a failure here is logged and does not fail the save.
+    static void ReleaseReservations(StockTransferDraft draft, int stId)
     {
         var db = new mySqlConnection();
-        foreach (StockTransferReviewLine l in draft.lines.Where(x => x.sioId > 0))
+        bool started = false;
+        try
         {
-            bool done = false;
-            for (int attempt = 0; attempt < 2 && !done; attempt++)
-                done = db.ExecuteQuery("update tbl_item_batchstock_reserve set branch_id=@to where sio_id=@s and itbh_id=@b",
-                    new MySqlParameter[] { new MySqlParameter("@to", draft.context.target.branchId), new MySqlParameter("@s", l.sioId), new MySqlParameter("@b", l.itbhId) });
-            if (!done)
-                new LogClass("stocktransfererror").write(new Exception("Transfer #" + stId + ": the reservation of sales order line " + l.sioId + " on batch " + l.itbhId + " could not be moved to warehouse " + draft.context.target.branchId));
+            db.BeginTransaction();
+            started = true;
+            foreach (StockTransferReviewLine l in draft.lines.Where(x => x.sioId > 0))
+            {
+                using (var cmd = new MySqlCommand(
+                    "select r.itbsr_id,r.itbsr_qty,r.itbrs_date,r.itbrs_by,r.itbrs_priority "
+                    + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
+                    + "where r.sio_id=@s and r.itbh_id=@b and ifnull(nullif(r.branch_id,0),b.branch_id)=@from "
+                    + "order by r.itbrs_priority,r.itbrs_date,r.itbsr_id for update"))
+                {
+                    cmd.Parameters.Add(new MySqlParameter("@s", MySqlDbType.Int32) { Value = l.sioId });
+                    cmd.Parameters.Add(new MySqlParameter("@b", MySqlDbType.Int32) { Value = l.itbhId });
+                    cmd.Parameters.Add(new MySqlParameter("@from", MySqlDbType.Int32) { Value = draft.context.source.branchId });
+                    DataTable reservations = db.SelectQueryForTransaction(cmd);
+                    decimal remaining = l.qty;
+                    foreach (DataRow reservation in reservations.Rows)
+                    {
+                        decimal reserved = Convert.ToDecimal(reservation["itbsr_qty"], CultureInfo.InvariantCulture);
+                        decimal moving = Math.Min(remaining, reserved);
+                        if (moving <= 0m)
+                            continue;
+
+                        bool fullReservation = moving == reserved;
+                        using (var update = new MySqlCommand(fullReservation
+                            ? "delete from tbl_item_batchstock_reserve where itbsr_id=@r and itbsr_qty=@old"
+                            : "update tbl_item_batchstock_reserve set itbsr_qty=itbsr_qty-@qty where itbsr_id=@r and itbsr_qty=@old"))
+                        {
+                            update.Parameters.Add(new MySqlParameter("@r", MySqlDbType.Int32) { Value = Convert.ToInt32(reservation["itbsr_id"], CultureInfo.InvariantCulture) });
+                            update.Parameters.Add(new MySqlParameter("@old", MySqlDbType.Decimal) { Value = reserved });
+                            if (!fullReservation)
+                                update.Parameters.Add(new MySqlParameter("@qty", MySqlDbType.Decimal) { Value = moving });
+                            db.ExecuteQueryForTransaction(update);
+                        }
+                        if (db.SelectScalarForTransaction("select row_count()") != "1")
+                            throw new InvalidOperationException("The source reservation changed during transfer #" + stId + ".");
+
+                        remaining -= moving;
+                        if (remaining == 0m)
+                            break;
+                    }
+                    if (remaining > 0m)
+                        throw new InvalidOperationException("The source reservation is smaller than the transferred quantity for transfer #" + stId + ", sales order line " + l.sioId + ", batch " + l.itbhId + ".");
+                }
+            }
+            db.CommitTransaction();
+            started = false;
+        }
+        catch (Exception ex)
+        {
+            if (started)
+            {
+                try { db.RollBackTransaction(); }
+                catch (Exception rollbackError) { new LogClass("stocktransfererror").write(rollbackError); }
+            }
+            new LogClass("stocktransfererror").write(new Exception("Transfer #" + stId + " was saved, but its reservations could not be released.", ex));
+        }
+        finally
+        {
+            try { db.CloseConnection(); }
+            catch (Exception ex) { new LogClass("stocktransfererror").write(ex); }
         }
     }
 

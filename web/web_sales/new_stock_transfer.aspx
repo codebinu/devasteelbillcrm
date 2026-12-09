@@ -176,7 +176,7 @@
                         <div class="x_panel so-section">
                             <div class="x_title">
                                 <h2><i class="fa fa-list"></i> Reserved Items <span class="badge" id="lblCount">0</span>
-                                    <i class="fa fa-info-circle text-muted" title="Each row is one sales order item reserved from one batch of the source warehouse. Select rows from any number of sales orders and batches. The whole reserved quantity of a row is transferred (decimals included); a row whose batch or warehouse stock is lower than its reservation cannot be selected."></i>
+                                    <i class="fa fa-info-circle text-muted" title="Each row is one sales order item reserved from one batch of the source warehouse. Select rows from any number of sales orders and batches, then enter a transfer quantity up to the reserved amount and the stock available in the batch and warehouse. Any untransferred reservation remains in the source warehouse."></i>
                                     <small id="selectionSummary" class="text-muted">No items selected.</small></h2>
                                 <div class="clearfix"></div>
                             </div>
@@ -303,10 +303,13 @@
             function sourceId() { return parseInt($('#sourceBranch').val(), 10) || 0; }
             function targetId() { return parseInt($('#targetBranch').val(), 10) || 0; }
 
+            // An intra-state transfer (same state) carries no tax; the type is known once the target is chosen.
+            function noTax() { return taxMethod === 0 || !!(ctx && ctx.ok && !ctx.interState); }
+
             // The same line calculation as the invoice page: inclusive prices are converted to the base price, the discount applies before the tax.
             function calcLine(tax, cess, rate, qty, unitPrice) {
                 var price = unitPrice;
-                if (taxMethod === 0) { tax = 0; cess = 0; }
+                if (noTax()) { tax = 0; cess = 0; }
                 else if (taxInclusive === 1) {
                     price = cess > 0 ? (10000 * price) / (10000 + 100 * tax + tax * cess) : price / (tax / 100 + 1);
                 }
@@ -359,7 +362,7 @@
                 if (!c) return;
                 if (!c.ok) { showMessage('danger', c.message || 'The transfer type could not be determined.'); return; }
                 box.append($('<span class="type-pill"></span>').addClass(c.interState ? 'inter' : 'intra')
-                    .text(c.transferType + ' transfer | ' + (c.taxMethod === 2 ? (c.interState ? 'IGST' : 'CGST + SGST') : 'No GST')));
+                    .text(c.transferType + ' transfer | ' + (c.taxMethod === 2 ? (c.interState ? 'IGST' : 'Tax 0%') : 'No GST')));
                 // Transfers cannot be dated after today (branch time); an empty or later date falls back to today.
                 $('#transferDate').attr('max', c.today);
                 if (!$('#transferDate').val() || $('#transferDate').val() > c.today) $('#transferDate').val(c.today);
@@ -368,6 +371,7 @@
 
             function taxLabel(r) {
                 if (taxMethod === 0) return '-';
+                if (noTax()) return '0%';
                 return trim4(r.taxPercent) + '%' + (r.cessPercent > 0 ? ' + ' + trim4(r.cessPercent) + '% cess' : '');
             }
 
@@ -398,20 +402,21 @@
                     tr.append($('<td></td>').text(row.uom));
                     tr.append($('<td class="text-right"></td>').text(qty3(row.reserved)));
                     tr.append($('<td class="text-right"></td>').text(qty3(row.max)));
-                    tr.append($('<td class="text-right qty-cell"></td>').text(canMove ? qty3(row.reserved) : '-'));
+                    tr.append($('<td class="text-right"></td>').append($('<input type="number" class="form-control input-sm qty-input" min="0.001" step="0.001" />').attr('max', row.max).val(canMove ? qty3(row.max) : '').prop('disabled', true)));
                     tr.append($('<td class="text-right"></td>').append($('<input type="number" class="form-control input-sm price-input" min="0" step="0.01" />').val(row.price).prop('disabled', true)));
                     tr.append($('<td class="text-right"></td>').text(trim4(row.discountRate) + '%'));
-                    tr.append($('<td class="text-right"></td>').text(taxLabel(row)));
+                    tr.append($('<td class="text-right tax-cell"></td>').text(taxLabel(row)));
                     tr.append($('<td class="text-right line-total">0.00</td>'));
                     body.append(tr);
                 });
                 recalc();
             }
 
-            // The whole reserved quantity of the row is transferred (decimals allowed); a row that cannot move in full is not selectable.
             function rowQty(tr) {
                 var row = tr.data('row');
-                return { valid: row.max > 0, qty: row.reserved };
+                var text = $.trim(tr.find('.qty-input').val()), qty = parseFloat(text);
+                var valid = /^\d+(?:\.\d{1,3})?$/.test(text) && isFinite(qty) && qty > 0 && qty <= row.max && qty <= row.reserved;
+                return { valid: valid, qty: valid ? qty : 0 };
             }
 
             function rowPrice(tr) {
@@ -425,6 +430,8 @@
                 $('#transferItems tr.tr-row').each(function () {
                     var tr = $(this), row = tr.data('row'), on = tr.find('.row-check').prop('checked');
                     tr.removeClass('row-error').toggleClass('row-unselected', !on);
+                    tr.find('.tax-cell').text(taxLabel(row));
+                    tr.find('.qty-input').prop('disabled', !on);
                     tr.find('.price-input').prop('disabled', !on);
                     if (!on) { tr.find('.line-total').text('0.00'); return; }
                     var q = rowQty(tr), p = rowPrice(tr);
@@ -511,7 +518,7 @@
             });
 
             $('#transferItems').on('change', '.row-check', recalc);
-            $('#transferItems').on('input change', '.price-input', recalc);
+            $('#transferItems').on('input change', '.qty-input, .price-input', recalc);
             $('#checkAll').on('change', function () {
                 $('#transferItems tr.tr-row .row-check:not(:disabled)').prop('checked', this.checked);
                 recalc();
@@ -541,7 +548,7 @@
                 if (d > ctx.today) { showMessage('warning', 'The transfer date cannot be later than today.'); return false; }
                 var t = recalc();
                 if (t.selected + t.invalid === 0) { showMessage('warning', 'Select at least one item to transfer.'); return false; }
-                if (t.invalid > 0) { showMessage('danger', 'Enter a valid unit price for every selected item. The rows of one batch cannot exceed the stock of the batch.'); return false; }
+                if (t.invalid > 0) { showMessage('danger', 'Enter a transfer quantity up to the reserved and available stock, and a valid unit price for every selected item.'); return false; }
                 // The save procedure accepts a batch once per transfer.
                 var seen = {}, dup = false;
                 $('#transferItems tr.tr-row').each(function () {
@@ -559,7 +566,7 @@
 
             function renderReview(r) {
                 review = r;
-                var c = r.context, gst = taxMethod === 2, inter = c.interState;
+                var c = r.context, gst = taxMethod === 2, taxed = !noTax();
                 // Warehouses, transfer type and date stay visible in the header above; only what is new is listed here.
                 var orders = {}, orderList = [];
                 $.each(r.lines, function (i, l) {
@@ -571,12 +578,10 @@
                 sum.append($('<span class="text-muted"></span>').text(r.lines.length + ' item row(s)'));
 
                 var showCess = false;
-                $.each(r.lines, function (i, l) { if (taxMethod !== 0 && l.cessPercent > 0) showCess = true; });
+                $.each(r.lines, function (i, l) { if (taxed && l.cessPercent > 0) showCess = true; });
                 var heads = ['#', 'Sales Order', 'Item', 'Batch', 'Qty', 'UOM', 'Unit Price', 'Discount', 'Taxable Value'];
-                if (taxMethod !== 0) {
-                    if (!gst) heads.push('Tax %', 'Tax');
-                    else if (inter) heads.push('IGST %', 'IGST');
-                    else heads.push('CGST %', 'CGST', 'SGST %', 'SGST');
+                if (taxed) {
+                    heads.push(gst ? 'IGST %' : 'Tax %', gst ? 'IGST' : 'Tax');
                     if (showCess) heads.push('Cess %', 'Cess');
                 }
                 heads.push('Line Total');
@@ -595,13 +600,8 @@
                     tr.append($('<td></td>').text(i + 1)).append($('<td></td>').text(l.orderNo)).append(itemCell).append($('<td></td>').text(l.batchNo));
                     tr.append($('<td class="text-right"></td>').text(l.qty)).append($('<td></td>').text(l.uom));
                     tr.append($('<td class="text-right"></td>').text(fmt(l.unitPrice))).append($('<td class="text-right"></td>').text(trim4(l.discountRate) + '%')).append($('<td class="text-right"></td>').text(fmt(k.taxable)));
-                    if (taxMethod !== 0) {
-                        if (!gst) tr.append($('<td class="text-right"></td>').text(trim4(l.taxPercent) + '%')).append($('<td class="text-right"></td>').text(fmt(k.tax)));
-                        else if (inter) tr.append($('<td class="text-right"></td>').text(trim4(l.taxPercent) + '%')).append($('<td class="text-right"></td>').text(fmt(k.tax)));
-                        else {
-                            tr.append($('<td class="text-right"></td>').text(trim4(l.taxPercent / 2) + '%')).append($('<td class="text-right"></td>').text(fmt(k.tax / 2)));
-                            tr.append($('<td class="text-right"></td>').text(trim4(l.taxPercent / 2) + '%')).append($('<td class="text-right"></td>').text(fmt(k.tax / 2)));
-                        }
+                    if (taxed) {
+                        tr.append($('<td class="text-right"></td>').text(trim4(l.taxPercent) + '%')).append($('<td class="text-right"></td>').text(fmt(k.tax)));
                         if (showCess) tr.append($('<td class="text-right"></td>').text(trim4(l.cessPercent) + '%')).append($('<td class="text-right"></td>').text(fmt(k.cess)));
                     }
                     tr.append($('<td class="text-right"></td>').text(fmt(k.total)));
@@ -615,12 +615,10 @@
                 trow('Sub Total', fmt(tot.real));
                 trow('Discount', fmt(tot.disc));
                 trow('Taxable Value', fmt(tot.taxable));
-                if (taxMethod !== 0) {
-                    if (!gst) trow('Tax', fmt(tot.tax));
-                    else if (inter) trow('IGST', fmt(tot.tax));
-                    else { trow('CGST', fmt(tot.tax / 2)); trow('SGST', fmt(tot.tax / 2)); }
+                if (taxed) {
+                    trow(gst ? 'IGST' : 'Tax', fmt(tot.tax));
                     if (showCess) trow('Cess', fmt(tot.cess));
-                }
+                } else if (taxMethod !== 0) trow('Tax (intra-state, 0%)', fmt(0));
                 trow('Grand Total', money(tot.total), true);
 
                 $('#selectionPanel').hide();

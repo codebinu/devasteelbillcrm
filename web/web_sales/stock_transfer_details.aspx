@@ -71,7 +71,7 @@
 
         function typeBadge(t) {
             if (t == "inter") return '<span class="tb-badge tb-badge-inter"><i class="fa fa-random"></i> Inter-state (IGST)</span>';
-            if (t == "intra") return '<span class="tb-badge tb-badge-intra"><i class="fa fa-exchange"></i> Intra-state (CGST + SGST)</span>';
+            if (t == "intra") return '<span class="tb-badge tb-badge-intra"><i class="fa fa-exchange"></i> Intra-state (0% tax)</span>';
             return '<span class="tb-badge tb-badge-unknown" title="The state of a warehouse is not set">Unknown type</span>';
         }
 
@@ -117,7 +117,7 @@
         function createDoc(kind) {
             var invoice = kind == "invoice";
             bootbox.confirm(invoice
-                ? "Create the invoice for stock transfer #" + StId + "? It is issued to the target warehouse's customer account with GST added to the transfer rate. No stock is moved."
+                ? "Create the invoice for stock transfer #" + StId + "? It is issued to the target warehouse's customer account with GST added to the transfer rate (IGST for an inter-state transfer, no tax for an intra-state one). No stock is moved."
                 : "Create the purchase entry for stock transfer #" + StId + " in the target warehouse? It is booked against the source warehouse's vendor account. No stock is moved.",
                 function (yes) {
                     if (!yes) return;

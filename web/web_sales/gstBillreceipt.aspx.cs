@@ -44,6 +44,13 @@ public partial class web_sales_gstBillreceipt : System.Web.UI.Page
             DataTable dtOrder = db.SelectQuery(orderQry);
             sb.Append("\"order\":");
             sb.Append(JsonConvert.SerializeObject(dtOrder, Formatting.Indented));
+            // A transfer invoice between two warehouses of the same state (CGST + SGST) is printed as a Delivery Challan.
+            DataTable dtChallan = db.SelectQuery("select count(*) from tbl_sales_master sm inner join tbl_customer cu on cu.cust_id=sm.cust_id "
+                + "inner join tbl_branch b on b.branch_id=sm.branch_id where sm.sm_id=@sm and ifnull(sm.sm_is_inter_stock_transfer_invoice,0)=1 "
+                + "and ifnull(b.branch_state_id,0)>0 and b.branch_state_id=cu.cust_state",
+                new MySql.Data.MySqlClient.MySqlParameter[] { new MySql.Data.MySqlClient.MySqlParameter("@sm", dtOrder.Rows[0]["sm_id"]) });
+            sb.Append(",\"challan\":");
+            sb.Append(Convert.ToInt32(dtChallan.Rows[0][0]) > 0 ? "true" : "false");
             // fetching branch details
             string branchQry = "SELECT branch_id,branch_name,branch_countryid,branch_bill_disclosure,branch_bill_footer,branch_address,branch_country_name,branch_image,branch_reg_id,branch_email,branch_declaration,branch_invoice_address FROM tbl_branch WHERE branch_id='" + Convert.ToString(dtOrder.Rows[0]["branch_id"]) + "' ";
             DataTable dtBranches = db.SelectQuery(branchQry);

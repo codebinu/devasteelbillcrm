@@ -50,6 +50,8 @@
 
     <script type="text/javascript">
 
+        var docTitle = "Tax Invoice";
+
         $(document).ready(function () {
             $("#slPrintType").val(-1);
 
@@ -105,6 +107,8 @@
                     Unloading();
                     // console.log(msg.d);
                     var obj = JSON.parse(msg.d);
+                    docTitle = obj.challan ? "Delivery Challan" : "Tax Invoice";
+                    $("#lblDocTitle").text(docTitle);
                     // console.log(obj);
                     // setting order details
 
@@ -120,13 +124,13 @@
                             htm += "<tr><td colspan='17' style='text-align:right; font-weight:bold;'></br></br>Continue...</br></br></td></tr>";
                             htm += "<tr><td colspan='17' style='text-align:left; font-weight:bold;border-left:1px solid #fff;border-right:1px solid #fff;padding-top:30px;'>";
                             if ($("#slPrintType").val() == 1) {
-                                htm += '<div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">Tax Invoice <span style="float: right; font-weight: normal; font-size: 12px;" id="spanPrintType">(DUPLICATE FOR TRANSPORTER)</span> </div>';
+                                htm += '<div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">' + docTitle + ' <span style="float: right; font-weight: normal; font-size: 12px;" id="spanPrintType">(DUPLICATE FOR TRANSPORTER)</span> </div>';
                             } else if ($("#slPrintType").val() == 2) {
-                                htm += '<div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">Tax Invoice <span style="float: right; font-weight: normal; font-size: 12px;" id="spanPrintType">(ORIGINAL FOR RECIPIENT)</span> </div>';
+                                htm += '<div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">' + docTitle + ' <span style="float: right; font-weight: normal; font-size: 12px;" id="spanPrintType">(ORIGINAL FOR RECIPIENT)</span> </div>';
                             } else if ($("#slPrintType").val() == 3) {
-                                htm += '<div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">Tax Invoice <span style="float: right; font-weight: normal; font-size: 12px;" id="spanPrintType">(TRIPLICATE FOR SUPPLIER)</span> </div>';
+                                htm += '<div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">' + docTitle + ' <span style="float: right; font-weight: normal; font-size: 12px;" id="spanPrintType">(TRIPLICATE FOR SUPPLIER)</span> </div>';
                             } else {
-                                htm += '<div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">Tax Invoice </div>';
+                                htm += '<div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">' + docTitle + ' </div>';
                             }
                             
 
@@ -695,7 +699,7 @@
             <!----End Logo Div Here--->
             <div style="width: 100%">
                 <div style="width: 100%;">
-                    <div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">Tax Invoice <span style="float: right; font-weight: normal; font-size: 12px;" id="spanPrintType">(DUPLICATE)</span> </div>
+                    <div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;"><span id="lblDocTitle">Tax Invoice</span> <span style="float: right; font-weight: normal; font-size: 12px;" id="spanPrintType">(DUPLICATE)</span> </div>
 
                 </div>
                 <div style="width: 100%; border: 1px solid #73879c;">
