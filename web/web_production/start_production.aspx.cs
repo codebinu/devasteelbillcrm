@@ -76,8 +76,8 @@ public partial class web_production_start_production : System.Web.UI.Page
     }
 
     [WebMethod]
-    public static StockActionResult UnreserveBatch(int smoId, int sioId, int batchId)
+    public static StockActionResult UnreserveBatch(int smoId, int sioId, int batchId, int branchId)
     {
-        return ProductionPageService.UnreserveBatch(smoId, sioId, batchId);
+        return ProductionPageService.UnreserveBatch(smoId, sioId, batchId, branchId);
     }
 }

@@ -555,10 +555,12 @@ public static partial class SalesOrderStock
 
         var ps = new List<MySqlParameter>();
         string inList = InList("s", products.Select(p => p.Line.SioId), ps);
-        DataTable rows = db.SelectQueryForTransaction("select r.itbsr_id,r.itbh_id,r.sio_id,r.itbsr_qty,r.itbrs_priority,b.itbs_id,b.branch_id,b.itbh_no,b.itbh_cost,tis.itm_id,"
+        // The reservation's warehouse is reserve.branch_id (else the batch's own); the stock row is that warehouse's row of the item (a transferred batch is held in more than one).
+        DataTable rows = db.SelectQueryForTransaction("select r.itbsr_id,r.itbh_id,r.sio_id,r.itbsr_qty,r.itbrs_priority,tis.itbs_id,ifnull(nullif(r.branch_id,0),b.branch_id) as branch_id,b.itbh_no,b.itbh_cost,tis0.itm_id,"
             + "date_format(b.itbh_createddate,'%Y-%m-%d %H:%i:%s') as created "
             + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
-            + "inner join tbl_itembranch_stock tis on tis.itbs_id=b.itbs_id "
+            + "inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
+            + "inner join tbl_itembranch_stock tis on tis.itm_id=tis0.itm_id and tis.branch_id=ifnull(nullif(r.branch_id,0),b.branch_id) "
             + "where r.sio_id in (" + inList + ") order by b.itbh_id,r.itbsr_id for update", ps.ToArray());
 
         var reservations = new List<InvoiceRes>();
@@ -628,7 +630,7 @@ public static partial class SalesOrderStock
                 if (Exec(db, "update tbl_item_batch set itbh_currentqty=itbh_currentqty-@q where itbh_id=@b and itbh_currentqty>=@q",
                     new MySqlParameter("@q", take), new MySqlParameter("@b", res.BatchId)) != 1)
                     throw new StockException(p.Line.Name + ": batch " + res.BatchNo + " does not have enough stock. No changes were made.");
-                BatchBranchStock.Debit(db, res.BatchId, take);
+                BatchBranchStock.Debit(db, res.BatchId, res.BranchId, take);
                 if (res.Qty - take < 0.0005m)
                 {
                     if (Exec(db, "delete from tbl_item_batchstock_reserve where itbsr_id=@r", new MySqlParameter("@r", res.ResId)) != 1)

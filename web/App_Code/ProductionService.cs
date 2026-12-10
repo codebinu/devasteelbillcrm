@@ -44,10 +44,10 @@ public static class ProductionService
 
         ctx.ProductionExists = EntryExists(ctx.DocNo);
 
-        DataTable rows = db.SelectQuery("select r.itbsr_id,r.sio_id,r.itbh_id,r.itbsr_qty,b.itbh_no,b.itbh_cost,b.itm_id,b.branch_id as batch_branch,tb.branch_name,m.itm_code,m.itm_name,"
+        DataTable rows = db.SelectQuery("select r.itbsr_id,r.sio_id,r.itbh_id,r.itbsr_qty,b.itbh_no,b.itbh_cost,b.itm_id,ifnull(nullif(r.branch_id,0),b.branch_id) as batch_branch,tb.branch_name,m.itm_code,m.itm_name,"
             + "exists(select 1 from tbl_item_master_bom bom where bom.itm_id_output=@li and bom.itm_id_input=b.itm_id and bom.itmbi_type=1) as is_bom "
             + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
-            + "left join tbl_branch tb on tb.branch_id=b.branch_id "
+            + "left join tbl_branch tb on tb.branch_id=ifnull(nullif(r.branch_id,0),b.branch_id) "
             + "left join tbl_item_master m on m.itm_id=b.itm_id where r.sio_id=@s and r.itbsr_qty>0 order by r.itbrs_priority desc,r.itbsr_id",
             new MySqlParameter[] { new MySqlParameter("@li", lineItem), new MySqlParameter("@s", sioId) });
         foreach (DataRow r in rows.Rows)

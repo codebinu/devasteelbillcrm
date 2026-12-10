@@ -459,7 +459,7 @@
                     var release = !reservedCanAct ? ''
                         : (a.locked
                             ? '<span class="text-muted" style="font-size: 11px; white-space: nowrap;" title="Raw material cannot be released once finished goods have been produced for this item."><i class="fa fa-lock"></i> Locked</span>'
-                            : '<a href="#" class="release-batch" data-sio="' + sioId + '" data-batch="' + a.batchId + '" data-no="' + esc(a.batchNo) + '" data-qty="' + a.qty + '" data-uom="' + esc(a.uom) + '"><i class="fa fa-unlock"></i> Release</a>');
+                            : '<a href="#" class="release-batch" data-sio="' + sioId + '" data-batch="' + a.batchId + '" data-branch="' + (a.branchId || 0) + '" data-no="' + esc(a.batchNo) + '" data-qty="' + a.qty + '" data-uom="' + esc(a.uom) + '"><i class="fa fa-unlock"></i> Release</a>');
                     return '<tr><td>' + esc(a.warehouse || '-') + '</td><td>' + esc(a.batchNo) + '</td><td style="text-align: right;">' + num(a.qty) + '</td><td>' + esc(a.uom) + '</td>'
                         + '<td>' + priority + '</td>'
                         + '<td><span class="label label-success">' + esc(a.status) + '</span></td><td>' + release + '</td></tr>';
@@ -1169,7 +1169,7 @@
             $('#tabReserved').on('click', '.release-batch', function (e) {
                 e.preventDefault();
                 var b = $(this);
-                runStockAction('UnreserveBatch', { sioId: parseInt(b.attr('data-sio'), 10), batchId: parseInt(b.attr('data-batch'), 10) },
+                runStockAction('UnreserveBatch', { sioId: parseInt(b.attr('data-sio'), 10), batchId: parseInt(b.attr('data-batch'), 10), branchId: parseInt(b.attr('data-branch'), 10) || 0 },
                     'Release ' + num(b.attr('data-qty')) + ' ' + b.attr('data-uom') + ' reserved in batch ' + b.attr('data-no') + '? Stock quantities are not changed.');
             });
             $('#tabReserved').on('click', '.produce-btn', function () {
@@ -1215,11 +1215,31 @@
             // Raw material (pick.data.batchCalc): the requirement is calculated per selected batch by usp_CalculateBOMRequiredQty through the API.
             // pick.calc[batchId] = { fin, status: loading | ok | error, mode: AUTO | MANUAL, required, message, seq }; AUTO quantities and typed MANUAL
             // quantities are kept in pick.selected, like every other reservation quantity.
+            // Finished quantity (sales UOM) a selected batch covers: what it was calculated for, scaled down when less than the calculated requirement is reserved.
+            function coverOf(c, id) {
+                if (c.mode === 'AUTO' && c.required > 0) {
+                    return c.fin * Math.min(1, (pick.selected[id] || 0) / c.required);
+                }
+                return c.fin > 0 ? c.fin : 0;
+            }
+
+            function pickAvail(id) {
+                var avail = 0, w = pickWarehouse();
+                if (w) {
+                    $.each(w.batches, function (i, b) {
+                        if (String(b.batchId) === String(id)) {
+                            avail = b.available;
+                        }
+                    });
+                }
+                return avail;
+            }
+
             function calcFinishedLeft(exceptId) {
                 var covered = 0;
                 $.each(pick.calc, function (id, c) {
-                    if (id !== String(exceptId) && c.fin > 0) {
-                        covered += c.fin;
+                    if (id !== String(exceptId)) {
+                        covered += coverOf(c, id);
                     }
                 });
                 return Math.max(0, Math.round((pick.data.finishedQty - covered) * 1000) / 1000);
@@ -1260,7 +1280,12 @@
                             c.message = item.message;
                             if (item.mode === 'AUTO') {
                                 c.required = item.required;
-                                pick.selected[id] = item.required;
+                                // The calculated quantity is only the default: what the warehouse can supply is reserved, and the quantity stays editable.
+                                var offer = Math.floor(Math.min(item.required, pickAvail(id)) * 1000) / 1000;
+                                if (offer > 0) {
+                                    pick.selected[id] = offer;
+                                    pick.selWh[id] = pick.warehouseId;
+                                }
                             }
                         }
                         rerenderRow(id);
@@ -1287,8 +1312,11 @@
                     return '<span class="batch-err"></span>';
                 }
                 if (c.mode === 'AUTO') {
-                    return '<div class="calc-input"><input type="text" class="form-control input-sm batch-auto" readonly value="' + num(c.required) + '" aria-label="Calculated requirement for batch ' + escAttr(b.batchNo) + '" />'
-                        + '<small>' + esc(d.uom) + '</small></div><span class="sub-note"><i class="fa fa-calculator"></i> Calculated from this batch</span><span class="batch-err"></span>';
+                    var offered = pick.selected[b.batchId];
+                    return '<div class="calc-input"><input type="number" class="form-control input-sm batch-qty" min="0" step="any" data-batch="' + b.batchId + '" data-max="' + b.available + '"'
+                        + (offered > 0 ? ' value="' + num(offered) + '"' : '') + ' aria-label="Required quantity for batch ' + escAttr(b.batchNo) + '" /><small>' + esc(d.uom) + '</small></div>'
+                        + '<span class="sub-note"><i class="fa fa-calculator"></i> Calculated ' + num(c.required) + ' ' + esc(d.uom) + ' for this batch'
+                        + (c.required > b.available + 0.0005 ? ' &middot; only ' + num(b.available) + ' available here' : '') + ' &middot; you can edit it</span><span class="batch-err"></span>';
                 }
                 var saved = pick.selected[b.batchId];
                 return '<div class="calc-input"><input type="number" class="form-control input-sm batch-qty" min="0" step="any" data-batch="' + b.batchId + '" data-max="' + b.available + '"'
@@ -1344,12 +1372,8 @@
                             errors++;
                         } else if (c.status === 'error') {
                             err = c.message;
-                        } else if (c.mode === 'AUTO') {
-                            if (c.required > avail + 0.0005) {
-                                err = 'Insufficient stock: ' + num(c.required) + ' ' + d.uom + ' required but only ' + num(avail) + ' ' + d.uom + ' available in this batch.';
-                            }
                         } else if (isNaN(v) || v <= 0) {
-                            err = 'Enter the required quantity in ' + d.uom + '.';
+                            err = c.mode === 'AUTO' ? 'Enter the quantity to reserve in ' + d.uom + '.' : 'Enter the required quantity in ' + d.uom + '.';
                         } else if (Math.abs(Math.round(v * 1000) / 1000 - v) > 1e-9) {
                             err = 'Use at most 3 decimals.';
                         } else if (v > avail + 0.0005) {
@@ -1375,14 +1399,14 @@
                 });
                 var other = 0;
                 $.each(pick.selected, function (id, q) {
-                    if (q > 0 && pick.batchWarehouse[id] !== pick.warehouseId) {
+                    if (q > 0 && (pick.selWh[id] || pick.batchWarehouse[id]) !== pick.warehouseId) {
                         other++;
                     }
                 });
                 var otherNote = other > 0 ? '<span class="sub-note" style="line-height: 14px;">Includes ' + other + ' batch(es) from other warehouses</span>' : '';
                 if (d.batchCalc) {
                     var covered = 0;
-                    $.each(pick.calc, function (id, c) { covered += c.fin > 0 ? c.fin : 0; });
+                    $.each(pick.calc, function (id, c) { covered += coverOf(c, id); });
                     covered = Math.round(covered * 1000000) / 1000000;
                     over = covered > d.finishedQty + 0.000501;
                     $('#calcRequiredCard').html(total > 0 ? num(total) + ' <small>' + esc(d.uom) + '</small>' : '<small>Select batch to calculate requirement</small>');
@@ -1452,7 +1476,22 @@
                     + '<tbody id="batchBody">' + (rows || '<tr class="batch-empty"><td colspan="' + columns + '"><i class="fa fa-inbox"></i> No batches with stock in this warehouse.</td></tr>') + '</tbody></table></div>'
                     + '<p class="text-warning" id="batchOverMessage" style="display: none; margin: 8px 0 0 0;"></p>'
                     + '<div class="pick-help"><i class="fa fa-info-circle"></i><ul>' + help + '</ul></div>';
-                $('#batchModalBody').html(summary + wh + table);
+                // What this order line already holds on the item, in every warehouse, with the option to release each reservation.
+                var existing = '';
+                if (d.reservations && d.reservations.length) {
+                    var held = 0;
+                    var heldRows = $.map(d.reservations, function (a) {
+                        held += Number(a.qty) || 0;
+                        var action = !reservedCanAct ? ''
+                            : (d.canRelease === false
+                                ? '<span class="text-muted" style="font-size: 11px; white-space: nowrap;" title="Raw material cannot be released once finished goods have been produced for this item."><i class="fa fa-lock"></i> Locked</span>'
+                                : '<a href="#" class="pick-release" data-batch="' + a.batchId + '" data-branch="' + (a.branchId || 0) + '" data-no="' + esc(a.batchNo) + '" data-qty="' + a.qty + '" data-uom="' + esc(a.uom) + '"><i class="fa fa-unlock"></i> Release</a>');
+                        return '<tr><td>' + esc(a.warehouse || '-') + '</td><td>' + esc(a.batchNo) + '</td><td class="num">' + num(a.qty) + ' <small>' + esc(a.uom) + '</small></td><td>' + action + '</td></tr>';
+                    }).join('');
+                    existing = '<div class="pick-section"><label class="pick-heading">Existing reservations for this order (' + num(held) + ' ' + esc(d.uom) + ')</label>'
+                        + '<div class="batch-table-wrap"><table class="table batch-table"><thead><tr><th>Warehouse</th><th>Batch</th><th class="num">Reserved</th><th></th></tr></thead><tbody>' + heldRows + '</tbody></table></div></div>';
+                }
+                $('#batchModalBody').html(summary + wh + table + existing);
                 $('#batchFifo').toggle(!d.batchCalc);
                 $('#batchRelease').toggle(d.reservedThis > 0 && d.canRelease !== false);
                 $('#batchFooterButtons').show();
@@ -1512,7 +1551,7 @@
                     return;
                 }
                 var b = $(this);
-                pick = { sioId: parseInt(b.attr('data-sio'), 10), compItmId: parseInt(b.attr('data-comp'), 10) || 0, warehouseId: 0, busy: false, selected: {}, calc: {}, batchWarehouse: {} };
+                pick = { sioId: parseInt(b.attr('data-sio'), 10), compItmId: parseInt(b.attr('data-comp'), 10) || 0, warehouseId: 0, busy: false, selected: {}, calc: {}, batchWarehouse: {}, selWh: {} };
                 $('#batchModalTitle').text(pick.compItmId > 0 ? 'Reserve Raw Material' : 'Reserve Stock');
                 $('#batchModalSubtitle').text(b.attr('data-name') || '');
                 function openPicker() {
@@ -1538,6 +1577,17 @@
             });
             $('#batchModal').on('change', '#batchWarehouse', function () {
                 pick.warehouseId = parseInt($(this).val(), 10) || 0;
+                // A transferred batch is held in more than one warehouse: a selection made in another warehouse does not carry over to this one.
+                var shown = pickWarehouse();
+                if (shown) {
+                    $.each(shown.batches, function (i, b) {
+                        if (pick.selWh[b.batchId] && pick.selWh[b.batchId] !== pick.warehouseId) {
+                            delete pick.selected[b.batchId];
+                            delete pick.calc[b.batchId];
+                            delete pick.selWh[b.batchId];
+                        }
+                    });
+                }
                 renderPicker();
             });
             $('#batchModal').on('input change', '.batch-qty', function () {
@@ -1545,6 +1595,7 @@
                 var id = $(this).attr('data-batch');
                 if ($.trim($(this).val()) !== '' && !isNaN(v) && v > 0) {
                     pick.selected[id] = v;
+                    pick.selWh[id] = pick.warehouseId;
                 } else {
                     delete pick.selected[id];
                 }
@@ -1565,6 +1616,7 @@
                 if ($(this).is(':checked')) {
                     var left = calcFinishedLeft(id);
                     pick.calc[id] = { fin: left, status: 'idle' };
+                    pick.selWh[id] = pick.warehouseId;
                     calcRequest(id);
                 } else {
                     delete pick.calc[id];
@@ -1597,6 +1649,7 @@
                     var q = Math.floor(Math.min(b.available, left) * 1000) / 1000;
                     if (q > 0) {
                         pick.selected[b.batchId] = q;
+                        pick.selWh[b.batchId] = pick.warehouseId;
                         left = Math.round((left - q) * 1000) / 1000;
                     }
                 });
@@ -1614,7 +1667,9 @@
                 reservedBusy = true;
                 data.smoId = parseInt($('#tabReserved').attr('data-order-id'), 10);
                 data.sioId = req.sioId;
-                data.compItmId = req.compItmId;
+                if (method !== 'UnreserveBatch') {
+                    data.compItmId = req.compItmId;
+                }
                 if (method === 'ReserveBatches') {
                     data.planQty = planOf(req.sioId);
                 }
@@ -1630,10 +1685,11 @@
                         showReservedMessage(!!d.ok, d.message || 'The request could not be completed.');
                         reservedBusy = false;
                         pickBusy(false);
-                        if (d.ok) {
+                        // Releasing one reservation keeps the picker open, refreshed, so the rest can still be reviewed.
+                        if (d.ok && method !== 'UnreserveBatch') {
                             $('#batchModal').modal('hide');
                         } else if (pick === req) {
-                            loadPicker({ ok: false, text: d.message || 'The request could not be completed.' });
+                            loadPicker({ ok: !!d.ok, text: d.message || 'The request could not be completed.' });
                         }
                         syncStatus(d);
                         loadReserved(d.ok === true);
@@ -1650,7 +1706,7 @@
             $('#batchModal').on('click', '#batchSubmit', function () {
                 var allocations = [], calcOver = 0;
                 $.each(pick.selected, function (id, q) {
-                    var a = { batchId: parseInt(id, 10), qty: q };
+                    var a = { batchId: parseInt(id, 10), branchId: pick.selWh[id] || pick.batchWarehouse[id] || 0, qty: q };
                     if (pick.data.batchCalc) {
                         var c = pick.calc[id];
                         // Only a batch that was calculated (or entered manually) for its own finished quantity can be saved.
@@ -1678,6 +1734,13 @@
             });
             $('#batchModal').on('click', '#batchRelease', function () {
                 pickFinish('UnreserveItem', {}, 'Release this order\'s existing reservations for "' + pick.data.itemName + '" (all warehouses and batches)?');
+            });
+            $('#batchModal').on('click', '.pick-release', function (e) {
+                e.preventDefault();
+                if (pick.busy) { return; }
+                var b = $(this);
+                pickFinish('UnreserveBatch', { batchId: parseInt(b.attr('data-batch'), 10), branchId: parseInt(b.attr('data-branch'), 10) || 0 },
+                    'Release ' + num(b.attr('data-qty')) + ' ' + b.attr('data-uom') + ' reserved in batch ' + b.attr('data-no') + '? Stock quantities are not changed.');
             });
 
             function totalsHtml(totals, field) {

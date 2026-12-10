@@ -208,7 +208,7 @@ public static partial class SalesOrderStock
         DataTable orders = db.SelectQuery("select smo.smo_id,smo.smo_invoice_no,smo.smo_delivery_status,DATE_FORMAT(smo.smo_date,'%d-%b-%Y %H:%i') as orderDate,tc.cust_name,tb.branch_name "
             + "from tbl_sales_master_order smo inner join tbl_customer tc on tc.cust_id=smo.cust_id left join tbl_branch tb on tb.branch_id=smo.branch_id "
             + "where smo.smo_id in (select sio.smo_id from tbl_sales_items_order sio inner join tbl_item_batchstock_reserve r on r.sio_id=sio.sio_id "
-            + "inner join tbl_item_batch b on b.itbh_id=r.itbh_id where b.branch_id=@s)" + scope + " order by smo.smo_id", ps.ToArray());
+            + "inner join tbl_item_batch b on b.itbh_id=r.itbh_id where ifnull(nullif(r.branch_id,0),b.branch_id)=@s)" + scope + " order by smo.smo_id", ps.ToArray());
 
         var stock = new Dictionary<int, decimal>();
         foreach (DataRow r in db.SelectQuery("select itbs_id,itbs_stock from tbl_itembranch_stock where branch_id=@s", new MySqlParameter[] { new MySqlParameter("@s", sourceBranchId) }).Rows)

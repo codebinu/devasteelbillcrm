@@ -60,6 +60,8 @@ public class ReservedAllocation
 public class BatchQty
 {
     public int batchId;
+    // Warehouse the quantity is taken from; 0 = the batch's own warehouse. A transferred batch holds stock in more than one warehouse.
+    public int branchId;
     public decimal qty;
     // Raw-material (BOM component) reservations only: the finished quantity (sales UOM) this batch was calculated for. The server recalculates the
     // requirement from it with usp_CalculateBOMRequiredQty, so a stale or edited calculation is never saved.
@@ -114,6 +116,8 @@ public class ReserveOptionsResult
     public decimal finishedQty;
     public string finishedUom;
     public List<WarehouseOption> warehouses = new List<WarehouseOption>();
+    // What this order line already holds on the item (any warehouse), so it can be released from the picker.
+    public List<ReservedAllocation> reservations = new List<ReservedAllocation>();
 }
 
 // One BOM raw material as reserved in a single warehouse (sales UOM). supports is how many finished units that reservation alone can make.
@@ -378,9 +382,9 @@ public static partial class SalesOrderStock
             return Batches.TryGetValue(itbsId, out list) ? list : new List<Batch>();
         }
 
-        public decimal ReservedBy(int batchId, int sioId)
+        public decimal ReservedBy(int batchId, int itbsId, int sioId)
         {
-            return Reservations.Where(r => r.BatchId == batchId && r.SioId == sioId).Sum(r => r.Qty);
+            return Reservations.Where(r => r.BatchId == batchId && r.ItbsId == itbsId && r.SioId == sioId).Sum(r => r.Qty);
         }
     }
 
@@ -459,7 +463,7 @@ public static partial class SalesOrderStock
                 decimal take = Floor3(Math.Min(b.Free, needBatch));
                 if (take <= 0)
                     continue;
-                InsertReservation(db, b.Id, take, sioId, now, staffId);
+                InsertReservation(db, b.Id, b.BranchId, take, sioId, now, staffId);
                 needBatch -= take;
                 batchCount++;
             }
@@ -479,6 +483,7 @@ public static partial class SalesOrderStock
         {
             RequireOpenLocked(db, smoId);
             var wanted = new SortedDictionary<int, decimal>();
+            var branchOf = new Dictionary<int, int>();
             foreach (BatchQty a in allocations ?? new List<BatchQty>())
             {
                 if (a == null || a.qty <= 0)
@@ -487,6 +492,10 @@ public static partial class SalesOrderStock
                     throw new StockException("Enter a valid quantity for each selected batch.");
                 decimal prev;
                 wanted[a.batchId] = (wanted.TryGetValue(a.batchId, out prev) ? prev : 0m) + a.qty;
+                int knownBranch;
+                if (branchOf.TryGetValue(a.batchId, out knownBranch) && knownBranch != a.branchId)
+                    throw new StockException("A batch can be reserved from only one warehouse at a time. Reserve it from the other warehouse separately.");
+                branchOf[a.batchId] = a.branchId;
             }
             if (wanted.Count == 0)
                 throw new StockException("Enter a quantity to reserve against at least one batch.");
@@ -508,36 +517,45 @@ public static partial class SalesOrderStock
             // Reserving more than the remaining requirement is allowed as long as every selected batch has enough free stock (validated below).
             var ps = new List<MySqlParameter>();
             string inList = InList("b", wanted.Keys, ps);
-            DataTable locked = db.SelectQueryForTransaction("select b.itbh_id,b.itbs_id,b.itbh_no,ifnull(bb.ibhb_qty,0) as ibhb_qty,b.branch_id,ifnull(b.itbh_status,1) as st "
-                + "from tbl_item_batch b left join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id and bb.branch_id=b.branch_id "
-                + "where b.itbh_id in (" + inList + ") order by b.itbh_id for update", ps.ToArray());
+            DataTable locked = db.SelectQueryForTransaction("select b.itbh_id,b.itbs_id,b.itbh_no,b.branch_id,ifnull(b.itbh_status,1) as st "
+                + "from tbl_item_batch b where b.itbh_id in (" + inList + ") order by b.itbh_id for update", ps.ToArray());
+            // Stock of a batch is held per warehouse (a transferred batch is in more than one).
+            var bp = new List<MySqlParameter>();
+            var stockBy = new Dictionary<string, decimal>();
+            foreach (DataRow r in db.SelectQueryForTransaction("select bb.itbh_id,bb.branch_id,ifnull(bb.ibhb_qty,0) as ibhb_qty from tbl_item_batchbranch bb "
+                + "where bb.itbh_id in (" + InList("q", wanted.Keys, bp) + ") order by bb.itbh_id,bb.branch_id for update", bp.ToArray()).Rows)
+                stockBy[I(r["itbh_id"]) + ":" + I(r["branch_id"])] = D(r["ibhb_qty"]);
             var ip = new List<MySqlParameter> { new MySqlParameter("@m", t.ItmId) };
             var ofItem = new HashSet<int>();
             foreach (DataRow r in db.SelectQueryForTransaction("select b.itbh_id from tbl_item_batch b inner join tbl_itembranch_stock tis on tis.itbs_id=b.itbs_id "
                 + "where tis.itm_id=@m and b.itbh_id in (" + InList("k", wanted.Keys, ip) + ")", ip.ToArray()).Rows)
                 ofItem.Add(I(r["itbh_id"]));
             var rp = new List<MySqlParameter>();
-            DataTable reserved = db.SelectQueryForTransaction("select r.itbh_id,sum(r.itbsr_qty) as q from tbl_item_batchstock_reserve r "
-                + "where r.itbh_id in (" + InList("r", wanted.Keys, rp) + ") group by r.itbh_id for update", rp.ToArray());
-            var reservedBy = new Dictionary<int, decimal>();
+            DataTable reserved = db.SelectQueryForTransaction("select r.itbh_id,ifnull(nullif(r.branch_id,0),b.branch_id) as wh,sum(r.itbsr_qty) as q "
+                + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
+                + "where r.itbh_id in (" + InList("r", wanted.Keys, rp) + ") group by r.itbh_id,wh for update", rp.ToArray());
+            var reservedBy = new Dictionary<string, decimal>();
             foreach (DataRow r in reserved.Rows)
-                reservedBy[I(r["itbh_id"])] = D(r["q"]);
+                reservedBy[I(r["itbh_id"]) + ":" + I(r["wh"])] = D(r["q"]);
             var accessible = new HashSet<int>();
             foreach (DataRow r in db.SelectQueryForTransaction("select branch_id from tbl_user_branches where user_id=@u",
                 new MySqlParameter[] { new MySqlParameter("@u", staffId) }).Rows)
                 accessible.Add(I(r["branch_id"]));
 
             var plan = new List<KeyValuePair<int, decimal>>();
+            var planBranch = new Dictionary<int, int>();
             foreach (DataRow r in locked.Rows)
             {
                 int id = I(r["itbh_id"]);
                 string no = S(r["itbh_no"]);
                 if (!ofItem.Contains(id) || I(r["st"]) != 1)
                     throw new StockException("Batch " + no + " is not an active batch of " + t.Name + ".");
-                if (!accessible.Contains(I(r["branch_id"])))
+                int warehouse = branchOf[id] > 0 ? branchOf[id] : I(r["branch_id"]);
+                if (!accessible.Contains(warehouse))
                     throw new StockException("You do not have access to the warehouse holding batch " + no + ".");
-                decimal rs;
-                decimal free = Math.Max(0m, D(r["ibhb_qty"]) - (reservedBy.TryGetValue(id, out rs) ? rs : 0m));
+                decimal rs, onHand;
+                string key = id + ":" + warehouse;
+                decimal free = Math.Max(0m, (stockBy.TryGetValue(key, out onHand) ? onHand : 0m) - (reservedBy.TryGetValue(key, out rs) ? rs : 0m));
                 decimal asked = wanted[id];
                 if (asked > free * t.F + Tolerance)
                     throw new StockException("Batch " + no + " has only " + Fmt(free * t.F) + " " + t.UomName + " available, but " + Fmt(asked) + " was requested.");
@@ -545,12 +563,13 @@ public static partial class SalesOrderStock
                 if (take <= 0)
                     throw new StockException("The quantity entered for batch " + no + " is too small to reserve.");
                 plan.Add(new KeyValuePair<int, decimal>(id, take));
+                planBranch[id] = warehouse;
             }
             if (plan.Count != wanted.Count)
                 throw new StockException("One or more selected batches no longer exist.");
 
             foreach (KeyValuePair<int, decimal> p in plan)
-                InsertReservation(db, p.Key, p.Value, sioId, now, staffId);
+                InsertReservation(db, p.Key, planBranch[p.Key], p.Value, sioId, now, staffId);
 
             SalesOrderStatus.TryUpdateSalesOrderStatus(db, smoId, staffId);
             return "Reserved " + Fmt(total) + " " + t.UomName + " of " + t.Name + " from " + plan.Count + " selected batch(es).";
@@ -591,6 +610,7 @@ public static partial class SalesOrderStock
             result.uom = t.UomName;
             result.itemCode = t.IsComponent ? c.Comps.First(x => x.ItmId == t.ItmId).Code : l.Code;
             result.reservedThis = R4(t.IsComponent ? c.Comps.First(x => x.ItmId == t.ItmId).Reserved : c.This);
+            result.reservations = Allocations(s, t.ItmId, l.SioId, t.F, t.UomName);
             result.remaining = R4(Math.Max(0m, t.Remaining));
             result.required = R4(result.reservedThis + result.remaining);
             if (t.IsComponent)
@@ -614,11 +634,12 @@ public static partial class SalesOrderStock
                 result.warehouses.Add(w);
             }
 
+            // A batch is listed once per warehouse that holds it (a transferred batch has stock in the target warehouse too); reservations count against that warehouse only.
             DataTable batches = db.SelectQueryForTransaction("select b.itbh_id,bb.branch_id,b.itbh_no,bb.ibhb_qty,"
                 + "date_format(b.itbh_createddate,'%Y-%m-%d') as created,"
-                + "ifnull((select sum(r.itbsr_qty) from tbl_item_batchstock_reserve r where r.itbh_id=b.itbh_id),0) as res,"
-                + "ifnull((select sum(r.itbsr_qty) from tbl_item_batchstock_reserve r where r.itbh_id=b.itbh_id and r.sio_id=@s),0) as mine "
-                + "from tbl_item_batch b inner join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id and bb.branch_id=b.branch_id "
+                + "ifnull((select sum(r.itbsr_qty) from tbl_item_batchstock_reserve r where r.itbh_id=b.itbh_id and ifnull(nullif(r.branch_id,0),b.branch_id)=bb.branch_id),0) as res,"
+                + "ifnull((select sum(r.itbsr_qty) from tbl_item_batchstock_reserve r where r.itbh_id=b.itbh_id and r.sio_id=@s and ifnull(nullif(r.branch_id,0),b.branch_id)=bb.branch_id),0) as mine "
+                + "from tbl_item_batch b inner join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id "
                 + "inner join tbl_itembranch_stock tis on tis.itbs_id=b.itbs_id and tis.itm_id=@m "
                 + "where ifnull(b.itbh_status,1)=1 and bb.ibhb_qty>0 "
                 + "and bb.branch_id in (select branch_id from tbl_user_branches where user_id=@u) "
@@ -705,8 +726,9 @@ public static partial class SalesOrderStock
             new MySqlParameter[] { new MySqlParameter("@s", sioId) }) != "0";
     }
 
-    // Releases this order line's reservation on one batch (any warehouse); physical stock is never changed.
-    public static StockActionResult UnreserveBatch(int smoId, int sioId, int batchId)
+    // Releases this order line's reservation on one batch; physical stock is never changed. branchId = 0 releases it in every warehouse,
+    // otherwise only the reservation held in that warehouse (a transferred batch can be reserved in more than one).
+    public static StockActionResult UnreserveBatch(int smoId, int sioId, int batchId, int branchId)
     {
         return Run(smoId, delegate(mySqlConnection db, DateTime now)
         {
@@ -720,8 +742,9 @@ public static partial class SalesOrderStock
                 throw new StockException(RawReleaseLocked);
             string batchNo = db.SelectScalarForTransaction("select itbh_no from tbl_item_batch where itbh_id=@b",
                 new MySqlParameter[] { new MySqlParameter("@b", batchId) });
-            if (Exec(db, "delete from tbl_item_batchstock_reserve where sio_id=@s and itbh_id=@b",
-                new MySqlParameter("@s", sioId), new MySqlParameter("@b", batchId)) <= 0)
+            if (Exec(db, "delete r from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
+                + "where r.sio_id=@s and r.itbh_id=@b and (@w<=0 or ifnull(nullif(r.branch_id,0),b.branch_id)=@w)",
+                new MySqlParameter("@s", sioId), new MySqlParameter("@b", batchId), new MySqlParameter("@w", branchId)) <= 0)
                 throw new StockException("This reservation no longer exists. Please reload the page.");
             SalesOrderStatus.TryUpdateSalesOrderStatus(db, smoId, 0);
             return "Released the reservation on batch " + batchNo + ". Physical stock was not changed.";
@@ -803,11 +826,12 @@ public static partial class SalesOrderStock
     static List<LockedReservation> LockWarehouseReservations(mySqlConnection db, int sioId, int itmId, int warehouseId, bool forUpdate)
     {
         var rows = new List<LockedReservation>();
-        foreach (DataRow r in db.SelectQueryForTransaction("select r.itbsr_id,r.itbh_id,r.itbsr_qty,r.itbrs_priority,b.itbs_id,b.itbh_cost,b.itbh_no,"
+        foreach (DataRow r in db.SelectQueryForTransaction("select r.itbsr_id,r.itbh_id,r.itbsr_qty,r.itbrs_priority,tis.itbs_id,b.itbh_cost,b.itbh_no,"
             + "b.itbh_kg,b.itbh_length,b.itbh_no_piece,b.itbh_startqty "
             + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
-            + "inner join tbl_itembranch_stock tis on tis.itbs_id=b.itbs_id "
-            + "where r.sio_id=@s and tis.itm_id=@m and tis.branch_id=@w and b.branch_id=@w and r.itbsr_qty>0 "
+            + "inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
+            + "inner join tbl_itembranch_stock tis on tis.itm_id=tis0.itm_id and tis.branch_id=@w "
+            + "where r.sio_id=@s and tis0.itm_id=@m and ifnull(nullif(r.branch_id,0),b.branch_id)=@w and r.itbsr_qty>0 "
             + "order by r.itbrs_priority desc,(b.itbh_createddate is null),b.itbh_createddate,b.itbh_id,r.itbsr_id" + (forUpdate ? " for update" : ""),
             new MySqlParameter[] { new MySqlParameter("@s", sioId), new MySqlParameter("@m", itmId), new MySqlParameter("@w", warehouseId) }).Rows)
             rows.Add(new LockedReservation
@@ -901,7 +925,7 @@ public static partial class SalesOrderStock
                     if (Exec(db, "update tbl_item_batch set itbh_currentqty=itbh_currentqty-@q where itbh_id=@b and itbh_currentqty>=@q",
                         new MySqlParameter("@q", take), new MySqlParameter("@b", row.BatchId)) != 1)
                         throw new StockException("Raw material stock changed during production. No changes were made.");
-                    BatchBranchStock.Debit(db, row.BatchId, take);
+                    BatchBranchStock.Debit(db, row.BatchId, warehouseId, take);
                     // The reservation is reduced by what is consumed (not released), so the rest stays reserved for later production.
                     int changed = row.Qty - take <= 0
                         ? Exec(db, "delete from tbl_item_batchstock_reserve where itbsr_id=@r and itbsr_qty=@q", new MySqlParameter("@r", row.ResId), new MySqlParameter("@q", row.Qty))
@@ -1313,11 +1337,14 @@ public static partial class SalesOrderStock
         {
             var ps = new List<MySqlParameter> { new MySqlParameter("@br", branchId) };
             string inList = InList("i", itbsIds.OrderBy(x => x), ps);
-            DataTable batches = db.SelectQueryForTransaction("select b.itbh_id,b.itbs_id,bb.branch_id,b.itbh_no,bb.ibhb_qty,b.itbh_cost,"
+            // One entry per batch and warehouse: the batch's stock in the order warehouse, whichever warehouse the batch was created in.
+            DataTable batches = db.SelectQueryForTransaction("select b.itbh_id,tis.itbs_id,bb.branch_id,b.itbh_no,bb.ibhb_qty,b.itbh_cost,"
                 + "b.itbh_kg,b.itbh_length,b.itbh_no_piece,b.itbh_startqty,"
                 + "date_format(b.itbh_createddate,'%Y-%m-%d %H:%i:%s') as created "
-                + "from tbl_item_batch b inner join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id and bb.branch_id=b.branch_id "
-                + "where b.itbs_id in (" + inList + ") and bb.branch_id=@br and ifnull(b.itbh_status,1)=1 and bb.ibhb_qty>0 "
+                + "from tbl_item_batch b inner join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id "
+                + "inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
+                + "inner join tbl_itembranch_stock tis on tis.itm_id=tis0.itm_id and tis.branch_id=bb.branch_id "
+                + "where tis.itbs_id in (" + inList + ") and bb.branch_id=@br and ifnull(b.itbh_status,1)=1 and bb.ibhb_qty>0 "
                 + "order by b.itbh_id" + (lockBatches ? " for update" : ""), ps.ToArray());
             foreach (DataRow r in batches.Rows)
             {
@@ -1344,14 +1371,17 @@ public static partial class SalesOrderStock
 
             var rp = new List<MySqlParameter>();
             string rIn = InList("r", itbsIds.OrderBy(x => x), rp);
-            DataTable res = db.SelectQueryForTransaction("select r.itbh_id,b.itbs_id,r.sio_id,sum(r.itbsr_qty) as q "
+            // Reservations are counted in the warehouse they are held in (reserve.branch_id, else the batch's own), against that warehouse's stock row of the item.
+            DataTable res = db.SelectQueryForTransaction("select r.itbh_id,tis.itbs_id,r.sio_id,sum(r.itbsr_qty) as q "
                 + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
-                + "where b.itbs_id in (" + rIn + ") group by r.itbh_id,b.itbs_id,r.sio_id" + (lockBatches ? " for update" : ""), rp.ToArray());
+                + "inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
+                + "inner join tbl_itembranch_stock tis on tis.itm_id=tis0.itm_id and tis.branch_id=ifnull(nullif(r.branch_id,0),b.branch_id) "
+                + "where tis.itbs_id in (" + rIn + ") group by r.itbh_id,tis.itbs_id,r.sio_id" + (lockBatches ? " for update" : ""), rp.ToArray());
             foreach (DataRow r in res.Rows)
                 s.Reservations.Add(new ResRow { BatchId = I(r["itbh_id"]), ItbsId = I(r["itbs_id"]), SioId = I(r["sio_id"]), Qty = D(r["q"]) });
             foreach (List<Batch> list in s.Batches.Values)
                 foreach (Batch b in list)
-                    b.Reserved = s.Reservations.Where(x => x.BatchId == b.Id).Sum(x => x.Qty);
+                    b.Reserved = s.Reservations.Where(x => x.BatchId == b.Id && x.ItbsId == b.ItbsId).Sum(x => x.Qty);
         }
 
         // Reservations held by these order lines on any batch, in any warehouse (a line can be supplied from several warehouses).
@@ -1359,22 +1389,26 @@ public static partial class SalesOrderStock
         {
             var op = new List<MySqlParameter>();
             string sioIn = InList("w", s.Lines.Select(x => x.SioId).Distinct().ToList(), op);
-            DataTable own = db.SelectQueryForTransaction("select x.itbh_id,x.sio_id,x.q,x.pr,b.itbs_id,b.branch_id,tb.branch_name,b.itbh_no,ifnull(bb.ibhb_qty,0) as ibhb_qty,b.itbh_cost,tis.itm_id,"
+            // A reservation belongs to the warehouse it was made in (reserve.branch_id, else the batch's own warehouse); the stock row is that warehouse's row of the item.
+            DataTable own = db.SelectQueryForTransaction("select x.itbh_id,x.sio_id,x.q,x.pr,tis.itbs_id,x.wh as branch_id,tb.branch_name,b.itbh_no,ifnull(bb.ibhb_qty,0) as ibhb_qty,b.itbh_cost,tis0.itm_id,"
                 + "b.itbh_kg,b.itbh_length,b.itbh_no_piece,b.itbh_startqty,"
                 + "date_format(b.itbh_createddate,'%Y-%m-%d %H:%i:%s') as created "
-                + "from (select r.itbh_id,r.sio_id,sum(r.itbsr_qty) as q,max(r.itbrs_priority) as pr from tbl_item_batchstock_reserve r where r.sio_id in (" + sioIn + ") group by r.itbh_id,r.sio_id) x "
-                + "inner join tbl_item_batch b on b.itbh_id=x.itbh_id inner join tbl_itembranch_stock tis on tis.itbs_id=b.itbs_id "
-                + "left join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id and bb.branch_id=b.branch_id "
-                + "left join tbl_branch tb on tb.branch_id=b.branch_id order by x.itbh_id", op.ToArray());
-            var known = new Dictionary<int, Batch>();
+                + "from (select r.itbh_id,r.sio_id,ifnull(nullif(r.branch_id,0),rb.branch_id) as wh,sum(r.itbsr_qty) as q,max(r.itbrs_priority) as pr "
+                + "from tbl_item_batchstock_reserve r inner join tbl_item_batch rb on rb.itbh_id=r.itbh_id where r.sio_id in (" + sioIn + ") group by r.itbh_id,r.sio_id,wh) x "
+                + "inner join tbl_item_batch b on b.itbh_id=x.itbh_id inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
+                + "inner join tbl_itembranch_stock tis on tis.itm_id=tis0.itm_id and tis.branch_id=x.wh "
+                + "left join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id and bb.branch_id=x.wh "
+                + "left join tbl_branch tb on tb.branch_id=x.wh order by x.itbh_id", op.ToArray());
+            var known = new Dictionary<string, Batch>();
             foreach (List<Batch> list in s.Batches.Values)
                 foreach (Batch b in list)
-                    known[b.Id] = b;
+                    known[b.Id + ":" + b.ItbsId] = b;
             foreach (DataRow r in own.Rows)
             {
                 int batchId = I(r["itbh_id"]);
+                string key = batchId + ":" + I(r["itbs_id"]);
                 Batch b;
-                if (!known.TryGetValue(batchId, out b))
+                if (!known.TryGetValue(key, out b))
                 {
                     string created = S(r["created"]);
                     b = new Batch
@@ -1391,7 +1425,7 @@ public static partial class SalesOrderStock
                         StartQty = D(r["itbh_startqty"]),
                         Created = created == "" || created.StartsWith("0000") ? null : created
                     };
-                    known[batchId] = b;
+                    known[key] = b;
                 }
                 b.BranchName = S(r["branch_name"]);
                 s.Own.Add(new OwnRes { B = b, ItmId = I(r["itm_id"]), SioId = I(r["sio_id"]), Qty = D(r["q"]), Priority = I(r["pr"]) });
@@ -1402,14 +1436,20 @@ public static partial class SalesOrderStock
             if (lockBatches && foreign.Count > 0)
             {
                 var lp = new List<MySqlParameter>();
-                DataTable locked = db.SelectQueryForTransaction("select b.itbh_id,ifnull(bb.ibhb_qty,0) as ibhb_qty,b.itbh_cost from tbl_item_batch b "
-                    + "left join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id and bb.branch_id=b.branch_id where b.itbh_id in ("
-                    + InList("l", foreign.Select(x => x.Id).OrderBy(x => x).ToList(), lp) + ") order by b.itbh_id for update", lp.ToArray());
-                foreach (DataRow r in locked.Rows)
+                DataTable locked = db.SelectQueryForTransaction("select b.itbh_id,bb.branch_id,ifnull(bb.ibhb_qty,0) as ibhb_qty,b.itbh_cost from tbl_item_batch b "
+                    + "left join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id where b.itbh_id in ("
+                    + InList("l", foreign.Select(x => x.Id).OrderBy(x => x).ToList(), lp) + ") order by b.itbh_id,bb.branch_id for update", lp.ToArray());
+                foreach (Batch b in foreign)
                 {
-                    Batch b = foreign.First(x => x.Id == I(r["itbh_id"]));
-                    b.Qty = D(r["ibhb_qty"]);
-                    b.Cost = D(r["itbh_cost"]);
+                    b.Qty = 0m;
+                    foreach (DataRow r in locked.Rows)
+                    {
+                        if (I(r["itbh_id"]) != b.Id)
+                            continue;
+                        b.Cost = D(r["itbh_cost"]);
+                        if (I(r["branch_id"]) == b.BranchId)
+                            b.Qty = D(r["ibhb_qty"]);
+                    }
                 }
             }
         }
@@ -1476,7 +1516,7 @@ public static partial class SalesOrderStock
         {
             c.Physical += b.Qty * c.F;
             c.Free += b.Free * c.F;
-            c.Other += (b.Reserved - s.ReservedBy(b.Id, l.SioId)) * c.F;
+            c.Other += (b.Reserved - s.ReservedBy(b.Id, b.ItbsId, l.SioId)) * c.F;
         }
         c.This = s.OwnQty(l.ItmId, l.SioId) * c.F;
         // Less than one reservable unit (0.001 of the batch UOM) cannot be reserved, so it is not a real requirement.
@@ -1839,9 +1879,15 @@ public static partial class SalesOrderStock
 
     static void InsertReservation(mySqlConnection db, int batchId, decimal qty, int sioId, DateTime now, int staffId)
     {
+        InsertReservation(db, batchId, 0, qty, sioId, now, staffId);
+    }
+
+    // branchId = the warehouse the stock is reserved in; 0 = the batch's own warehouse.
+    static void InsertReservation(mySqlConnection db, int batchId, int branchId, decimal qty, int sioId, DateTime now, int staffId)
+    {
         db.ExecuteQueryForTransaction("insert into tbl_item_batchstock_reserve (itbh_id,branch_id,itbsr_qty,sio_id,itbrs_date,itbrs_by,itbrs_priority) "
-            + "values (@b,ifnull((select branch_id from tbl_item_batch where itbh_id=@b),0),@q,@s,@d,@u,0)",
-            new MySqlParameter[] { new MySqlParameter("@b", batchId), new MySqlParameter("@q", qty), new MySqlParameter("@s", sioId),
+            + "values (@b,if(@w>0,@w,ifnull((select branch_id from tbl_item_batch where itbh_id=@b),0)),@q,@s,@d,@u,0)",
+            new MySqlParameter[] { new MySqlParameter("@b", batchId), new MySqlParameter("@w", branchId), new MySqlParameter("@q", qty), new MySqlParameter("@s", sioId),
                 new MySqlParameter("@d", now), new MySqlParameter("@u", staffId) });
     }
 

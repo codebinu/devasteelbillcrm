@@ -327,12 +327,12 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
     }
 
     [WebMethod]
-    public static StockActionResult UnreserveBatch(int smoId, int sioId, int batchId)
+    public static StockActionResult UnreserveBatch(int smoId, int sioId, int batchId, int branchId)
     {
         OrderAccess a = OpenOrder(smoId);
         if (a.StaffType == "2")
             return Denied("You do not have permission to release reservations for this order.");
-        return SalesOrderStock.UnreserveBatch(smoId, sioId, batchId);
+        return SalesOrderStock.UnreserveBatch(smoId, sioId, batchId, branchId);
     }
 
     [WebMethod]

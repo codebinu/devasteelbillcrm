@@ -76,7 +76,8 @@ public static partial class SalesOrderStock
                 string inList = InList("b", ids, ps);
                 foreach (DataRow r in db.SelectQueryForTransaction("select b.itbh_id,b.itbh_no from tbl_item_batch b inner join tbl_itembranch_stock tis on tis.itbs_id=b.itbs_id "
                     + "where tis.itm_id=@m and ifnull(b.itbh_status,1)=1 and b.itbh_id in (" + inList + ") "
-                    + "and b.branch_id in (select branch_id from tbl_user_branches where user_id=@u)", ps.ToArray()).Rows)
+                    + "and (b.branch_id in (select branch_id from tbl_user_branches where user_id=@u) "
+                    + "or exists (select 1 from tbl_item_batchbranch bb where bb.itbh_id=b.itbh_id and bb.branch_id in (select branch_id from tbl_user_branches where user_id=@u)))", ps.ToArray()).Rows)
                     usable[I(r["itbh_id"])] = S(r["itbh_no"]);
             }
 
@@ -227,8 +228,9 @@ public static partial class SalesOrderStock
         cp.Complete = cp.Reserved > 0 && (cp.HasManual || cp.Covered + Tolerance >= target);
     }
 
-    // Raw-material reservations carry the finished quantity each batch was calculated for. The requirement is calculated again here, so a stale
-    // or edited AUTO quantity is refused and the reservation always matches the batch it is saved against. MANUAL batches keep the entered quantity.
+    // Raw-material reservations carry the finished quantity each batch was calculated for. The requirement is calculated again here so the batch is
+    // known to be calculable; the calculated quantity is the default, but the user may reserve a different (e.g. smaller) quantity. Production only
+    // uses what is reserved, so a smaller reservation limits how much can be produced.
     static void ApplyBatchRequirements(Line l, Target t, List<BatchQty> allocations, SortedDictionary<int, decimal> wanted, HashSet<int> auto)
     {
         var seen = new HashSet<int>();
@@ -245,8 +247,10 @@ public static partial class SalesOrderStock
                 throw new StockException(r.message);
             if (r.mode != "AUTO")
                 continue;
+            // The quantity may be edited: the calculated requirement is only the default. An unedited quantity keeps the calculated (rounded-up) figure;
+            // an edited one is reserved as entered (limited by the free stock of the batch), and production is limited by what is reserved.
             if (Math.Abs(r.required - a.qty) > Tolerance)
-                throw new StockException("The requirement of a selected batch changed to " + Fmt(r.required) + " " + t.UomName + ". Review the quantities and try again.");
+                continue;
             wanted[a.batchId] = r.required;
             auto.Add(a.batchId);
         }

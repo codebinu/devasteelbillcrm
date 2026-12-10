@@ -686,19 +686,21 @@ public static partial class SalesOrderStock
                 decimal qty = D(r["itpi_quantity"]), cost = D(r["itpi_cost"]);
                 if (I(r["itpi_inputoutput"]) == 1)
                 {
+                    // The raw material went back to the warehouse that consumed it (a transferred batch is held in more than one).
+                    itbsId = BatchBranchStock.ItbsAt(db, batchId, rowBranch, itbsId);
                     if (moved)
                     {
                         if (Exec(db, "update tbl_item_batch set itbh_currentqty=itbh_currentqty+@q where itbh_id=@b",
                             new MySqlParameter("@q", qty), new MySqlParameter("@b", batchId)) != 1)
                             throw new StockException("A raw-material batch of this production no longer exists, so it cannot be undone.");
-                        BatchBranchStock.Credit(db, batchId, qty);
+                        BatchBranchStock.Credit(db, batchId, rowBranch, qty);
                         AdjustBranchStock(db, itbsId, qty);
                         InsertLedger(db, now, staffId, itbsId, itpmId, rowBranch, batchId, 0m, qty, cost,
                             "Raw material returned: production #" + docNo + " undone (sales order #" + smoId + ")");
                     }
                     decimal reserve = Floor3(qty);
                     if (reserve > 0)
-                        InsertReservation(db, batchId, reserve, j.SioId, now, staffId);
+                        InsertReservation(db, batchId, rowBranch, reserve, j.SioId, now, staffId);
                     returned++;
                 }
                 else if (moved && batchId == j.BatchId)
@@ -753,9 +755,10 @@ public static partial class SalesOrderStock
                     if (Exec(db, "update tbl_item_batch set itbh_currentqty=itbh_currentqty-@q where itbh_id=@b and itbh_currentqty>=@q",
                         new MySqlParameter("@q", qty), new MySqlParameter("@b", batchId)) != 1)
                         throw new StockException("Raw material stock changed during production.");
-                    BatchBranchStock.Debit(db, batchId, qty);
-                    AdjustBranchStock(db, itbsId, -qty);
-                    InsertLedger(db, now, staffId, itbsId, itpmId, branchId, batchId, qty, 0m, cost,
+                    int branchStock = BatchBranchStock.ItbsAt(db, batchId, branchId, itbsId);
+                    BatchBranchStock.Debit(db, batchId, branchId, qty);
+                    AdjustBranchStock(db, branchStock, -qty);
+                    InsertLedger(db, now, staffId, branchStock, itpmId, branchId, batchId, qty, 0m, cost,
                         "Raw material consumed for production #" + docNo + " (sales order #" + smoId + ")");
                 }
                 else

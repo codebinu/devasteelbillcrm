@@ -162,14 +162,14 @@ public static class ProductionPageService
         }
     }
 
-    public static StockActionResult UnreserveBatch(int smoId, int sioId, int batchId)
+    public static StockActionResult UnreserveBatch(int smoId, int sioId, int batchId, int branchId)
     {
         ProductionOrderAccess a = OpenOrder(smoId);
         if (a.StaffType == "2")
             return Denied("You do not have permission to release reservations for this order.");
         try
         {
-            return SalesOrderStock.UnreserveBatch(smoId, sioId, batchId);
+            return SalesOrderStock.UnreserveBatch(smoId, sioId, batchId, branchId);
         }
         finally
         {

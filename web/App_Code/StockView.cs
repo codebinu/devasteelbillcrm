@@ -178,7 +178,9 @@ public static class StockView
     static string ReservedSql(string w, string itemCond)
     {
         return "select tis.itm_id,tis.branch_id,sum(r.itbsr_qty) as q from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
-            + "inner join tbl_itembranch_stock tis on tis.itbs_id=b.itbs_id where r.itbsr_qty>0 and tis.branch_id in (" + w + ") and " + itemCond + " group by tis.itm_id,tis.branch_id";
+            + "inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
+            + "inner join tbl_itembranch_stock tis on tis.itm_id=tis0.itm_id and tis.branch_id=ifnull(nullif(r.branch_id,0),b.branch_id) "
+            + "where r.itbsr_qty>0 and tis.branch_id in (" + w + ") and " + itemCond + " group by tis.itm_id,tis.branch_id";
     }
 
     const string StatusSql = "case when round(x.phys,3)<0 then 'negative' when round(x.phys-x.resv-x.pend,3)<0 then 'shortage' when round(x.phys,3)=0 then 'zero' "
@@ -500,7 +502,9 @@ public static class StockView
             + "ifnull((select sum(si.si_qty) from tbl_sales_items si inner join tbl_sales_master sm on sm.sm_id=si.sm_id where si.sio_id=sio.sio_id and sm.sm_refid=sio.smo_id "
             + "and sm.sm_is_inter_stock_transfer_invoice=0 and " + SalesOrderStatus.ValidInvoiceSql + "),0)*" + Factor("lu", "su") + " as consumed "
             + "from (select r.sio_id,tis.branch_id,sum(r.itbsr_qty) as q,date_format(min(r.itbrs_date)," + Fmt + ") as rdate from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
-            + "inner join tbl_itembranch_stock tis on tis.itbs_id=b.itbs_id where r.itbsr_qty>0 and tis.itm_id=" + itemP + " and tis.branch_id in (" + w + ") group by r.sio_id,tis.branch_id) rr "
+            + "inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
+            + "inner join tbl_itembranch_stock tis on tis.itm_id=tis0.itm_id and tis.branch_id=ifnull(nullif(r.branch_id,0),b.branch_id) "
+            + "where r.itbsr_qty>0 and tis.itm_id=" + itemP + " and tis.branch_id in (" + w + ") group by r.sio_id,tis.branch_id) rr "
             + "left join tbl_sales_items_order sio on sio.sio_id=rr.sio_id left join tbl_sales_master_order smo on smo.smo_id=sio.smo_id left join tbl_customer c on c.cust_id=smo.cust_id "
             + "left join tbl_branch tb on tb.branch_id=rr.branch_id left join tbl_item_master m on m.itm_id=sio.itm_id left join tbl_item_uom su on su.tum_id=m.itsv_uom_sales "
             + "left join tbl_item_uom lu on lu.tum_id=if(ifnull(sio.tum_id,0)>0,sio.tum_id,m.itsv_uom_sales) order by rr.rdate is null,rr.rdate,sio.smo_id,rr.sio_id", bag.Ps());
