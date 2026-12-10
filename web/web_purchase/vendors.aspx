@@ -28,12 +28,80 @@
     <!-- Custom Theme Style -->
     <link href="../css/bootstrap/custom.min.css" rel="stylesheet" />
 
+    <style type="text/css">
+        .cl-card { background: #fff; border: 1px solid #e6e9ed; border-radius: 6px; box-shadow: 0 1px 2px rgba(0,0,0,.04); margin-bottom: 10px; }
+        .cl-card-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid #eef0f3; }
+        .cl-card-title { font-size: 14px; font-weight: 600; color: #2a3f54; margin: 0; }
+        .cl-count { display: inline-block; min-width: 24px; padding: 1px 8px; margin-left: 8px; border-radius: 10px; background: #eaf1fb; color: #26599b; font-size: 12px; font-weight: 600; text-align: center; }
+        .cl-filter { padding: 10px 14px; }
+        .cl-filter-bar { display: flex; align-items: center; gap: 8px; }
+        .cl-search { position: relative; flex: 1 1 auto; }
+        .cl-search .fa { position: absolute; left: 12px; top: 10px; color: #9aa7b4; pointer-events: none; }
+        .cl-filter .form-control { height: 34px; border-radius: 4px; box-shadow: none; border-color: #dde2e8; }
+        .cl-filter .form-control:focus { border-color: #26b99a; box-shadow: 0 0 0 3px rgba(38,185,154,.12); }
+        .cl-search .form-control { padding-left: 34px; background: #f7f9fb; }
+        .cl-search .form-control:focus { background: #fff; }
+        .cl-filter .btn { height: 34px; margin: 0; border-radius: 4px; padding: 0 16px; }
+        .cl-perpage { display: flex; align-items: center; font-size: 12px; color: #73879c; }
+        .cl-perpage select { margin-left: 6px; height: 26px; border: 1px solid #d5dbe1; border-radius: 4px; background: #fff; }
+
+        .cl-table { width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; }
+        .cl-table > thead > tr > th { background: #f7f9fb; color: #73879c; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; padding: 8px 14px; border-bottom: 1px solid #e6e9ed; border-top: 0; }
+        .cl-table > tbody > tr > td { padding: 8px 14px; vertical-align: middle; border-top: 0; border-bottom: 1px solid #f0f2f5; color: #3d4b5c; font-size: 13px; }
+        .cl-table > tbody > tr:hover > td { background: #f8fbff; }
+        .cl-cust { display: flex; align-items: center; }
+        .cl-avatar { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; background: #e8f0fb; color: #26599b; font-weight: 700; font-size: 14px; line-height: 34px; text-align: center; margin-right: 10px; }
+        .cl-name { font-size: 14px; font-weight: 600; color: #2a3f54; }
+        .cl-name:hover { color: #26b99a; text-decoration: none; }
+        .cl-sub { font-size: 12px; color: #8a97a6; margin-top: 1px; }
+        .cl-tag { display: inline-block; padding: 1px 8px; margin-left: 6px; border-radius: 10px; font-size: 11px; font-weight: 600; vertical-align: middle; }
+        .cl-tag-danger { background: #fdecea; color: #c0392b; }
+        .cl-muted { color: #b0bac5; }
+        .cl-amt { font-size: 13px; font-weight: 600; text-align: right; white-space: nowrap; }
+        .cl-amt.due { color: #c0392b; }
+        .cl-amt.ok { color: #1e9e6a; }
+        .cl-amt.zero { color: #b0bac5; }
+        .cl-actions { white-space: nowrap; text-align: center; }
+        .cl-actions .btn { border-radius: 4px; padding: 3px 9px; font-size: 12px; }
+        .cl-empty { text-align: center; color: #8a97a6; padding: 26px 0 !important; }
+        .cl-pager { text-align: center; padding: 6px 0; }
+        @media (max-width: 767px) {
+            .cl-filter-bar { flex-wrap: wrap; }
+            .cl-search { flex-basis: 100%; }
+            .cl-filter-bar .btn { flex: 1 1 0; }
+        }
+
+        /* Add supplier popup */
+        #popupVendor .modal-header { padding: 10px 16px; }
+        #popupVendor .modal-body { padding: 12px 16px 4px; }
+        #popupVendor .modal-body .col-md-12 { display: flex; flex-wrap: wrap; align-items: flex-end; padding: 0; }
+        #popupVendor form { display: contents; }
+        #popupVendor .col-md-12 > .clearfix { display: none; }
+        #popupVendor .form-group { width: 50%; padding: 0 8px; margin: 0 0 10px; box-sizing: border-box; }
+        #popupVendor .form-group:nth-child(5) { width: 100%; }
+        #popupVendor .form-group > [class*="col-"] { float: none; width: 100%; padding: 0; margin: 0; }
+        #popupVendor .control-label { float: none; width: 100%; display: block; text-align: left !important; padding: 0 !important; margin-bottom: 2px; font-size: 11px; font-weight: 600; color: #73879c; text-transform: uppercase; letter-spacing: .3px; }
+        #popupVendor .required { color: #e74c3c; margin-left: 2px; }
+        #popupVendor .form-control { float: none !important; width: 100% !important; height: 32px; padding: 4px 10px !important; text-indent: 0 !important; font-size: 13px; border-radius: 4px; box-shadow: none; border-color: #dde2e8; }
+        #popupVendor textarea.form-control { height: 52px !important; }
+        #popupVendor .ln_solid { width: 100%; margin: 0; }
+        #vnModalActions { width: 100% !important; margin: 0 !important; padding: 10px 8px 12px !important; text-align: right; }
+        #vnModalActions > div { width: 100%; margin: 0 !important; float: none; padding: 0; }
+        #vnModalActions #btnUserDetailsAction { display: inline-block; }
+        #vnModalActions .mybtnstyl { float: none !important; display: inline-block; min-width: 100px; margin: 0 0 0 8px; padding: 5px 12px; font-size: 12px; border-radius: 4px; font-weight: 600; }
+        @media (max-width: 767px) {
+            #popupVendor .form-group { width: 100%; }
+        }
+    </style>
+
 
     <script type="text/javascript">
 
         var htm = "";
         var queryParams = {};
         var BranchId;
+        var searchTimer;
+        var searchXhr;
         var CountryId = $.cookie("invntrystaffCountryId");
         $(document).ready(function () {
             BranchId = $.cookie("invntrystaffBranchId");
@@ -41,6 +109,19 @@
                 location.href = "dashboard.aspx";
                 return false;
             }
+
+            $("#txtSearch").on("keydown", function (e) {
+                if (e.keyCode === 13) {
+                    e.preventDefault();
+                    clearTimeout(searchTimer);
+                    searchSuppliers(1);
+                }
+            });
+            // Live search: wait for a short pause in typing, then search
+            $("#txtSearch").on("input", function () {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(function () { searchSuppliers(1); }, 400);
+            });
             resetFilters();
         });
 
@@ -79,8 +160,8 @@
 
             // alert(JSON.stringify(filters));
             loading();
-            // console.log(filters);
-            $.ajax({
+            if (searchXhr) { searchXhr.abort(); }
+            searchXhr = $.ajax({
                 type: "POST",
                 url: "vendors.aspx/searchSuppliers",
                 data: "{'page':" + page + ",'filters':" + JSON.stringify(filters) + ",'perpage':'" + perpage + "'}",
@@ -89,66 +170,49 @@
                 success: function (msg) {
                     Unloading();
                     var obj = JSON.parse(msg.d);
-                    var htm = "";
-                    $('#tblvendors > tbody').html("");
                     var count = obj.count;
                     $("#lbltotalRecors").text(count);
-                    if (obj.count == 0) {
-                        $("#tblvendors tbody").html('<td colspan="4" style="text-align:center"></div></div><div class="clear"></div><label>No Data Found</label></td>');
-                    }
-                    $.each(obj.data, function (i, row) {
-                        htm = "";
-                        htm += '<tr><td><div style="width:400px;"><div><div class="fl">';
-                        htm += '<span class="myorderMData fl">';
-                        htm += '<a class="fl" style="color: inherit; margin-bottom:0px;" href="managevendor.aspx?vendorId=' + row.vn_id + '">' + getHighlightedValue(filters.search, row.vn_id.toString()) + '</a >';
-                        htm += '  <label class="fl" style="margin-bottom:0px;margin-left:5px;"><a>' + getHighlightedValue(filters.search, row.vn_name.toString()) + '</label></span>';
-                        htm += '</span>';
-                        if (row.vn_balance > 0) {
-                            htm += '<span class="label label-danger" style="margin-left:2px; margin-right:2px;">Outstanding</span>';
+                    var rowsHtml = [];
+                    var q = filters.search;
+                    var dash = '<span class="cl-muted">-</span>';
+                    var amt = function (v, cls) { return '<td class="cl-amt ' + (v > 0 ? cls : 'zero') + '">' + (v > 0 ? v : '0') + '</td>'; };
+                    $.each(obj.data || [], function (i, row) {
+                        var name = row.vn_name ? row.vn_name.toString() : "";
+                        var balance = parseFloat(row.vn_balance) || 0;
+                        var phones = [];
+                        if (row.vn_phone1) { phones.push(getHighlightedValue(q, row.vn_phone1.toString())); }
+                        if (row.vn_phone2) { phones.push(getHighlightedValue(q, row.vn_phone2.toString())); }
+                        var viewUrl = 'managevendor.aspx?vendorId=' + row.vn_id;
+                        var htm = '<tr><td><div class="cl-cust"><div class="cl-avatar">' + $("<div>").text((name.trim().charAt(0) || "#").toUpperCase()).html() + '</div><div>';
+                        htm += '<a class="cl-name" href="' + viewUrl + '">' + getHighlightedValue(q, name) + '</a>';
+                        if (balance > 0) {
+                            htm += '<span class="cl-tag cl-tag-danger">Outstanding</span>';
                         }
-
-                        htm += '</div></div><div class="clear"></div>';
-                        htm += '<div style="text-align: left;">';
-                        if (row.vn_phone1) {
-                            htm += '&nbsp;&nbsp;<span class="fa fa-mobile myicons"></span>';
-                            htm += '<span class="myorderSData">' + row.vn_phone1 + '</span>';
-                        }
-                        if (row.vn_city) {
-                            htm += '&nbsp;&nbsp;<span class="fa fa-map-marker myicons"></span>';
-                            htm += '<span class="myorderSData">' + row.vn_city + '</span>';
-                        }
-
-                        htm += '</div></div></td>';
-                        if (row.vn_balance <= 0) {
-                            htm += '<td style="text-align:center;color:green">' + (-1) * row.vn_balance + '</td>';
-                            htm += '<td style="text-align:center;color:red">0</td>';
-                            
-                        } else {
-                            htm += '<td style="text-align:center;color:green">0</td>';
-                            htm += '<td style="text-align:center;color:red">' +row.vn_balance + '</td>';
-                        }
-                       
-                        htm += '<td>';
-                        htm += '<a href="managevendor.aspx?vendorId=' + row.vn_id + '" class="btn btn-primary btn-xs"><li class="fa fa-eye" style="font-size:large;" data-toggle="tooltip" data-placement="left" title="View"></li></a><a href="#" class="btn btn-primary btn-xs"><li class="fa fa-trash-o" style="font-size:large;" data-toggle="tooltip" data-placement="left" title="Delete" onclick="deleteVendor(' + row.vn_id + ')"></li></a>';
+                        htm += '<div class="cl-sub">ID: ' + getHighlightedValue(q, row.vn_id.toString()) + '</div></div></div></td>';
+                        htm += '<td style="white-space:nowrap;">' + (phones.length ? phones.join('<br />') : dash) + '</td>';
+                        htm += '<td>' + (row.vn_city ? getHighlightedValue(q, row.vn_city.toString()) : dash) + '</td>';
+                        htm += '<td>' + (row.vn_state ? $("<div>").text(row.vn_state).html() : dash) + '</td>';
+                        htm += '<td>' + (row.vn_gst ? $("<div>").text(row.vn_gst).html() : dash) + '</td>';
+                        htm += amt(balance < 0 ? -balance : 0, 'ok');
+                        htm += amt(balance > 0 ? balance : 0, 'due');
+                        htm += '<td class="cl-actions">';
+                        htm += '<a href="' + viewUrl + '" class="btn btn-primary" title="View"><i class="fa fa-eye"></i></a> ';
+                        htm += '<a href="javascript:void(0);" class="btn btn-danger" title="Delete" onclick="deleteVendor(' + row.vn_id + ')"><i class="fa fa-trash-o"></i></a>';
                         htm += '</td></tr>';
-
-                        // alert(htm);
-
-                        $('#tblvendors > tbody').append(htm);
+                        rowsHtml.push(htm);
                     });
-                    htm = '<tr>';
-                    htm += '<td colspan="4">';
-                    htm += '<div id="divPagination" style="text-align: center;">';
-                    htm += '</div>';
-                    htm += '</td>';
-                    htm += '</tr>';
-                    $('#tblvendors > tbody').append(htm);
-                    //$('#tblvendors > tbody').html(htm);
+                    if (rowsHtml.length === 0) {
+                        $("#tblvendors > tbody").html('<tr><td colspan="8" class="cl-empty">No suppliers found</td></tr>');
+                        return;
+                    }
+                    rowsHtml.push('<tr><td colspan="8" class="cl-pager"><div id="divPagination"></div></td></tr>');
+                    $('#tblvendors > tbody').html(rowsHtml.join(""));
                     $('#divPagination').html(paginate(obj.count, perpage, page, "searchSuppliers"));
                   
 
                 },
                 error: function (xhr, status) {
+                    if (status === "abort") { return; }
                     Unloading();
                     // alert("fail" + status + ":::" + xhr.d);
                     alert("Internet Problem..!");
@@ -371,7 +435,7 @@
                                     <label style="font-weight: bold; font-size: 16px;">Suppliers</label>
                                 </div>
                                   <div class="col-md-6 col-xs-6" data-toggle="modal" data-target="#popupVendor" onclick="clearVendorDetails();">
-                                <div class="btn btn-success btn-xs pull-right" style="background-color:#d86612; border-color:#d86612; margin-top:5px"><label style="color: #fff; margin-right: 5px; font-size: 14px;" class="fa fa-plus-square"></label>Add Supplier</div>
+                                <div class="btn btn-primary btn-sm pull-right" style="margin-top:5px"><i class="fa fa-plus" style="margin-right: 5px;"></i>Add Supplier</div>
                                       </div>
                                 <%--<div class="col-md-6 col-xs-5" >
                                     <label class="fa fa-plus-square pull-right" style="text-align: right; font-size: 12px; color: green; cursor: pointer;">
@@ -396,45 +460,18 @@
                         <div class="clearfix"></div>
                         <div class="row">
                             <div class="col-md-12 col-sm-12 col-xs-12">
-                                <div class="x_panel">
-                                    <div class="x_title" style="margin-bottom: 0px;">
-                                        <strong>Filter</strong>
-                                        <ul class="nav navbar-right panel_toolbox">
-                                            <li><a class="collapse-link"><i class="fa fa-chevron-up"></i></a>
-                                            </li>
-                                            <%-- <li><a class="close-link"><i class="fa fa-close"></i></a>
-							  </li>--%>
-                                        </ul>
-
-                                    </div>
-                                    <div class="x_content">
-
-                                        <form class="form-horizontal form-label-left input_mask">
-
-                                            <div class="col-md-10 col-sm-6 col-xs-12 form-group has-feedback">
-                                                <input type="text" class="form-control has-feedback-left" id="txtSearch" placeholder="Supplier ID/Name" />
-                                                <span class="fa fa-search form-control-feedback left" aria-hidden="true"></span>
-                                            </div>
-
-                                            <div class="col-md-2 col-sm-6 col-xs-12 form-group has-feedback">
-                                                <div class="container">
-                                                    <div class="content">
-                                                        <div class="col-xs-6 col-centered col-max">
-                                                            <button type="button" class="btn btn-success pull-right mybtnstyl" onclick="javascript:searchSuppliers(1);">
-                                                                <li class="fa fa-search" style="margin-right: 5px;"></li>
-                                                                Search
-                                                            </button>
-                                                        </div>
-                                                        <div class="col-xs-6 col-centered col-max">
-                                                            <button class="btn btn-primary mybtnstyl" type="button" onclick="javascript:resetFilters();">
-                                                                <li class="fa fa-refresh" style="margin-right: 5px;"></li>
-                                                                Reset
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </form>
+                                <div class="cl-card cl-filter">
+                                    <div class="cl-filter-bar">
+                                        <div class="cl-search">
+                                            <span class="fa fa-search" aria-hidden="true"></span>
+                                            <input type="text" class="form-control" id="txtSearch" placeholder="Search by supplier ID, name, phone or city" autocomplete="off" />
+                                        </div>
+                                        <button type="button" class="btn btn-success" onclick="javascript:searchSuppliers(1);">
+                                            <i class="fa fa-search" style="margin-right: 5px;"></i>Search
+                                        </button>
+                                        <button class="btn btn-default" type="button" onclick="javascript:resetFilters();">
+                                            <i class="fa fa-refresh" style="margin-right: 5px;"></i>Reset
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -443,74 +480,37 @@
 
                         <div class="row">
                             <div class="col-md-12 col-sm-12 col-xs-12">
-                                <div class="x_panel">
-                                    <div class="x_title" style="margin-bottom: 0px;">
-                                        <label>Suppliers<span class="badge" style="color: #fff; margin-left: 5px; background: #d00101; padding-left: 5px; padding-right: 5px;" id="lbltotalRecors">0</span></label>
-                                        <ul class="nav navbar-right panel_toolbox">
-                                           <%-- <li>
-
-                                                <span style="margin-right: 25px; line-height: 27px; color: #808080;"><strong>Total Records:</strong>
-                                                    <label id="lbltotalRecors"></label>
-                                                </span>
-                                            </li>--%>
-                                            <li>
-
-                                                <select class="input-sm" id="slPerpage" onchange="javascript:searchSuppliers(1);">
-                                                    <option value="50">50</option>
-                                                    <option value="100">100</option>
-                                                    <option value="200">200</option>
-                                                </select>
-
-
-
-                                            </li>
-                                            <li><a class="collapse-link"><i class="fa fa-chevron-up"></i></a>
-                                            </li>
-                                            <li class="dropdown">
-                                                <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-expanded="false"></a>
-
-                                            </li>
-                                            <%-- <li><a class="close-link"><i class="fa fa-close"></i></a>
-                      </li>--%>
-                                        </ul>
-                                        <div class="clearfix"></div>
-                                    </div>
-                                    <div class="col-md-12 col-sm-12 col-xs-12" style="overflow-x: auto;">
-                                        <div class="x_content">
-                                            <table id="tblvendors" class="table table-striped jambo_table bulk_action" style="table-layout: auto;">
-                                                <thead  style="background-color:#f1eeee;color:#525252">
-                                                    <tr>
-                                                        <th>Name</th>
-                                                        <th style="text-align: center;">Wallet amt</th>
-                                                        <th style="text-align: center;">Outstanding amt</th>
-                                                        <th>Actions</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    
-
-                                                </tbody>
-                                            </table>
-
-                                            <%--	<table>
-        <tr>
-            <td>
-                    <div class="row">
-				    <div class="col-md-8 col-sm-12 col-xs-12 text-center">
-                    <div style="text-align:center;" id="divPagination"></div>
-					
-			
-                </div>
-				</div>
-            </td>
-        </tr>
-	</table>--%>
+                                <div class="cl-card">
+                                    <div class="cl-card-head">
+                                        <h2 class="cl-card-title">Suppliers<span class="cl-count" id="lbltotalRecors">0</span></h2>
+                                        <div class="cl-perpage">
+                                            Rows
+                                            <select id="slPerpage" onchange="javascript:searchSuppliers(1);">
+                                                <option value="50">50</option>
+                                                <option value="100">100</option>
+                                                <option value="200">200</option>
+                                            </select>
                                         </div>
-
+                                    </div>
+                                    <div style="overflow-x: auto;">
+                                        <table id="tblvendors" class="table cl-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Supplier</th>
+                                                    <th>Phone</th>
+                                                    <th>City</th>
+                                                    <th>State</th>
+                                                    <th>GST No</th>
+                                                    <th style="text-align: right;">Wallet</th>
+                                                    <th style="text-align: right;">Outstanding</th>
+                                                    <th style="text-align: center;">Actions</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody></tbody>
+                                        </table>
                                     </div>
                                 </div>
                             </div>
-
                         </div>
                     </div>
                     <!-- /page content -->
@@ -630,7 +630,7 @@
                                             <div class="clearfix"></div>
 
                                             <div class="ln_solid"></div>
-                                            <div class="form-group" style="padding-bottom: 40px;">
+                                            <div class="form-group" id="vnModalActions">
                                                 <div class="col-md-6 col-sm-6 col-xs-12 col-md-offset-3">
                                                     <div id="btnUserDetailsAction">
                                                         <div class="btn btn-success mybtnstyl" onclick="javascript:addVendorDetails();">SAVE</div>

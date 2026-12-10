@@ -597,7 +597,7 @@ WHERE sri.sri_recieved_id='0' AND srm.srm_id='" + srm_id + "'";
 									 join tbl_item_master itm on itm.itm_id=itb.itm_id 
 									 join tbl_item_brand brd on brd.brand_id=itm.itm_brand_id 
 									 join tbl_item_category cat on cat.cat_id=itm.itm_category_id 
-									 and itb.itm_code!='1234567891234' order by itb.branch_id asc";
+									 and itb.branch_id=3 and itb.itm_code!='1234567891234' order by itb.branch_id asc";
             DataTable dt_item_branchstock = db_select.SelectQuery(item_fetch_query);
 
             // fetching price master

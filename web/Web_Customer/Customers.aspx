@@ -27,11 +27,63 @@
     <!-- Custom Theme Style -->
     <link href="../css/bootstrap/custom.min.css" rel="stylesheet" />
 
+    <style type="text/css">
+        .cl-card { background: #fff; border: 1px solid #e6e9ed; border-radius: 6px; box-shadow: 0 1px 2px rgba(0,0,0,.04); margin-bottom: 15px; }
+        .cl-card-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid #eef0f3; }
+        .cl-card-title { font-size: 15px; font-weight: 600; color: #2a3f54; margin: 0; }
+        .cl-count { display: inline-block; min-width: 24px; padding: 2px 8px; margin-left: 8px; border-radius: 10px; background: #eaf1fb; color: #26599b; font-size: 12px; font-weight: 600; text-align: center; }
+        .cl-filter { padding: 14px 16px; }
+        .cl-filter-bar { display: flex; align-items: center; gap: 8px; }
+        .cl-search { position: relative; flex: 1 1 auto; }
+        .cl-search .fa { position: absolute; left: 14px; top: 14px; color: #9aa7b4; pointer-events: none; }
+        .cl-filter .form-control { height: 40px; border-radius: 6px; box-shadow: none; border-color: #dde2e8; }
+        .cl-filter .form-control:focus { border-color: #26b99a; box-shadow: 0 0 0 3px rgba(38,185,154,.12); }
+        .cl-search .form-control { padding-left: 38px; background: #f7f9fb; }
+        .cl-search .form-control:focus { background: #fff; }
+        .cl-filter .btn { height: 40px; margin: 0; border-radius: 6px; padding: 0 18px; }
+        .cl-filter-fields { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e6e9ed; }
+        .cl-field { flex: 1 1 180px; min-width: 160px; }
+        .cl-field label { display: block; font-size: 11px; font-weight: 600; color: #8a97a6; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .4px; }
+        .cl-field label .fa { width: 14px; margin-right: 4px; color: #9aa7b4; }
+        .cl-field .form-control { height: 36px; font-size: 13px; }
+        .cl-perpage { display: flex; align-items: center; font-size: 12px; color: #73879c; }
+        .cl-perpage select { margin-left: 6px; height: 28px; border: 1px solid #d5dbe1; border-radius: 4px; background: #fff; }
+
+        .cl-table { width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; }
+        .cl-table > thead > tr > th { background: #f7f9fb; color: #73879c; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; padding: 10px 16px; border-bottom: 1px solid #e6e9ed; border-top: 0; }
+        .cl-table > tbody > tr > td { padding: 12px 16px; vertical-align: middle; border-top: 0; border-bottom: 1px solid #f0f2f5; color: #3d4b5c; }
+        .cl-table > tbody > tr:hover > td { background: #f8fbff; }
+        .cl-cust { display: flex; align-items: center; }
+        .cl-avatar { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 50%; background: #e8f0fb; color: #26599b; font-weight: 700; font-size: 15px; line-height: 38px; text-align: center; margin-right: 12px; }
+        .cl-name { font-size: 14px; font-weight: 600; color: #2a3f54; }
+        .cl-name:hover { color: #26b99a; text-decoration: none; }
+        .cl-sub { font-size: 12px; color: #8a97a6; margin-top: 2px; }
+        .cl-tag { display: inline-block; padding: 1px 8px; margin-left: 6px; border-radius: 10px; font-size: 11px; font-weight: 600; vertical-align: middle; }
+        .cl-tag-danger { background: #fdecea; color: #c0392b; }
+        .cl-tag-warn { background: #fff4e0; color: #b9770e; }
+        .cl-addr { min-width: 180px; max-width: 280px; font-size: 13px; }
+        .cl-muted { color: #b0bac5; }
+        .cl-group { display: inline-block; padding: 2px 10px; border-radius: 4px; background: #f1f3f6; color: #526273; font-size: 12px; font-weight: 600; }
+        .cl-balance { font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
+        .cl-balance.due { color: #c0392b; }
+        .cl-balance.clear { color: #1e9e6a; }
+        .cl-table .btn-view { border-radius: 4px; padding: 4px 10px; font-size: 12px; }
+        .cl-empty { text-align: center; color: #8a97a6; padding: 30px 0 !important; }
+        .cl-pager { text-align: center; padding: 8px 0; }
+        @media (max-width: 767px) {
+            .cl-filter-bar { flex-wrap: wrap; }
+            .cl-search { flex-basis: 100%; }
+            .cl-filter-bar .btn { flex: 1 1 0; }
+        }
+    </style>
+
 
     <script type="text/javascript">
 
         var htm = "";
         var queryParams = {};
+        var searchTimer;
+        var searchXhr;
 
         //alert($.cookie("invntrystaffBranchId") + "branchid@customer");
         //alert($.cookie("invntrystaffCountryId") + "cvvcb");
@@ -50,8 +102,15 @@
             $("#txtSearch").on("keydown", function (e) {
                 if (e.keyCode === 13) {
                     e.preventDefault();
+                    clearTimeout(searchTimer);
                     searchCustomers(1);
                 }
+            });
+
+            // Live search: wait for a short pause in typing, then search
+            $("#txtSearch").on("input", function () {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(function () { searchCustomers(1); }, 400);
             });
 
             getBranches();
@@ -156,8 +215,8 @@
 
             // alert(JSON.stringify(filters));
             loading();
-            // console.log(filters);
-            $.ajax({
+            if (searchXhr) { searchXhr.abort(); }
+            searchXhr = $.ajax({
                 type: "POST",
                 url: "Customers.aspx/searchCustomers",
                 data: JSON.stringify({ page: page, filters: filters, perpage: perpage }),
@@ -170,7 +229,7 @@
                         $("#lbltotalRecors").text(count);
 
                         if (!obj.data || obj.data.length === 0) {
-                            $("#tblCustomers tbody").html('<tr><td colspan="4" style="text-align:center;"><label>No Data Found</label></td></tr>');
+                            $("#tblCustomers tbody").html('<tr><td colspan="8" class="cl-empty">No customers found</td></tr>');
                             Unloading();
                             return;
                         }
@@ -183,63 +242,62 @@
                             var dispId = regId !== "" ? regId : ("#" + row.cust_id);
                             var custName = row.cust_name ? row.cust_name.toString() : "";
                             var custPhone = row.cust_phone ? row.cust_phone.toString() : "";
-                            var custAddr = ((row.cust_address ? row.cust_address.toString() : "") + " " + (row.cust_city ? row.cust_city.toString() : "")).trim();
+                            var custPhone1 = row.cust_phone1 ? row.cust_phone1.toString() : "";
+                            var custAddr = row.cust_address ? row.cust_address.toString().trim() : "";
+                            var custCity = row.cust_city ? row.cust_city.toString().trim() : "";
+                            var custState = row.cust_state ? row.cust_state.toString().trim() : "";
+                            var dash = '<span class="cl-muted">-</span>';
                             var outstanding = parseFloat(row.outstanding_amount) || 0;
 
-                            var htm = '<tr><td><div style="width:580px;"><div><div class="fl">';
-                            htm += '<span class="myorderMData fl">';
-                            htm += '<a href="managecustomers.aspx?cusId=' + row.cust_id + '" target="_blank"><label class="fl" style="color: inherit; margin-bottom:0px;font-weight:normal;cursor:pointer;">' + getHighlightedValue(searchQuery, dispId) + '</label></a>';
-                            htm += ' <label class="fl" style="margin-bottom:0px;margin-left:5px;"><a href="managecustomers.aspx?cusId=' + row.cust_id + '" target="_blank">' + getHighlightedValue(searchQuery, custName) + '</a></label>';
-                            htm += '</span>';
+                            var initial = (custName.trim().charAt(0) || "#").toUpperCase();
+                            var viewUrl = 'managecustomers.aspx?cusId=' + row.cust_id;
 
+                            var htm = '<tr><td><div class="cl-cust"><div class="cl-avatar">' + $("<div>").text(initial).html() + '</div><div>';
+                            htm += '<a class="cl-name" href="' + viewUrl + '" target="_blank">' + getHighlightedValue(searchQuery, custName) + '</a>';
                             if (outstanding > 0) {
-                                htm += '<span class="label label-danger" style="margin-left:2px; margin-right:2px;">Outstanding</span>';
+                                htm += '<span class="cl-tag cl-tag-danger">Outstanding</span>';
                             }
                             if (row.is_to_confirm == 1 || row.is_to_confirm === true || row.is_to_confirm === "1") {
-                                htm += '<span class="label label-warning" style="margin-left:2px;">To be confirmed</span>';
+                                htm += '<span class="cl-tag cl-tag-warn">To be confirmed</span>';
                             }
-
-                            htm += '</div></div><div class="clear"></div>';
-                            htm += '<div style="text-align: left;">';
-                            htm += '<span class="myorderSData" style="font-size:13px;">Class: ' + (row.class || "") + '</span>';
-
-                            if (custPhone) {
-                                htm += '&nbsp;&nbsp;<span class="fa fa-mobile myicons" style="font-size:13px;"></span>';
-                                htm += '<span class="myorderSData" style="font-size:13px;">' + getHighlightedValue(searchQuery, custPhone) + '</span>';
-                            }
-
-                            if (custAddr) {
-                                htm += '&nbsp;&nbsp;<span class="fa fa-map-marker myicons" style="font-size:13px;"></span>';
-                                htm += '<span class="myorderSData" style="font-size:13px;">' + getHighlightedValue(searchQuery, custAddr) + '</span>';
-                            }
-
-                            if (row.seller_name) {
-                                htm += '&nbsp;&nbsp;<span class="fa fa-user myicons" style="font-size:13px;"></span>';
-                                htm += '<span class="myorderSData" style="font-size:13px;">' + row.seller_name + '</span>';
-                            }
-
+                            htm += '<div class="cl-sub">ID: ' + getHighlightedValue(searchQuery, dispId) + '</div>';
                             htm += '</div></div></td>';
-                            htm += '<td style="text-align:center;' + (outstanding > 0 ? "color:red;font-weight:bold;" : "color:green;font-weight:bold;") + '">' + outstanding.toFixed(2) + '</td>';
+
+                            var phones = [];
+                            if (custPhone) { phones.push(getHighlightedValue(searchQuery, custPhone)); }
+                            if (custPhone1) { phones.push(getHighlightedValue(searchQuery, custPhone1)); }
+                            htm += '<td style="white-space:nowrap;">' + (phones.length ? phones.join('<br />') : dash) + '</td>';
+                            htm += '<td class="cl-addr">' + (custAddr ? getHighlightedValue(searchQuery, custAddr) : dash) + '</td>';
+                            htm += '<td>' + (custCity ? getHighlightedValue(searchQuery, custCity) : dash) + '</td>';
+                            htm += '<td>' + (custState ? custState : dash) + '</td>';
+
+                            htm += '<td>';
+                            htm += row.class ? '<span class="cl-group">' + row.class + '</span>' : '<span class="cl-muted">-</span>';
+                            htm += '<div class="cl-sub"><span class="fa fa-user" style="margin-right:4px;"></span>' + (row.seller_name ? row.seller_name : '-') + '</div>';
+                            htm += '</td>';
+
+                            htm += '<td class="cl-balance ' + (outstanding > 0 ? 'due' : 'clear') + '">' + outstanding.toFixed(2) + '</td>';
                             htm += '<td style="text-align:center;">';
-                            htm += '<a href="managecustomers.aspx?cusId=' + row.cust_id + '" class="btn btn-primary btn-xs" target="_blank" title="View Details"><i class="fa fa-eye" style="font-size:16px;"></i></a>';
+                            htm += '<a href="' + viewUrl + '" class="btn btn-primary btn-view" target="_blank" title="View Details"><i class="fa fa-eye"></i> View</a>';
                             htm += '</td></tr>';
 
                             rowsHtml.push(htm);
                         });
 
-                        rowsHtml.push('<tr><td colspan="4"><div id="divPagination" style="text-align:center;"></div></td></tr>');
+                        rowsHtml.push('<tr><td colspan="8" class="cl-pager"><div id="divPagination"></div></td></tr>');
                         $('#tblCustomers > tbody').html(rowsHtml.join(""));
                         $('#divPagination').html(paginate(count, perpage, page, "searchCustomers"));
                     } catch (e) {
                         console.error("Error rendering customers table:", e);
-                        $("#tblCustomers tbody").html('<tr><td colspan="4" style="text-align:center;color:red;"><label>Error displaying customer list</label></td></tr>');
+                        $("#tblCustomers tbody").html('<tr><td colspan="8" class="cl-empty" style="color:#c0392b;">Error displaying customer list</td></tr>');
                     }
                     Unloading();
                 },
                 error: function (xhr, status) {
+                    if (status === "abort") { return; }
                     Unloading();
                     console.error("Customer search request failed:", status, xhr);
-                    $("#tblCustomers tbody").html('<tr><td colspan="4" style="text-align:center;color:red;"><label>Failed to load customer list. Please check your connection.</label></td></tr>');
+                    $("#tblCustomers tbody").html('<tr><td colspan="8" class="cl-empty" style="color:#c0392b;">Failed to load customer list. Please check your connection.</td></tr>');
                 }
             });
         }//end
@@ -377,84 +435,42 @@
                         <div class="clearfix"></div>
                         <div class="row" >
                             <div class="col-md-12 col-sm-12 col-xs-12" >
-                                <div class="x_panel" style="background-color:#f1f0f0;border:1px thin #2e6da4;border-radius:4px">
-                                    <div class="x_title" style="margin-bottom: 0px;">
-                                        <strong>Filter</strong>
-                                        <%--<ul class="nav navbar-right panel_toolbox">
-                                            <li><a class="collapse-link"><i class="fa fa-chevron-up"></i></a>
-                                            </li>
-                                           
-                                        </ul>--%>
-
+                                <div class="cl-card cl-filter">
+                                    <div class="cl-filter-bar">
+                                        <div class="cl-search">
+                                            <span class="fa fa-search" aria-hidden="true"></span>
+                                            <input type="text" class="form-control" id="txtSearch" placeholder="Search by ID, name, phone, reg id, address or city" autocomplete="off" />
+                                        </div>
+                                        <button type="button" class="btn btn-success" onclick="javascript:searchCustomers(1);">
+                                            <i class="fa fa-search" style="margin-right: 5px;"></i>Search
+                                        </button>
+                                        <button class="btn btn-default" type="button" onclick="javascript:resetFilters();">
+                                            <i class="fa fa-refresh" style="margin-right: 5px;"></i>Reset
+                                        </button>
                                     </div>
-                                    <div class="x_content" >
-
-                                        <div class="form-horizontal form-label-left input_mask">
-
-
-                                            <div class="col-md-3 col-sm-6 col-xs-12 form-group has-feedback">
-                                                <label>Location</label>
-                                                <select id="SelectLocation" class="form-control" style="text-indent: 25px;" onchange="searchCustomers(1);" runat="server">
-                                                   
-                                                </select>
-                                                <span class="fa fa-clipboard form-control-feedback left" aria-hidden="true"></span>
-                                            </div>
-
-                                            <div class="col-md-3 col-sm-6 col-xs-12 form-group has-feedback">
-                                                <label>Approval Status</label>
-                                                <select id="selConfirm" class="form-control" style="text-indent: 25px;" onchange="searchCustomers(1);">
-                                                    <option value="-1" selected="selected">--All customers--</option>
-                                                    <option value="1">Customers to confirm</option>
-                                                    <%--          <option value="-1" selected="selected">--All customers--</option>--%>
-                                                </select>
-                                                <span class="fa fa-clipboard form-control-feedback left" aria-hidden="true"></span>
-                                            </div>
-
-
-                                            <%--<div class="col-md-4 col-sm-6 col-xs-12 form-group has-feedback">
-                                                <select id="slBranch" class="form-control" style="text-indent: 25px;" onchange="searchCustomers(1);">
-                                                </select>
-                                                <span class="fa fa-map-marker form-control-feedback left" aria-hidden="true"></span>
-                                            </div>--%>
-
-                                            <div class="col-md-3 col-sm-6 col-xs-12 form-group has-feedback">
-                                                <label>Outstanding Status</label>
-                                                <select id="slAccountStatus" class="form-control" style="text-indent: 25px;" onchange="searchCustomers(1);">
-                                                    <option value="-1" selected="selected">--Account Status--</option>
-                                                    <option value="0">No outstanding</option>
-                                                    <option value="1">Have outstanding</option>
-                                                </select>
-                                                <span class="fa fa-clipboard form-control-feedback left" aria-hidden="true"></span>
-                                            </div>
-
-                                            <div class="col-md-3 col-sm-6 col-xs-12 form-group has-feedback">
-                                                <label>Price Group</label>
-                                                <select class="form-control" style="text-indent: 25px;" id="slCustomertype" onchange="searchCustomers(1);" runat="server">
-                                                    
-                                                </select>
-                                                <span class="fa fa-users form-control-feedback left" aria-hidden="true"></span>
-                                            </div>
-                                            <div class="clearfix"></div>
-                                            <div class="col-md-6 col-sm-6 col-xs-12 form-group has-feedback">
-                                                <input type="text" class="form-control has-feedback-left" id="txtSearch" placeholder="Customer ID / Name / Phone / Reg Id / Address / City" />
-                                                <span class="fa fa-search form-control-feedback left" aria-hidden="true"></span>
-                                            </div>
-
-                                            <div class="col-md-2 col-sm-6 col-xs-12 form-group has-feedback pull-right">
-                                                <button type="button" class="btn btn-success mybtnstyl pull-right" onclick="javascript:searchCustomers(1);">
-                                                    <li class="fa fa-search" style="margin-right: 5px;"></li>
-                                                    Search
-                                                </button>
-                                                  <button class="btn btn-primary mybtnstyl pull-right" type="button" onclick="javascript:resetFilters();">
-                                                    <li class="fa fa-refresh" style="margin-right: 5px;"></li>
-                                                    Reset
-                                                </button>
-                                                
-                                            
-                                              
-                                            </div>
-
-
+                                    <div class="cl-filter-fields">
+                                        <div class="cl-field">
+                                            <label><i class="fa fa-map-marker"></i>Location</label>
+                                            <select id="SelectLocation" class="form-control" onchange="searchCustomers(1);" runat="server"></select>
+                                        </div>
+                                        <div class="cl-field">
+                                            <label><i class="fa fa-check-circle-o"></i>Approval Status</label>
+                                            <select id="selConfirm" class="form-control" onchange="searchCustomers(1);">
+                                                <option value="-1" selected="selected">All customers</option>
+                                                <option value="1">Customers to confirm</option>
+                                            </select>
+                                        </div>
+                                        <div class="cl-field">
+                                            <label><i class="fa fa-money"></i>Outstanding</label>
+                                            <select id="slAccountStatus" class="form-control" onchange="searchCustomers(1);">
+                                                <option value="-1" selected="selected">All</option>
+                                                <option value="0">No outstanding</option>
+                                                <option value="1">Have outstanding</option>
+                                            </select>
+                                        </div>
+                                        <div class="cl-field">
+                                            <label><i class="fa fa-users"></i>Price Group</label>
+                                            <select class="form-control" id="slCustomertype" onchange="searchCustomers(1);" runat="server"></select>
                                         </div>
                                     </div>
                                 </div>
@@ -464,232 +480,52 @@
 
                         <div class="row">
                             <div class="col-md-12 col-sm-12 col-xs-12">
-                                <div class="x_panel" style="border-radius:4px">
-                                    <div class="x_title" style="margin-bottom: 0px;">
-                                        <label>Customer List<span class="badge" style="color: #fff; margin-left: 5px; background: #d00101; padding-left: 5px; padding-right: 5px;" id="lbltotalRecors">0</span></label>
-                                        <ul class="nav navbar-right panel_toolbox">
-                   
-                                            <li>
-
-                                                <select class="input-sm" id="slPerpage" onchange="javascript:searchCustomers(1);">
-                                                    <option value="50">50</option>
-                                                    <option value="100">100</option>
-                                                    <option value="200">200</option>
-                                                </select>
-
-
-
-                                            </li>
-                                            <li><a class="collapse-link"><i class="fa fa-chevron-up"></i></a>
-                                            </li>
-                                            <li class="dropdown">
-                                                <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-expanded="false"></a>
-
-                                            </li>
-                                            <%-- <li><a class="close-link"><i class="fa fa-close"></i></a>
-                      </li>--%>
-                                        </ul>
-                                        <div class="clearfix"></div>
+                                <div class="cl-card">
+                                    <div class="cl-card-head">
+                                        <h2 class="cl-card-title">Customer List<span class="cl-count" id="lbltotalRecors">0</span></h2>
+                                        <div class="cl-perpage">
+                                            Rows
+                                            <select id="slPerpage" onchange="javascript:searchCustomers(1);">
+                                                <option value="50">50</option>
+                                                <option value="100">100</option>
+                                                <option value="200">200</option>
+                                            </select>
+                                        </div>
                                     </div>
-                                    <div class="col-md-12 col-sm-12 col-xs-12" style="overflow-x: auto;">
-                                        <div class="x_content">
-                                            <table id="tblCustomers" class="table table-striped jambo_table bulk_action" style="table-layout: auto;">
-                                                <thead  style="background-color:#f1eeee;color:#525252">
+                                    <div style="overflow-x: auto;">
+                                            <table id="tblCustomers" class="table cl-table">
+                                                <thead>
                                                     <tr>
-                                                        <th>Customer Details</th>
-                                               
-                                                        <th style="text-align: center;">Account Balance</th>
-                                                        <th>Action</th>
+                                                        <th>Customer</th>
+                                                        <th>Phone</th>
+                                                        <th>Address</th>
+                                                        <th>City</th>
+                                                        <th>State</th>
+                                                        <th>Group / Sales Rep</th>
+                                                        <th style="text-align: right;">Balance</th>
+                                                        <th style="text-align: center;">Action</th>
                                                     </tr>
                                                 </thead>
-                                                <tbody>
-                                                    <%--<tr>
-								  <td>
-									  <div style="width:300px;">
-										  <div>
-											  <div class="fl">
-												  <span class="myorderMData fl">
-												  <a class="fl" style="color: inherit; margin-bottom:0px;" href="">#3</a>&nbsp;&nbsp;&nbsp;
-												  <label class="fl" style="margin-bottom:0px;"><a>Abdul Razzaq Supermarket</a></label>
-												  </span>
-											  <span class="label label-danger">Outstanding</span>
-											  </div>
-										  </div>
-										  <div class="clear"></div>
-									  <div style="text-align: left;">
-									  <span class="myorderSData">Class A</span>&nbsp;&nbsp;<span class="fa fa-mobile myicons" ></span><span class="myorderSData">971 6 7412839</span>&nbsp;&nbsp;<span class="fa fa-map-marker myicons"></span><span class="myorderSData">Abu Dhabi</span>&nbsp;&nbsp;<span class="fa fa-user myicons"></span>
-									  <span class="myorderSData">sales1 sl</span></div></div>
-								  </td>
-								  <td>5</td>
-								  <td>2</td>
-								  <td>
-									<a href="#" class="btn btn-primary btn-xs">
-										<li class="fa fa-folder-open"></li> View Details
-									</a>
-								  </td>
-								</tr>
-								<tr>
-								 <td>
-									 <div style="width:300px;">
-										  <div>
-											  <div class="fl">
-												  <span class="myorderMData fl">
-												  <a class="fl" style="color: inherit; margin-bottom:0px;" href="">#3</a>&nbsp;&nbsp;&nbsp;
-												  <label class="fl" style="margin-bottom:0px;"><a>Abdul Razzaq Supermarket</a></label>
-												  </span>
-											  <span class="label label-success">Outstanding</span>
-											  </div>
-										  </div>
-										<div class="clear"></div>
-									  <div style="text-align: left;">
-									  <span class="myorderSData">Class A</span>&nbsp;&nbsp;<span class="fa fa-mobile myicons" ></span><span class="myorderSData">971 6 7412839</span>&nbsp;&nbsp;<span class="fa fa-map-marker myicons"></span><span class="myorderSData">Abu Dhabi</span>&nbsp;&nbsp;<span class="fa fa-user myicons"></span>
-									  <span class="myorderSData">sales1 sl</span></div>
-									  </div>
-								  </td>
-								  <td>6</td>
-								  <td>3</td>
-								  <td>		
-									  <a href="newcustomer.html" class="btn btn-primary btn-xs">
-											<li class="fa fa-folder-open"></li> View Details
-									</a>
-								</td>
-								</tr>
-							    <tr>
-								 <td>
-								 <div style="width:300px;">
-									  <div>
-										  <div class="fl">
-											  <span class="myorderMData fl">
-											  <a class="fl" style="color: inherit; margin-bottom:0px;" href="">#3</a>&nbsp;&nbsp;&nbsp;
-											  <label class="fl" style="margin-bottom:0px;"><a>Abdul Razzaq Supermarket</a></label>
-											  </span>
-										  <span class="label label-primary">Outstanding</span>
-										  </div>
-									  </div>
-							<div class="clear"></div>
-								  <div style="text-align: left;">
-								  <span class="myorderSData">Class A</span>&nbsp;&nbsp;<span class="fa fa-mobile myicons" ></span><span class="myorderSData">971 6 7412839</span>&nbsp;&nbsp;<span class="fa fa-map-marker myicons"></span><span class="myorderSData">Abu Dhabi</span>&nbsp;&nbsp;<span class="fa fa-user myicons"></span>
-								  <span class="myorderSData">sales1 sl</span></div></div></td>
-								  <td>9</td>
-								  <td>3</td>
-								  <td>		<a href="#" class="btn btn-primary btn-xs">
-										<li class="fa fa-folder-open"></li> View Details
-									</a></td>
-								</tr>
-								<tr>
-								  <td>
-								  <div style="width:300px;">
-									  <div>
-										  <div class="fl">
-											  <span class="myorderMData fl">
-											  <a class="fl" style="color: inherit; margin-bottom:0px;" href="">#3</a>&nbsp;&nbsp;&nbsp;
-											  <label class="fl" style="margin-bottom:0px;"><a>Abdul Razzaq Supermarket</a></label>
-											  </span>
-										  <span class="label label-warning">Outstanding</span>
-										  </div>
-									  </div>
-								     <div class="clear"></div>
-									  <div style="text-align: left;">
-								  <span class="myorderSData">Class A</span>&nbsp;&nbsp;<span class="fa fa-mobile myicons" ></span><span class="myorderSData">971 6 7412839</span>&nbsp;&nbsp;<span class="fa fa-map-marker myicons"></span><span class="myorderSData">Abu Dhabi</span>&nbsp;&nbsp;<span class="fa fa-user myicons"></span>
-								  <span class="myorderSData">sales1 sl</span></div>
-								  </div>
-								  </td>
-								  <td>5</td>
-								  <td>2</td>
-								  <td>
-									<a href="newcustomer.html" class="btn btn-primary btn-xs">
-										<li class="fa fa-folder-open"></li> View Details
-									</a>
-								</td>
-								</tr>
-								<tr>
-								  <td>
-								  <div style="width:300px;">
-									  <div>
-										  <div class="fl">
-											  <span class="myorderMData fl">
-											  <a class="fl" style="color: inherit; margin-bottom:0px;" href="">#3</a>&nbsp;&nbsp;&nbsp;
-											  <label class="fl" style="margin-bottom:0px;"><a>Abdul Razzaq Supermarket</a></label>
-											  </span>
-										  <span class="label label-default">Outstanding</span>
-										  </div>
-									  </div>
-							<div class="clear"></div>
-								  <div style="text-align: left;">
-								  <span class="myorderSData">Class A</span>&nbsp;&nbsp;<span class="fa fa-mobile myicons" ></span><span class="myorderSData">971 6 7412839</span>&nbsp;&nbsp;<span class="fa fa-map-marker myicons"></span><span class="myorderSData">Abu Dhabi</span>&nbsp;&nbsp;<span class="fa fa-user myicons"></span>
-								  <span class="myorderSData">sales1 sl</span></div></div>
-								  </td>
-								  <td>5</td>
-								  <td>2</td>
-								  <td>
-									<a href="newcustomer.html" class="btn btn-primary btn-xs">
-										<li class="fa fa-folder-open"></li> View Details
-									</a>
-								</td>
-								</tr>
-								<tr>
-								  <td>
-								  <div style="width:300px;">
-									  <div>
-										  <div class="fl">
-											  <span class="myorderMData fl">
-											  <a class="fl" style="color: inherit; margin-bottom:0px;" href="">#3</a>&nbsp;&nbsp;&nbsp;
-											  <label class="fl" style="margin-bottom:0px;"><a>Abdul Razzaq Supermarket</a></label>
-											  </span>
-										  <span class="label label-info">Outstanding</span>
-										  </div>
-									  </div>
-							<div class="clear"></div>
-								  <div style="text-align: left;">
-								  <span class="myorderSData">Class A</span>&nbsp;&nbsp;<span class="fa fa-mobile myicons" ></span><span class="myorderSData">971 6 7412839</span>&nbsp;&nbsp;<span class="fa fa-map-marker myicons"></span><span class="myorderSData">Abu Dhabi</span>&nbsp;&nbsp;<span class="fa fa-user myicons"></span>
-								  <span class="myorderSData">sales1 sl</span></div></div>
-								  </td>
-								  <td>5</td>
-								  <td>2</td>
-								  <td>
-									<a href="newcustomer.html" class="btn btn-primary btn-xs">
-										<li class="fa fa-folder-open"></li> View Details
-									</a>
-								</td>
-								</tr>--%>
-
-
-
-
-
-
-
-
-                                                    <tr>
-                                                        <td colspan="4"></td>
-                                                    </tr>
-                                                </tbody>
+                                                <tbody></tbody>
                                             </table>
-
-                                            <%--	<table>
-        <tr>
-            <td>
-                    <div class="row">
-				    <div class="col-md-8 col-sm-12 col-xs-12 text-center">
-                    <div style="text-align:center;" id="divPagination"></div>
-					
-			
-                </div>
-				</div>
-            </td>
-        </tr>
-	</table>--%>
-                                        </div>
-
                                     </div>
                                 </div>
                             </div>
-
                         </div>
                     </div>
                     <!-- /page content -->
 
 
+
+
+
+
+
+
+
+
+					
+			
                 </div>
                 <!-- footer content -->
                 <footer>

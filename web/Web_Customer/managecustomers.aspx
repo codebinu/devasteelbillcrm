@@ -23,6 +23,47 @@
     <link href="../css/bootstrap/custom.min.css" rel="stylesheet" />
     <!--My Style-->
     <link href="../css/bootstrap/mystyle.css" rel="stylesheet" type="text/css" />
+
+    <style type="text/css">
+        /* Action buttons row */
+        .right_col .page-title { clear: both; width: 100%; padding: 6px 0 0; }
+        #divNewBtn { display: flex !important; float: none !important; width: 100% !important; flex-direction: row-reverse; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+        #divNewBtn .btn { float: none !important; margin: 0; font-size: 12px !important; padding: 4px 12px !important; border-radius: 4px; font-weight: 600 !important; }
+
+        /* Cards */
+        .right_col .x_panel { border: 1px solid #e6e9ed; border-radius: 6px; box-shadow: 0 1px 2px rgba(0,0,0,.04); padding: 0; margin-bottom: 10px; }
+        .right_col .x_title { padding: 7px 14px; border-bottom: 1px solid #eef0f3; margin-bottom: 0; }
+        .right_col .x_title strong { font-size: 14px; font-weight: 600; color: #2a3f54; line-height: 24px; }
+        .right_col .x_title .panel_toolbox > li > a { padding: 2px 6px; }
+        .right_col .x_content { padding: 10px 14px; margin-top: 0; }
+
+        /* Compact multi-column form with labels above fields */
+        .right_col .x_content.cm-form { display: flex; flex-wrap: wrap; align-items: flex-end; padding: 10px 6px 0; }
+        .cm-form:before, .cm-form:after { display: none; }
+        .cm-form form { display: contents; }
+        .cm-form .form-group { width: 50%; padding: 0 8px; margin: 0 0 10px; box-sizing: border-box; }
+        #cmPersonal .form-group { width: 33.333%; }
+        #cmPersonal .form-group:nth-child(n+15) { width: 100%; }
+        .cm-form .form-group > [class*="col-"] { float: none; width: 100%; padding: 0; margin: 0; }
+        .cm-form .control-label { float: none; width: 100%; display: block; text-align: left !important; padding: 0 !important; margin-bottom: 2px; font-size: 11px; font-weight: 600; color: #73879c; text-transform: uppercase; letter-spacing: .3px; }
+        .cm-form .required { color: #e74c3c; margin-left: 2px; }
+        .cm-form .form-control { float: none !important; width: 100% !important; height: 32px; padding: 4px 10px; font-size: 13px; border-radius: 4px; box-shadow: none; border-color: #dde2e8; }
+        .cm-form .form-control:focus { border-color: #26b99a; box-shadow: 0 0 0 3px rgba(38,185,154,.12); }
+        .cm-form textarea.form-control { height: 52px !important; min-height: 0; }
+        .cm-form .form-group > span { display: block; font-size: 12px; margin-top: 2px; }
+        #cmPersonal .form-group:last-child { margin: 0; padding: 8px 8px 10px !important; border-top: 1px solid #eef0f3; text-align: right !important; }
+        #cmPersonal .form-group:last-child > div { margin-left: 0 !important; }
+        .cm-form #btnMemberAction { display: inline-block; }
+        .cm-form .mybtnstyl { float: none !important; display: inline-block; min-width: 100px; margin: 0 0 0 8px; padding: 5px 12px; font-size: 12px; border-radius: 4px; font-weight: 600; }
+        #divIdentity .control-label { text-align: left; }
+        @media (max-width: 991px) {
+            #cmPersonal .form-group { width: 50%; }
+            #cmPersonal .form-group:nth-child(n+15) { width: 100%; }
+        }
+        @media (max-width: 767px) {
+            .cm-form .form-group, #cmPersonal .form-group { width: 100%; }
+        }
+    </style>
     <script type="text/javascript">
         var htm = "";
         var queryParams = {};
@@ -764,7 +805,7 @@
                                 <div class="col-md-6 col-xs-6">
                                 <label style="font-weight: bold; font-size: 16px;">Customer</label></div>
                                 <div class="col-md-6 col-xs-6">
-                                <label onclick="javascript:clearall();" class="btn btn-primary btn-xs pull-right" style=""><label style="color: #fff; font-size: 14px;" class="fa fa-plus-square" title="Add New Customer"> New Registration</label></label>
+                                <a onclick="javascript:clearall();" class="btn btn-primary btn-sm pull-right" title="Add New Customer" style="margin-top: 5px;"><i class="fa fa-plus" style="margin-right: 5px;"></i>New Customer</a>
                                 </div>
                             </div>
 
@@ -983,7 +1024,7 @@
                                             </li>--%>
                                         </ul>
                                     </div>
-                                    <div class="x_content">
+                                    <div class="x_content cm-form">
 
                                         <form id="Form5" data-parsley-validate="" class="form-horizontal form-label-left" novalidate="">
 
@@ -1063,7 +1104,7 @@
                                         </ul>
 
                                     </div>
-                                    <div class="x_content">
+                                    <div class="x_content cm-form" id="cmPersonal">
                                         <form id="Form2" data-parsley-validate class="form-horizontal form-label-left">
                                              <div class="form-group">
                                                 <label class="control-label col-md-3 col-sm-3 col-xs-12" for="first-name">

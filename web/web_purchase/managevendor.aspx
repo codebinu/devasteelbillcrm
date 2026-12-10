@@ -42,6 +42,72 @@
     <!--My Style-->
     <link href="../css/bootstrap/mystyle.css" rel="stylesheet" type="text/css" />
 
+    <style type="text/css">
+        .right_col .page-title { clear: both; padding: 6px 0 0; }
+        .cl-card { background: #fff; border: 1px solid #e6e9ed; border-radius: 6px; box-shadow: 0 1px 2px rgba(0,0,0,.04); margin-bottom: 10px; }
+        .cl-card-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 14px; border-bottom: 1px solid #eef0f3; }
+        .cl-card-title { font-size: 14px; font-weight: 600; color: #2a3f54; margin: 0; }
+        .cl-count { display: inline-block; min-width: 24px; padding: 1px 8px; margin-left: 8px; border-radius: 10px; background: #eaf1fb; color: #26599b; font-size: 12px; font-weight: 600; text-align: center; }
+        .cl-count label { margin: 0; font-weight: 600; }
+        .cl-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .cl-tools .btn { border-radius: 4px; padding: 4px 12px; font-size: 12px; font-weight: 600; }
+        .cl-perpage select { height: 28px; border: 1px solid #d5dbe1; border-radius: 4px; background: #fff; font-size: 12px; }
+        .cl-search { display: flex; }
+        .cl-search .form-control { height: 28px !important; width: 190px; border-radius: 4px 0 0 4px; box-shadow: none; border-color: #dde2e8; font-size: 13px; }
+        .cl-search .btn { border-radius: 0 4px 4px 0; padding: 0 10px; height: 28px; }
+
+        /* Profile */
+        .vd-profile { padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+        .vd-id { display: flex; align-items: center; flex: 1 1 300px; min-width: 260px; }
+        .vd-avatar { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; background: #e8f0fb; color: #26599b; font-size: 18px; line-height: 44px; text-align: center; margin-right: 12px; }
+        .vd-name { font-size: 16px; font-weight: 600; color: #2a3f54; }
+        .vd-name a { color: inherit; }
+        .vd-ref { font-size: 12px; color: #8a97a6; }
+        .vd-tags span { display: inline-block; margin: 3px 6px 0 0; padding: 1px 8px; border-radius: 10px; background: #f1f3f6; color: #526273; font-size: 11px; font-weight: 600; }
+        .vd-tags label { margin: 0; font-weight: 600; }
+        .vd-info { display: flex; flex-wrap: wrap; gap: 8px 28px; flex: 2 1 420px; }
+        .vd-item { min-width: 130px; }
+        .vd-item small { display: block; font-size: 10px; font-weight: 600; color: #8a97a6; text-transform: uppercase; letter-spacing: .4px; }
+        .vd-item span, .vd-item a, .vd-item label { font-size: 13px; color: #3d4b5c; font-weight: 500; margin: 0; }
+        .vd-item.wide { flex: 1 1 100%; }
+        .vd-balance { text-align: right; min-width: 110px; }
+        .vd-balance label { font-size: 18px !important; font-weight: 700 !important; margin: 0; }
+
+        /* Table */
+        .cl-table { width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; }
+        .cl-table > thead > tr > th { background: #f7f9fb; color: #73879c; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; padding: 8px 14px; border-bottom: 1px solid #e6e9ed; border-top: 0; }
+        .cl-table > tbody > tr > td { padding: 8px 14px; vertical-align: middle; border-top: 0; border-bottom: 1px solid #f0f2f5; color: #3d4b5c; font-size: 13px; }
+        .cl-table > tbody > tr:hover > td { background: #f8fbff; }
+        .cl-link { font-weight: 600; color: #26599b; }
+        .cl-amt { font-weight: 600; text-align: right; white-space: nowrap; }
+        .cl-muted { color: #b0bac5; }
+        .cl-empty { text-align: center; color: #8a97a6; padding: 26px 0 !important; }
+        .cl-pager { text-align: center; padding: 6px 0; }
+
+        /* Edit popup */
+        #popupVendor .modal-header { padding: 10px 16px; }
+        #popupVendor .modal-body { padding: 12px 16px 4px; }
+        #popupVendor .modal-body .col-md-12 { display: flex; flex-wrap: wrap; align-items: flex-end; padding: 0; }
+        #popupVendor form { display: contents; }
+        #popupVendor .col-md-12 > .clearfix { display: none; }
+        #popupVendor .form-group { width: 50%; padding: 0 8px; margin: 0 0 10px; box-sizing: border-box; }
+        #popupVendor .form-group:nth-child(6) { width: 100%; }
+        #popupVendor .form-group > [class*="col-"] { float: none; width: 100%; padding: 0; margin: 0; }
+        #popupVendor .control-label { float: none; width: 100%; display: block; text-align: left !important; padding: 0 !important; margin-bottom: 2px; font-size: 11px; font-weight: 600; color: #73879c; text-transform: uppercase; letter-spacing: .3px; }
+        #popupVendor .required { color: #e74c3c; margin-left: 2px; }
+        #popupVendor .form-control { float: none !important; width: 100% !important; height: 32px; padding: 4px 10px !important; text-indent: 0 !important; font-size: 13px; border-radius: 4px; box-shadow: none; border-color: #dde2e8; }
+        #popupVendor textarea.form-control { height: 52px !important; }
+        #popupVendor .ln_solid { width: 100%; margin: 0; }
+        #vnModalActions { width: 100% !important; margin: 0 !important; padding: 10px 8px 12px !important; text-align: right; }
+        #vnModalActions > div { width: 100%; margin: 0 !important; float: none; padding: 0; }
+        #vnModalActions #btnUserDetailsAction { display: inline-block; }
+        #vnModalActions .mybtnstyl { float: none !important; display: inline-block; min-width: 100px; margin: 0 0 0 8px; padding: 5px 12px; font-size: 12px; border-radius: 4px; font-weight: 600; }
+        @media (max-width: 767px) {
+            #popupVendor .form-group { width: 100%; }
+            .vd-balance { text-align: left; }
+        }
+    </style>
+
     <script type="text/javascript">
         var vendorid = 0;
         var BranchId;
@@ -66,6 +132,12 @@
             }
 
             $('.footerDivContent').html("Copyright " + new Date().getFullYear() + " ©");
+            $("#txtSearch").on("keydown", function (e) {
+                if (e.keyCode === 13) {
+                    e.preventDefault();
+                    showpurchaseEntries(1);
+                }
+            });
             showVendorDetails();
         });
 
@@ -177,45 +249,23 @@
                     var obj = JSON.parse(msg.d);
                     console.log(obj);
                     var html = "";
-                    $('#tblCustomers > tbody').html("");
                     var count = obj.count;
                     $("#lbltotalRecors").text(count);
-                    if (obj.count == 0) {
-                        $("#tblPurchaseEntry tbody").html('<td colspan="4" style="text-align:center"></div></div><div class="clear"></div><label>No Data Found</label></td>');
-                    }
-                    $.each(obj.data, function (i, row) {
-                       // <div style="width:400px;"><div><div class="fl"><span class="myorderMData fl"><a class="fl" style="color: inherit; margin-bottom:0px;" href="manageusers.aspx?userId=1">#1</a>  <label class="fl" style="margin-bottom:0px;margin-left:5px;"><a>Admin Ad</a></label></span>
-                        html += '<tr><td><div style="width:400px;"><div><div class="fl">';
-                        html += '<span class="myorderMData fl"><a class="fl" style="color: inherit; margin-bottom:0px;" href="../web_purchase/managepurchase.aspx?purchaseId=' + row.pm_id + '"><label class="fl" style="margin-bottom:0px; padding-left:5px; padding-right:5px; font-size:15px;cursor:pointer;">#' + getHighlightedValue(filters.search, row.pm_invoice_no.toString()) + '</label></span></a >';
-                        
-
-                        html += '</div></div><div style="text-align: left;"><a>&nbsp;&nbsp;<span class="fa fa-edit myicons" style="margin-left:20px;"></span><span class="myorderSData">' + row.name.toString() + '</span></a><a>&nbsp;&nbsp;<span class="fa fa-calendar myicons" style="margin-left:20px;"></span><span class="myorderSData">' + row.entryDate + '</span></a></div></div>';
-
-                        //htm += '<label style="text-align: left;">';
-                        //if (row.name) {
-                        //    htm += '&nbsp;&nbsp;<span class="fa fa-edit myicons" style="margin-left:15px;;"></span>';
-                        //    htm += '<span class="myorderSData" style="line-height: 1;">' + row.name.toString() + '</span>';
-                        //    htm += '&nbsp;&nbsp;<span class="fa fa-calendar myicons" style="margin-left:15px;;"></span>';
-                        //    htm += '<span class="myorderSData" style="line-height: 1;">' + row.entryDate + '</span>';
-                        //}
-
-                        //htm += '</label></div></td>';
-                        html += '<td style="text-align:center;">' + row.pm_netamount + '</td>';
-                        html += '<td style="text-align:center;">' + row.pm_balance + '</td>';
+                    $.each(obj.data || [], function (i, row) {
+                        html += '<tr>';
+                        html += '<td><a class="cl-link" href="../web_purchase/managepurchase.aspx?purchaseId=' + row.pm_id + '">#' + getHighlightedValue(filters.search, row.pm_invoice_no.toString()) + '</a></td>';
+                        html += '<td>' + (row.name ? $("<div>").text(row.name.toString()).html() : '<span class="cl-muted">-</span>') + '</td>';
+                        html += '<td style="white-space:nowrap;">' + (row.entryDate || '') + '</td>';
+                        html += '<td class="cl-amt">' + row.pm_netamount + '</td>';
+                        html += '<td class="cl-amt">' + row.pm_balance + '</td>';
                         html += '</tr>';
-
-                        // alert(htm);
-
-                       
                     });
-                    html += '<tr>';
-                    html += '<td colspan="4">';
-                    html += '<div  id="divPagination" style="text-align: center;">';
-                    html += '</div>';
-                    html += '</td>';
-                    html += '</tr>';
+                    if (html === "") {
+                        $("#tblPurchaseEntry tbody").html('<tr><td colspan="5" class="cl-empty">No purchase entries found</td></tr>');
+                        return;
+                    }
+                    html += '<tr><td colspan="5" class="cl-pager"><div id="divPagination"></div></td></tr>';
                     $("#tblPurchaseEntry tbody").html(html);
-                    //$('#tblCustomers > tbody').html(htm);
                     $('#divPagination').html(paginate(obj.count, perpage, page, "showpurchaseEntries"));
                   //  Unloading();
 
@@ -426,74 +476,36 @@
                     <div class="clearfix"></div>
                     <div class="row">
                         <div class="col-md-12 col-sm-12 col-xs-12" id="DivUserDetails">
-                            <div class="x_panel">
-                                <div class="x_title" style="margin-bottom: 0px;">
-
-                                    <label>Profile</label>
-
-                                    <ul class="nav navbar-right panel_toolbox">
-                                        <li><a class="collapse-link"><i class="fa fa-chevron-up"></i></a>
-                                        </li>
-                                        <%-- <li><a class="close-link"><i class="fa fa-close"></i></a>
-                                        </li>--%>
-                                    </ul>
-                                    <%--<a href="" class="btn btn-success btn-xs pull-right"><span class="fa fa-pencil-square" style="color: #fff; margin-right: 5px; font-size: 14px;"></span>Edit</a>--%>
-
-                                    <div data-toggle="modal" data-target="#popupVendor" class="btn btn-success btn-xs pull-right"><span class="fa fa-pencil-square" style="color: #fff; margin-right: 5px; font-size: 14px;"></span>Edit</div>
-                                     <div data-toggle="modal" data-target="#popuppurRTN" class="btn btn-success btn-xs pull-right" onclick="javascript:gotoPurchaseReturn();" target="_blank">Purchase Return</div>
-
+                            <div class="cl-card">
+                                <div class="cl-card-head">
+                                    <h2 class="cl-card-title">Profile</h2>
+                                    <div class="cl-tools">
+                                        <div data-toggle="modal" data-target="#popuppurRTN" class="btn btn-default" onclick="javascript:gotoPurchaseReturn();" target="_blank">Purchase Return</div>
+                                        <div data-toggle="modal" data-target="#popupVendor" class="btn btn-primary"><span class="fa fa-pencil" style="margin-right: 5px;"></span>Edit</div>
+                                    </div>
                                 </div>
-                                <div class="x_content">
-
-                                    <form id="demo-form2" class="">
-                                        <div class="col-md-6 col-sm-12 col-xs-12">
-                                            <div class="form-group" style="margin-bottom: 2px;">
-                                                <span class="myorderMData"><a class="" style="color: inherit; margin-bottom: 0px;" id="txtvendorId"></a>
-                                                    <label class="" style="margin-bottom: 0px; padding-left: 5px; padding-right: 5px; font-size: 14px;"><a id="textName"></a></label><span id="spnGst" style="display:none">(GST No:<label id="txtGstNo"></label>)</span> <span id="spnPan" style="display:none">(PAN:<label id="lblPan"></label>)</span> <span id="spnPin" style="display:none">(PIN:<label id="lblPin"></label>)</span>
+                                <div class="vd-profile">
+                                    <div class="vd-id">
+                                        <div class="vd-avatar"><i class="fa fa-building-o"></i></div>
+                                        <div>
+                                            <div class="vd-name"><a id="textName"></a></div>
+                                            <div class="vd-ref">Supplier ID: <a id="txtvendorId" style="color: inherit;"></a></div>
+                                            <div class="vd-tags">
+                                                <span id="spnGst" style="display:none">GST: <label id="txtGstNo"></label></span><span id="spnPan" style="display:none">PAN: <label id="lblPan"></label></span><span id="spnPin" style="display:none">PIN: <label id="lblPin"></label></span>
                                             </div>
                                         </div>
-                                        <div class="col-md-3 col-sm-12 col-xs-12">
-                                            <span class="myorderMDatafor">
-                                                <label class="" style="font-weight: normal"><span class="fa fa-map-marker myicons" title="City"></span><a id="txtCity"></a></label>
-                                                <label class="" style="margin-left: 10px; font-weight: normal"><span class="fa fa-mobile myicons" title="Phone Number"></span><a id="txtPhone"></a></label>
-                                            </span>
-                                        </div>
-
-                                        <div class="col-md-3 col-sm-12 col-xs-12">
-                                            <div class="form-group" style="margin-bottom: 2px;">
-                                                <span class="myorderMDatafor">
-                                                    <label class="" style="color: inherit; margin-bottom: 0px;"><span class="fa fa-envelope-o" title="Email"></span></label>
-                                                    <label class="myorderMDatafor" style="font-weight: normal"><a id="txtEmail"></a></label>
-                                                </span>
-                                            </div>
-                                        </div>
-
-
-                                        <div class="col-md-12 col-sm-12 col-xs-12">
-                                            <div class="form-group" style="margin-top: 15px;">
-                                                <%--<label class="" style=""><span class="fa fa-address-card myicons"></span><a id="txtaddress"></a>  </label>--%>
-                                                <address>
-                                                    <span class="fa fa-address-book"></span><strong>
-                                                        <label id="txtaddress" style="font-weight: normal"></label>
-                                                    </strong>
-                                                    <%--  <span class="fa fa-map-marker" title="Location"></span>--%>
-                                                    <%--   <label id="txtlocation" style="font-weight: normal"></label>--%>
-                                                    <span class="fa fa-globe" title="Country"></span>
-                                                    <label id="txtcountry" style="font-weight: normal"></label>
-                                                </address>
-                                            </div>
-
-                                        </div>
-
-                                          <div class="col-md-3 col-sm-12 col-xs-12">
-                                            <div class="form-group" style="margin-bottom: 2px;">
-                                                <span class="myorderMDatafor">
-                                                    <label class="" style="color: inherit; margin-bottom: 0px;">Balance:</label>
-                                                    <label class="myorderMDatafor" style="font-weight: normal;color:black" id="txtBalance">0</label>
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </form>
+                                    </div>
+                                    <div class="vd-info">
+                                        <div class="vd-item"><small>Phone</small><span class="fa fa-mobile myicons" title="Phone Number"></span> <a id="txtPhone"></a></div>
+                                        <div class="vd-item"><small>Email</small><span class="fa fa-envelope-o" title="Email"></span> <a id="txtEmail"></a></div>
+                                        <div class="vd-item"><small>City</small><span class="fa fa-map-marker myicons" title="City"></span> <a id="txtCity"></a></div>
+                                        <div class="vd-item"><small>Country</small><span class="fa fa-globe" title="Country"></span> <label id="txtcountry"></label></div>
+                                        <div class="vd-item wide"><small>Address</small><span class="fa fa-address-book"></span> <label id="txtaddress"></label></div>
+                                    </div>
+                                    <div class="vd-balance vd-item">
+                                        <small>Balance</small>
+                                        <label id="txtBalance" style="color:black">0</label>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -611,7 +623,7 @@
                                                 <div class="clearfix"></div>
 
                                                 <div class="ln_solid"></div>
-                                                <div class="form-group" style="padding-bottom: 40px;">
+                                                <div class="form-group" id="vnModalActions">
                                                     <div class="col-md-6 col-sm-6 col-xs-12 col-md-offset-3">
                                                         <div id="btnUserDetailsAction">
                                                             <div class="btn btn-success mybtnstyl" onclick="javascript:updateVendorDetails();">UPDATE</div>
@@ -637,91 +649,39 @@
                             <div class="x_content">
                                 <div class="row">
                                     <div class="col-md-12 col-sm-12 col-xs-12">
-                                        <div class="x_panel">
-                                            <div class="x_title" style="margin-bottom: 0px;">
-                                                <div class="col-md-8 col-sm-12 col-xs-12">
-
-                                                    <div class="col-md-8 col-sm-6 col-xs-12">
-                                                        <label style="">Purchase Entries</label>
+                                        <div class="cl-card">
+                                            <div class="cl-card-head">
+                                                <h2 class="cl-card-title">Purchase Entries<span class="cl-count"><label id="lbltotalRecors">0</label></span></h2>
+                                                <div class="cl-tools">
+                                                    <div class="cl-search">
+                                                        <input type="text" class="form-control" id="txtSearch" placeholder="Invoice number" />
+                                                        <button type="button" class="btn btn-primary" onclick="showpurchaseEntries(1)" title="Search">
+                                                            <i class="fa fa-search"></i>
+                                                        </button>
                                                     </div>
-
-
-                                                    <div class="col-md-3 col-sm-6 col-xs-12">
-                                                        <span style="font-size: 12px; line-height: 27px; color: #808080;"><strong>Total Records:</strong>
-                                                            <label id="lbltotalRecors"></label>
-                                                        </span>
-                                                    </div>
-                                                    <div class="col-md-1 col-sm-6 col-xs-12 pull-right">
-                                                        <select class="input-sm" id="slPerpage" onchange="javascript:showCustomerlist(1);">
+                                                    <div class="cl-perpage">
+                                                        <select id="slPerpage" onchange="javascript:showpurchaseEntries(1);">
                                                             <option value="50">50</option>
                                                             <option value="100">100</option>
                                                             <option value="200">200</option>
                                                         </select>
                                                     </div>
-
+                                                    <div class="btn btn-success" onclick="gotoPurchaseEntry();"><span class="fa fa-plus" style="margin-right: 5px;"></span>Purchase Entry</div>
                                                 </div>
-
-                                                <ul class="nav navbar-right panel_toolbox">
-                                                    <li><a class="collapse-link"><i class="fa fa-chevron-up"></i></a>
-                                                    </li>
-                                                    <li class="dropdown">
-                                                        <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-expanded="false"></a>
-
-                                                    </li>
-                                                    <%-- <li><a class="close-link"><i class="fa fa-close"></i></a>
-                      </li>--%>
-                                                </ul>
-
-
-                                                <div data-toggle="modal" class="btn btn-success btn-xs pull-right" onclick="gotoPurchaseEntry();"><span class="fa fa-plus-square" style="color: #fff; margin-right: 5px; font-size: 14px;"></span>Purchase Entry</div>
-
-                                                <div class="clearfix"></div>
                                             </div>
-                                            <div class="x_title">
-                                                <div class="col-md-6 col-sm-6 col-xs-12 " style="margin-top: 10px;">
-                                                    </div>
-                                                <div class="col-md-6 col-sm-6 col-xs-12 " style="margin-top: 10px;">
-                                                    <div class="col-md-12 col-sm-6 col-xs-12">
-                                                        <div class="form-group">
-                                                            <div class="input-group">
-                                                                <input type="text" class="form-control" id="txtSearch" placeholder="Invoice Number" style="height: 33px;" />
-                                                                <span class="input-group-btn">
-                                                                    <button type="button" class="btn btn-primary" onclick="showpurchaseEntries(1)">
-                                                                        <i class="fa fa-search"></i>
-                                                                    </button>
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                        <%--<input type="text" class="form-control has-feedback-left" style="padding-left:5px;" id="txtSearch" placeholder="Customer ID/Name/Phone" />
-                                                       <span class="fa fa-search form-control-feedback right" aria-hidden="true"  onclick="showCustomerlist(1)" style="cursor:pointer; pointer-events:visible; color:#0cb9e2; font-weight:bold;" title="Search"></span>--%>
-                                                    </div>
-                                                </div>
-                                                <div class="clearfix"></div>
-                                            </div>
-
-
-                                            <div class="col-md-12 col-sm-12 col-xs-12" style="overflow-x: auto;">
-                                                <div class="x_content">
-                                                    <table id="tblPurchaseEntry" class="table table-striped jambo_table bulk_action" style="table-layout: auto;">
+                                            <div style="overflow-x: auto;">
+                                                    <table id="tblPurchaseEntry" class="table cl-table">
                                                         <thead>
                                                             <tr>
-
-                                                                <th>Entry</th>
-                                                                <th style="text-align: center;">Net Amount</th>
-                                                                <th style="text-align: center;">Balance</th>
-                                                      
+                                                                <th>Invoice</th>
+                                                                <th>Entered By</th>
+                                                                <th>Date</th>
+                                                                <th style="text-align: right;">Net Amount</th>
+                                                                <th style="text-align: right;">Balance</th>
                                                             </tr>
                                                         </thead>
-                                                        <tbody>
-                                                            <tr>
-                                                                <td colspan="4"></td>
-                                                            </tr>
-                                                        </tbody>
+                                                        <tbody></tbody>
                                                     </table>
-
-
-                                                </div>
-
                                             </div>
                                         </div>
                                     </div>

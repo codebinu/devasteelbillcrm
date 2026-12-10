@@ -57,7 +57,8 @@ public partial class web_purchase_vendors : System.Web.UI.Page
             {
                 if (filters.ContainsKey("search"))
                 {
-                    query_condition += " and (vn_id like '" + filters["search"] + "%' or vn_name like '%" + filters["search"] + "%')";
+                    string search = filters["search"].Replace("\\", "\\\\").Replace("'", "\\'");
+                    query_condition += " and (vn_id like '" + search + "%' or vn_name like '%" + search + "%' or vn_phone1 like '" + search + "%' or vn_phone2 like '" + search + "%' or vn_city like '%" + search + "%')";
                 }
             }
             int per_page = perpage;
@@ -80,7 +81,7 @@ public partial class web_purchase_vendors : System.Web.UI.Page
 
 
             // innerqry = "SELECT *, ROW_NUMBER() OVER (order by BillDate Desc) as row FROM billheader " + searchResult;
-            innerqry = "SELECT vn_id,vn_name,vn_city,vn_phone1"
+            innerqry = "SELECT vn_id,vn_name,vn_city,vn_phone1,IFNULL(vn_phone2,'') as vn_phone2,IFNULL(vn_state,'') as vn_state,IFNULL(vn_address,'') as vn_address,IFNULL(vn_gst,'') as vn_gst"
                 + " ,IFNULL(vn_balance,0) as vn_balance"
                 + " from  tbl_vendor" + query_condition;
 

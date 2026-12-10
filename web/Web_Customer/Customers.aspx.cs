@@ -132,7 +132,7 @@ public partial class Web_Customer_Customers : System.Web.UI.Page
                 if (filters.ContainsKey("search") && !string.IsNullOrEmpty(filters["search"]))
                 {
                     string searchVal = filters["search"].Trim();
-                    query_condition += " and (cu.cust_id like @searchStart or cu.cust_name like @searchAny or cu.cust_phone like @searchStart or cu.cust_reg_id like @searchAny or cu.cust_address like @searchAny or cu.cust_city like @searchAny)";
+                    query_condition += " and (cu.cust_id like @searchStart or cu.cust_name like @searchAny or cu.cust_phone like @searchStart or cu.cust_phone1 like @searchStart or cu.cust_reg_id like @searchAny or cu.cust_address like @searchAny or cu.cust_city like @searchAny)";
                     parameters.Add(new MySqlParameter("@searchStart", searchVal + "%"));
                     parameters.Add(new MySqlParameter("@searchAny", "%" + searchVal + "%"));
                 }
@@ -182,13 +182,14 @@ public partial class Web_Customer_Customers : System.Web.UI.Page
             }
 
             string innerqry = "SELECT cu.cust_id, cu.cust_name, IFNULL(tpm.tpm_name,'') as class, cu.cust_type, "
-                + " IFNULL(cu.cust_phone,'') as cust_phone, IFNULL(cu.cust_address,'') as cust_address, "
-                + " IFNULL(cu.cust_city,'') as cust_city, IFNULL(cu.cust_reg_id,'') as cust_reg_id, "
+                + " IFNULL(cu.cust_phone,'') as cust_phone, IFNULL(cu.cust_phone1,'') as cust_phone1, IFNULL(cu.cust_address,'') as cust_address, "
+                + " IFNULL(cu.cust_city,'') as cust_city, IFNULL(ts.state_name,'') as cust_state, IFNULL(cu.cust_reg_id,'') as cust_reg_id, "
                 + " IFNULL(cu.cust_amount,0) as outstanding_amount, "
                 + " TRIM(CONCAT(IFNULL(ud.first_name,''),' ',IFNULL(ud.last_name,''))) as seller_name, "
                 + " (IFNULL(cu.new_custtype,'0') != '0' or IFNULL(cu.new_creditamt,0) != 0 or IFNULL(cu.new_creditperiod,0) != 0) as is_to_confirm "
                 + " FROM tbl_customer cu "
                 + " LEFT JOIN tbl_price_master tpm on tpm.tpm_id = cu.cust_type "
+                + " LEFT JOIN tbl_state ts on ts.state_id = cu.cust_state "
                 + " LEFT JOIN tbl_user_details ud on ud.user_id = cu.user_id "
                 + query_condition
                 + " ORDER BY cu.cust_name ASC LIMIT " + offset + " ," + per_page;
