@@ -45,7 +45,7 @@ var ItemRemark = (function ($) {
             + ".item-remark-btn{background:none;border:0;padding:0 3px;margin-left:6px;color:#b5bdc6;cursor:pointer;font-size:14px;line-height:1;vertical-align:baseline;white-space:nowrap}"
             + ".item-remark-btn:hover,.item-remark-btn:focus{color:#1e99c7;outline:none}"
             + ".item-remark-btn.has-note{color:#e8a317}"
-            + "td.ir-col{text-align:center;width:60px}td.ir-col .item-remark-btn{margin-left:0}"
+            + "td.ir-col,th.ir-cell{text-align:center;width:60px}td.ir-col .item-remark-btn,th.ir-cell .item-remark-btn{margin-left:0}th.ir-cell{font-weight:normal}thead th.ir-cell{font-weight:bold}"
             + ".item-remark-text{display:inline-block;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;margin-left:6px;color:#555}"
             + "#itemRemarkModal .ir-item{color:#73879c;font-size:12px;margin-top:2px;word-break:break-word}"
             + "#itemRemarkModal textarea{resize:vertical}"

@@ -231,7 +231,8 @@ public static partial class SalesOrderStock
                 StatusCss = SalesOrderStatus.Css(status),
                 AccountBalance = D(r["cust_amount"]),
                 CreditAmount = D(r["max_creditamt"]),
-                CreditPeriod = D(r["max_creditperiod"])
+                CreditPeriod = D(r["max_creditperiod"]),
+                ShipAddressText = ShippingAddress.ForOrder(db, smoId)
             };
             page.Header = h;
             Dictionary<int, decimal[]> factors;
@@ -330,6 +331,8 @@ public static partial class SalesOrderStock
             throw new StockException("Select a payment mode.");
         if (rq.cashAmount < 0 || rq.chequeAmount < 0 || rq.cashAmount > 9999999999m || rq.chequeAmount > 9999999999m)
             throw new StockException("Enter valid payment amounts.");
+        if (ShippingAddress.TooLong(ShippingAddress.Clean(rq.shippingAddress)))
+            throw new StockException("A shipping address can have at most " + ShippingAddress.MaxLength + " characters.");
         if (rq.chequeAmount > 0)
         {
             DateTime d;
@@ -473,6 +476,7 @@ public static partial class SalesOrderStock
                 { "cust_id", I(so.Rows[0]["cust_id"]).ToString(CultureInfo.InvariantCulture) },
                 { "sm_delivery_status", "0" },
                 { "sm_specialnote", MySqlHelper.EscapeString(note) },
+                { "shipping_address", ShippingAddress.Clean(rq.shippingAddress) ?? "" },
                 { "sm_latitude", "0" },
                 { "sm_longitude", "0" },
                 { "sm_order_type", orderType },

@@ -12,6 +12,7 @@
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
     <script src="../js/uom-conversion.js" type="text/javascript"></script>
     <script src="../js/item-remark.js" type="text/javascript"></script>
+    <script src="../js/shipping-address.js" type="text/javascript"></script>
     <script src="../js/pagination.js" type="text/javascript"></script>
     <!-- Bootstrap -->
     <link href="../css/bootstrap/bootstrap.min.css" rel="stylesheet" />
@@ -118,6 +119,16 @@
             loadUom();
             bindCustomerSearch();
             bindItemSearch();
+            // The shipping address of the customer is kept in the page and saved with the order.
+            ShipAddress.mount("#shipBox", {
+                guard: function () { return custId ? "" : "Select a customer first."; },
+                notify: function (m) { showMsg("danger", m); },
+                load: function (done) {
+                    ajaxCall("LoadShippingAddresses", { custId: custId }, function (r) {
+                        done(r && r.ok ? null : ((r && r.message) || "Unable to load the shipping addresses."), r && r.addresses);
+                    }, function () { done("Unable to load the shipping addresses."); });
+                }
+            });
             // The remark of a row is kept in the page and saved with the order.
             ItemRemark.attach({
                 title: function ($b) { var l = soItems[$b.closest("tr").index()]; return l ? l.name : ""; },
@@ -333,6 +344,7 @@
                 }
                 function setCustomer(id, name, type, it) {
             if (soItems.length && String(type) !== String(custType)) { soItems = []; renderItems(); showMsg("info", "Customer price class changed - order items were cleared."); }
+            if (parseInt(id) !== custId) ShipAddress.set("#shipBox", "");
             custId = parseInt(id); custType = parseInt(type) || 0;
             $("#lblCustName").text(name);
             $("#lblCustId").text("ID: " + id);
@@ -344,6 +356,7 @@
         }
         function clearCustomer() {
             custId = 0; custType = 0;
+            ShipAddress.set("#shipBox", "");
             $("#lblCustName").text(""); $("#lblCustId").text("");
             $("#divCustDetails").empty(); $("#divCustAddress").empty().hide();
             $("#divCustSelected").hide();
@@ -750,7 +763,8 @@
                         cust_id: custId, branch_id: parseInt($("#comboWarehouse").val()),
                         sm_specialnote: $("#txtSpecialNote").val(), sm_sales_sessionid: sessionId
                     },
-                    items: items
+                    items: items,
+                    shipping_address: ShipAddress.get("#shipBox")
                 }
             };
         }
@@ -769,7 +783,7 @@
                 var r = JSON.parse(d);
                 if (r.status) {
                     showMsg("success", (asDraft ? "Draft sales order #" : "Sales order #") + r.smo_id + " saved. Net amount: " + amt2(r.net_amount)
-                        + (asDraft ? ". It stays in Draft until approved from the order view." : ""));
+                        + (asDraft ? ". It stays in Draft until approved from the order view." : "") + (r.warning || ""));
                     soItems = []; clearSpec(); clearCustomer(); $("#txtSpecialNote").val("");
                     sessionId = newSessionId();
                     renderItems();
@@ -868,6 +882,7 @@
                                         </div>
                                         <div class="so-cust-stats" id="divCustDetails"></div>
                                         <div class="so-cust-address" id="divCustAddress" style="display: none;"></div>
+                                        <div id="shipBox"></div>
                                     </div>
                                 </div>
                             </div>

@@ -62,6 +62,9 @@ public partial class web_sales_manageorders : System.Web.UI.Page
         dtOrder = db.SelectQuery(previouspaidqry);
         sb.Append("\"order\":");
         sb.Append(JsonConvert.SerializeObject(dtOrder, Formatting.Indented));
+        int billId;
+        sb.Append(",\"shipping_address\":");
+        sb.Append(JsonConvert.SerializeObject(int.TryParse(billno, out billId) ? ShippingAddress.ForInvoice(db, billId) : ""));
         //fetching payment details
         //String paymentQry = "select sm_id as orderid,DATE_FORMAT(sm_date, '%d-%b-%Y %H:%i:%s') as date"
         //    + " ,IFNULL(sm_chq_amt,0) as chk_amt,IFNULL(sm_card_amt,0) as card_amt,IFNULL(sm_cash_amt,0) as cash_amt"
@@ -167,6 +170,18 @@ public partial class web_sales_manageorders : System.Web.UI.Page
         string staffType;
         ItemRemark.RequireStaff(9, out staffId, out staffType);
         return ItemRemark.SaveInvoiceItem(staffId, staffType, smId, siId, remark);
+    }
+    [WebMethod]
+    public static ShippingAddressResult LoadShippingAddress(int smId)
+    {
+        return ShippingAddress.LoadForInvoicePage(9, smId);
+    }
+
+    // Sets or clears the shipping address of one bill; nothing else of the bill changes.
+    [WebMethod]
+    public static ShippingAddressResult SaveShippingAddress(int smId, string address)
+    {
+        return ShippingAddress.SaveInvoiceAddress(9, smId, address);
     }
     [WebMethod]
     public static string updateOrderStatus(Dictionary<string, string> order)

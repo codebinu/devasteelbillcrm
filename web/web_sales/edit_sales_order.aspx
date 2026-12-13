@@ -11,6 +11,7 @@
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
     <script type="text/javascript" src="../js/uom-conversion.js"></script>
     <script type="text/javascript" src="../js/item-remark.js"></script>
+    <script type="text/javascript" src="../js/shipping-address.js"></script>
 
     <link href="../css/bootstrap/bootstrap.min.css" rel="stylesheet" />
     <link href="../css/font-awesome/css/font-awesome.min.css" rel="stylesheet" />
@@ -125,6 +126,7 @@
                                     <% if (Has("cust_address")) { %><div class="info-row"><span class="k">Address</span><span class="v"><%= Enc(Order["cust_address"]) %></span></div><% } %>
                                     <% if (Has("cust_city")) { %><div class="info-row"><span class="k">City</span><span class="v"><%= Enc(Order["cust_city"]) %></span></div><% } %>
                                     <% if (Has("cust_tax_reg_id")) { %><div class="info-row"><span class="k">Tax Reg. ID</span><span class="v"><%= Enc(Order["cust_tax_reg_id"]) %></span></div><% } %>
+                                    <div id="shipBox" data-order-id="<%= Enc(Order["smo_id"]) %>" data-address="<%= HttpUtility.HtmlAttributeEncode(ShipText) %>" data-readonly="<%= ShipReadOnly ? "1" : "0" %>"></div>
                                 </div>
                             </div>
                         </div>
@@ -333,6 +335,32 @@
                 sessionStorage.removeItem('soEditMessage');
                 $('#savedBanner').text(stored);
             }
+
+            // The shipping address is saved on its own (not with the Save button of the order), so it stays editable when the lines are read-only.
+            (function () {
+                var $s = $('#shipBox');
+                function call(method, data, ok, fail) {
+                    $.ajax({
+                        type: 'POST', url: 'edit_sales_order.aspx/' + method, data: JSON.stringify(data),
+                        contentType: 'application/json; charset=utf-8', dataType: 'json',
+                        success: function (response) { ok(response.d); }, error: fail
+                    });
+                }
+                ShipAddress.mount('#shipBox', {
+                    address: $s.attr('data-address'),
+                    readOnly: $s.attr('data-readonly') === '1',
+                    load: function (done) {
+                        call('LoadShippingAddress', { smoId: cfg.smoId }, function (d) {
+                            done(d && d.ok ? null : ((d && d.message) || 'Unable to load the shipping addresses.'), d && d.addresses);
+                        }, function () { done('Unable to load the shipping addresses.'); });
+                    },
+                    save: function (text, done) {
+                        call('SaveShippingAddress', { smoId: cfg.smoId, address: text }, function (d) {
+                            done(d && d.ok ? null : ((d && d.message) || 'Unable to save the shipping address. Please try again.'));
+                        }, function () { done('Unable to save the shipping address. Please try again.'); });
+                    }
+                });
+            })();
             if (!cfg.canEdit) { return; }
 
             // Number inputs still accept e, +, - ; block them so only plain non-negative decimals can be typed.

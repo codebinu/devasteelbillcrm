@@ -300,8 +300,18 @@ public partial class web_sales_neworder : System.Web.UI.Page
     [WebMethod]// 
     public static string saveToSalesMaster(Dictionary<string, string> neworder) // ,createNewCouponOrder string item_details
     {
+        string shipping;
+        if (neworder.TryGetValue("shipping_address", out shipping) && ShippingAddress.TooLong(ShippingAddress.Clean(shipping)))
+            return "FAILED";
         bool completed;
         return SaveInvoice(new mySqlConnection(), neworder, null, out completed);
+    }
+
+    // Saved shipping addresses of the chosen customer, for the address picker
+    [WebMethod]
+    public static ShippingAddressResult LoadShippingAddresses(int custId)
+    {
+        return ShippingAddress.LoadForCustomer(7, custId);
     }
 
     // Creates an invoice for a sales order (sales_order_invoice.aspx). The invoice itself is saved by SaveInvoice, exactly like
@@ -486,6 +496,11 @@ public partial class web_sales_neworder : System.Web.UI.Page
                 var last_id = db.SelectScalarForTransaction(insert_to_salsesQry);
                 result = last_id;
                 Int32 sm_id = Convert.ToInt32(last_id);
+
+                // Shipping address (optional); kept in the invoice's transaction so a failure rolls the whole invoice back
+                string shippingAddress;
+                if (neworder.TryGetValue("shipping_address", out shippingAddress))
+                    ShippingAddress.SaveForInvoiceInTransaction(db, sm_id, link == null ? 0 : link.SmoId, Convert.ToInt32(neworder["cust_id"]), shippingAddress);
 
                 // PROCESSING ITEMS
                 Int32 row_no = 0;

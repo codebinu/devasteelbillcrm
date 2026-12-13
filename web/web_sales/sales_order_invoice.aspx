@@ -10,6 +10,7 @@
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
     <script type="text/javascript" src="../js/item-remark.js"></script>
+    <script type="text/javascript" src="../js/shipping-address.js"></script>
 
     <link href="../css/bootstrap/bootstrap.min.css" rel="stylesheet" />
     <link href="../css/font-awesome/css/font-awesome.min.css" rel="stylesheet" />
@@ -114,6 +115,7 @@
                                     <% if (Data.Header.TaxRegId != "") { %><div class="info-row"><span class="k">Tax Reg. ID</span><span class="v"><%= Enc(Data.Header.TaxRegId) %></span></div><% } %>
                                     <div class="info-row"><span class="k">A/C Balance</span><span class="v"><%= Money(Data.Header.AccountBalance) %></span></div>
                                     <div class="info-row"><span class="k">Credit Amount / Period</span><span class="v"><%= Money(Data.Header.CreditAmount) %> / <%= Num(Data.Header.CreditPeriod) %> days</span></div>
+                                    <div id="shipBox" data-address="<%= HttpUtility.HtmlAttributeEncode(Data.Header.ShipAddressText) %>" data-readonly="<%= Data.CanInvoice ? "0" : "1" %>"></div>
                                 </div>
                             </div>
                         </div>
@@ -147,6 +149,7 @@
                                                     <th style="width: 30px;"><input type="checkbox" id="selectAll" title="Select all" <%= Data.CanInvoice ? "" : "disabled=\"disabled\"" %> /></th>
                                                     <th>#</th>
                                                     <th>Item</th>
+                                                    <th class="text-center">Remark</th>
                                                     <th class="text-right">Ordered Qty</th>
                                                     <th class="text-right">Previously Invoiced</th>
                                                     <th class="text-right">Remaining</th>
@@ -164,10 +167,11 @@
                                                     <td><input type="checkbox" class="row-check" <%= enabled ? "" : "disabled=\"disabled\"" %> /></td>
                                                     <td><%= sl++ %></td>
                                                     <td>
-                                                        <%= Enc(l.Name) %><%= ItemRemark.Slot(l.Note, !enabled) %>
+                                                        <%= Enc(l.Name) %>
                                                         <% if (l.Code != "") { %><span class="sub-note"><%= Enc(l.Code) %></span><% } %>
                                                         <% if (RowNote(l) != "") { %><span class="row-note"><%= Enc(RowNote(l)) %></span><% } %>
                                                     </td>
+                                                    <td class="ir-col"><%= ItemRemark.Slot(l.Note, !enabled) %></td>
                                                     <td class="text-right"><%= Num(l.Ordered) %> <%= Enc(l.Uom) %></td>
                                                     <td class="text-right"><%= Num(l.Invoiced) %></td>
                                                     <td class="text-right"><%= Num(l.Remaining) %></td>
@@ -277,15 +281,28 @@
         $(function () {
             var cfg = { smoId: <%= SmoId %>, token: '<%= SessionToken %>', method: <%= Data.Header.TaxMethod %>, inclusive: <%= Data.Header.TaxInclusive %>, acc: <%= Accuracy %> };
             var saving = false;
+            // The invoice starts with the shipping address of the sales order; it is saved with the invoice.
+            ShipAddress.mount('#shipBox', {
+                address: $('#shipBox').attr('data-address'),
+                readOnly: $('#shipBox').attr('data-readonly') === '1',
+                load: function (done) {
+                    $.ajax({
+                        type: 'POST', url: 'sales_order_invoice.aspx/LoadShippingAddress', data: JSON.stringify({ smoId: cfg.smoId }),
+                        contentType: 'application/json; charset=utf-8', dataType: 'json',
+                        success: function (r) { var d = r.d; done(d && d.ok ? null : ((d && d.message) || 'Unable to load the shipping addresses.'), d && d.addresses); },
+                        error: function () { done('Unable to load the shipping addresses.'); }
+                    });
+                }
+            });
             // The remark of an invoice line starts as the remark of the order line and is saved with the invoice.
-            ItemRemark.attach({ title: function ($b) { return ItemRemark.nameOf($b.closest('td')); } });
+            ItemRemark.attach({ title: function ($b) { return ItemRemark.nameOf($b.closest('tr').children('td').eq(2)); } });
             ItemRemark.card({
                 table: '#invoiceItems',
                 line: function ($tr) { return $tr.children('td').eq(1).text(); },
                 name: function ($tr) { return ItemRemark.nameOf($tr.children('td').eq(2)); },
                 spec: function ($tr) {
                     var c = $tr.children('td'), q = $.trim($tr.find('.qty-input').val());
-                    return $.grep(['Ordered ' + $.trim(c.eq(3).text()), q ? 'Invoice qty ' + q : ''], Boolean).join(' \u00b7 ');
+                    return $.grep(['Ordered ' + $.trim(c.eq(4).text()), q ? 'Invoice qty ' + q : ''], Boolean).join(' \u00b7 ');
                 }
             });
 
@@ -382,7 +399,7 @@
                     smoId: cfg.smoId, sessionId: cfg.token, paymentMode: parseInt($('#payMode').val(), 10),
                     cashAmount: num($('#cashAmount').val()), chequeAmount: num($('#chequeAmount').val()),
                     chequeNo: $('#chequeNo').val(), chequeDate: $('#chequeDate').val(), chequeBank: $('#chequeBank').val(),
-                    note: $('#invoiceNote').val(), lines: lines
+                    note: $('#invoiceNote').val(), shippingAddress: ShipAddress.get('#shipBox'), lines: lines
                 };
                 bootbox.confirm('Create this invoice? The reservations and batch stock of the invoiced items will be reduced.', function (ok) {
                     if (!ok || saving) return;

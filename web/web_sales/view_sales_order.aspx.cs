@@ -16,6 +16,8 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
     protected decimal ItemsTotal, ItemsDiscount, ItemsTax, ItemsNet, ItemsQty;
     // Item remarks can be changed unless the order is cancelled.
     protected bool RemarksReadOnly;
+    // Saved shipping address of the order ("" when none)
+    protected string ShipText = "";
 
     protected void Page_Load(object sender, EventArgs e)
     {
@@ -86,6 +88,7 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
             this.smoId = smoId;
             this.staffId = staffId;
             this.staffType = staffType;
+            ShipText = ShippingAddress.ForOrder(db, smoId);
             int st = -1;
             if (int.TryParse(Convert.ToString(Order["smo_delivery_status"]), out st) && SalesOrderStatus.Name(st) != "")
             {
@@ -212,6 +215,18 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
         string staffType;
         ValidateRemarkRequest(smoId, out staffId, out staffType);
         return ItemRemark.SaveOrderItem(staffId, staffType, smoId, sioId, remark);
+    }
+
+    [WebMethod]
+    public static ShippingAddressResult LoadShippingAddress(int smoId)
+    {
+        return ShippingAddress.LoadForOrderPage(7, smoId);
+    }
+
+    [WebMethod]
+    public static ShippingAddressResult SaveShippingAddress(int smoId, string address)
+    {
+        return ShippingAddress.SaveOrderAddress(7, smoId, address);
     }
 
     sealed class OrderAccess

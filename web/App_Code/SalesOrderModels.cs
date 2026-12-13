@@ -5,6 +5,10 @@ public class SalesOrderSaveRequest
 {
     public SalesOrderMaster master { get; set; }
     public List<SalesOrderItem> items { get; set; }
+
+    // Optional shipping address (tbl_sales_order_shp_address). Saved by the page method after the order procedure, so it is not part of the procedure's JSON.
+    [JsonIgnore]
+    public string shipping_address { get; set; }
 }
 
 public class SalesOrderMaster

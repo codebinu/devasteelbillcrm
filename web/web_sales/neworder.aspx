@@ -12,6 +12,7 @@
 
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
     <script type="text/javascript" src="../js/item-remark.js"></script>
+    <script type="text/javascript" src="../js/shipping-address.js"></script>
     <script src="../js/pagination.js" type="text/javascript"></script>
    <link rel="stylesheet" href="../mobiscroll/css/jquery.mobile-1.1.0.min.css" />
     <script src="../mobiscroll/js/mobiscroll-2.0rc3.full.min.js" type="text/javascript"></script>
@@ -50,8 +51,20 @@
          var systemSettings= <%=settings%>
         console.log(systemSettings);
         $(document).ready(function () {
+            // The shipping address stays in the page and is saved with the bill.
+            ShipAddress.mount("#shipBox", {
+                guard: function () { return $("#txtMemberId").text() ? "" : "Please select your customer..."; },
+                load: function (done) {
+                    $.ajax({
+                        type: "POST", url: "neworder.aspx/LoadShippingAddresses", data: JSON.stringify({ custId: parseInt($("#txtMemberId").text(), 10) || 0 }),
+                        contentType: "application/json; charset=utf-8", dataType: "json",
+                        success: function (r) { var d = r.d; done(d && d.ok ? null : ((d && d.message) || "Unable to load the shipping addresses."), d && d.addresses); },
+                        error: function () { done("Unable to load the shipping addresses."); }
+                    });
+                }
+            });
             // Item remarks stay in the row until the bill is saved.
-            ItemRemark.attach({ title: function ($b) { return ItemRemark.nameOf($b.closest('td')); } });
+            ItemRemark.attach({ title: function ($b) { return ItemRemark.nameOf($b.closest('tr').children('td').eq(2)); } });
             ItemRemark.card({
                 table: '#tblPosItems',
                 line: function ($tr) { return $tr.children('td').eq(0).text(); },
@@ -500,6 +513,7 @@
                     Unloading();
                     if (msg.d != "N") {
                         var obj = JSON.parse(msg.d);
+                        if ($("#txtMemberId").text() != String(customerId)) ShipAddress.set("#shipBox", "");
                         $("#dupMemberId").text(customerId);
                         $("#txtMemberId").text(customerId);
                         $("#txtMemberName").text(obj[0].cust_name);
@@ -1033,12 +1047,14 @@
             if (itm_qty_per_carton > 1) {
 
                 var itm_withqty = item_name + "<br/>(1 Carton = " + itm_qty_per_carton + " Pieces)"
-                html = html + "<td>" + itm_withqty.replace(/\u00a0/g, " ") + ItemRemark.html("") + "</td>";
+                html = html + "<td>" + itm_withqty.replace(/\u00a0/g, " ") + "</td>";
               //  alert(html);
             }
             else {
-                html = html + "<td>" + item_name.replace(/\u00a0/g, " ") + ItemRemark.html("") + "</td>";
+                html = html + "<td>" + item_name.replace(/\u00a0/g, " ") + "</td>";
             }
+            // The remark cell is a th so that the td:eq() positions used by the rest of this page do not move.
+            html = html + "<th class='ir-cell'>" + ItemRemark.html("") + "</th>";
             html = html + "<td> " + parseFloat(item_sp) + "</td>";
             html = html + "<td><input type='text' onkeyup=modifyValues(this,'ItemSalePrice'); class='number-only textwidth' style=' width:98%;' value='" + realprice + "' data-initialValue='" + realprice + "' data-change='"+systemSettings[0].ss_price_change+"'/></td>";
             html = html + "<td><input type='text' onkeyup=modifyValues(this,'ItemQuantity'); class='number-only textwidth' style=' width:98%;' value='1' data-quantityval='" + currentstock + "' data-taxRate=" + tax_rate + " data-cessRate=" + cessRate + "/></td>";
@@ -1976,7 +1992,7 @@
                     }
 
                 }
-                itemstring += ",'si_item_note':" + JSON.stringify($.trim(ItemRemark.noteOf($("#tblPosItems tr:eq(" + row + ") td:eq(2) .item-remark-btn"))));
+                itemstring += ",'si_item_note':" + JSON.stringify($.trim(ItemRemark.noteOf($("#tblPosItems tr:eq(" + row + ") .item-remark-btn"))));
                 itemstring += "},";
             }
 
@@ -2110,6 +2126,7 @@
                     cust_id: MemberId,
                     sm_delivery_status: deliverstatus,
                     sm_specialnote: SpecialNote,
+                    shipping_address: ShipAddress.get("#shipBox"),
                     sm_latitude: 0,
                     sm_longitude: 0,
                     sm_order_type: 1,
@@ -2965,6 +2982,7 @@
                                                     <td style="background-color:#f1eeee;color:#525252">Sl.No</td>
                                                     <td style="background-color:#f1eeee;color:#525252">Item Code</td>
                                                     <td style="width: 300px;background-color:#f1eeee;color:#525252">Name</td>
+                                                    <th class="ir-cell" style="background-color:#f1eeee;color:#525252">Remark</th>
                                                     <td style="background-color:#f1eeee;color:#525252">RealPrice	</td>
                                                     <td style="background-color:#f1eeee;color:#525252">SalePrice</td>
                                                     <td style="background-color:#f1eeee;color:#525252">QTY</td>
@@ -2988,6 +3006,7 @@
                                                    <td style="border-right:none;"></td>
                                                     <td style="border-right:none;"></td>
                                                      <td style="border-right:none;"></td>
+                                                    <th class="ir-cell" style="border-right:none;"></th>
                                                      <td style="border-right:none;"></td>
                                                      <td style="border-right:none;"></td>
                                                     <td style="text-align: right;"><b>Total</b></td>
@@ -3005,7 +3024,7 @@
                                                     
                                                 </tr>
                                                 <tr>
-                                                    <td colspan="6"></td>
+                                                    <td colspan="7"></td>
                                                     <td></td>
                                                     <td></td>
                                                     <%--<td><b>Round</b></td>--%>
@@ -3242,6 +3261,7 @@
                                 </div>
                                 <div class="clearfix"></div>
                                 <div class="col-md-12 col-sm-12 col-xs-12" style="margin-top:10px;">
+                                   <div id="shipBox"></div>
                                    <b>General Narration</b> 
                                      <textarea id="txtSpecialNote"  class="form-control" style="resize:none;"></textarea>
                                     <div class="clearfix"></div>

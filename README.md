@@ -109,6 +109,14 @@ The page allows editing in Draft, New, On Hold, Approved and Processed (when no 
 
 The live database contains `sp_save_sales_order_json`. The local [`sales-order-procedure.inspected.sql`](sales-order-procedure.inspected.sql) file documents an inspected definition for it, but it is not a complete schema baseline or migration history. Compare it with the live routine before relying on it or deploying it.
 
+### Shipping address
+
+A sales order and a sales invoice can carry an optional multi-line shipping address (up to 500 characters) in `tbl_sales_order_shp_address` (`sosa_id`, `cust_id`, `sm_id`, `smo_id`, `sosa_address`). There is at most one row per document and an empty address deletes the row, so documents without one keep working. A sales order owns the row `smo_id = order, sm_id = 0`; an invoice owns `sm_id = invoice` with `smo_id` = the order it was created from (`sm_refid`, 0 for a direct invoice). The customer's saved addresses offered in the picker are the distinct `sosa_address` values of the rows with that `cust_id`; whenever an address is saved, replaced or removed it is also kept once as a customer row (`sm_id = 0, smo_id = 0`), so changing a document's address never drops the previous one from the picker. The billing address (`tbl_customer.cust_address`) is not touched. Line breaks are stored as `\n` (parameterised INSERT / UPDATE) and shown with `white-space: pre-line`.
+
+- **UI:** one shared widget ([`web/js/shipping-address.js`](web/js/shipping-address.js)): a compact section with **Add / Change Shipping Address** that opens a modal with the customer's saved addresses (click to fill the text area, double-click to use it, or enter a new one), plus Remove.
+- **Saved with the form:** `new_sales_order.aspx` (after `sp_save_sales_order_json`), `neworder.aspx` (inside the `SaveInvoice` transaction) and `sales_order_invoice.aspx` (starts as the order's address; the invoice keeps its own row).
+- **Saved on their own:** `view_sales_order.aspx`, `edit_sales_order.aspx` and `manageorders.aspx` call [`ShippingAddress`](web/App_Code/ShippingAddress.cs) (`SaveOrderAddress` / `SaveInvoiceAddress`), with the same branch / owner scoping as the item remarks. Cancelled orders and cancelled or rejected invoices are read-only.
+
 ### Bulk Production
 
 [`web/web_production/bulk_production.aspx`](web/web_production/bulk_production.aspx) (server side: `ProductionPageService.SearchBulkGroups` / `ProduceLine`) produces the same item for several sales orders in one run. It follows the sales order status rules above rather than having its own:

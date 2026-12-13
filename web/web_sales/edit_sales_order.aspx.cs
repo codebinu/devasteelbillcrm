@@ -24,6 +24,9 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
     protected int Accuracy = 2, TaxMethod, TaxInclusive;
     protected string UomJson = "[]", TypeJson = "[]";
     protected decimal ItemsQty;
+    // Saved shipping address; it stays editable on its own unless the order is cancelled.
+    protected string ShipText = "";
+    protected bool ShipReadOnly;
     DataTable uomTable;
 
     protected string Disabled { get { return CanEdit ? "" : " disabled=\"disabled\""; } }
@@ -91,6 +94,8 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
             {
                 st = -1;
             }
+            ShipReadOnly = SalesOrderStatus.IsCancelled(st);
+            ShipText = ShippingAddress.ForOrder(db, smoId);
 
             if (staffType == "2")
                 EditHint = "You do not have permission to edit this sales order.";
@@ -176,6 +181,18 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
         authentication.userAuthentication();
         authentication.checkPageAcess(7);
         return SalesOrderEdit.Save(staffId, context.Request.Cookies["invntrystaffTypeID"].Value, request);
+    }
+
+    [WebMethod]
+    public static ShippingAddressResult LoadShippingAddress(int smoId)
+    {
+        return ShippingAddress.LoadForOrderPage(7, smoId);
+    }
+
+    [WebMethod]
+    public static ShippingAddressResult SaveShippingAddress(int smoId, string address)
+    {
+        return ShippingAddress.SaveOrderAddress(7, smoId, address);
     }
 
     [WebMethod]

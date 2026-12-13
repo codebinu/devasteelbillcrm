@@ -59,6 +59,13 @@ public partial class web_sales_sales_order_invoice : System.Web.UI.Page
         return o == null || o == DBNull.Value ? "" : HttpUtility.HtmlEncode(Convert.ToString(o));
     }
 
+    // Saved shipping addresses of the order's customer, for the address picker
+    [System.Web.Services.WebMethod]
+    public static ShippingAddressResult LoadShippingAddress(int smoId)
+    {
+        return ShippingAddress.LoadForOrderPage(7, smoId);
+    }
+
     protected string Num(decimal d)
     {
         return d.ToString("0.###", CultureInfo.InvariantCulture);

@@ -10,6 +10,7 @@
 
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
     <script type="text/javascript" src="../js/item-remark.js"></script>
+    <script type="text/javascript" src="../js/shipping-address.js"></script>
     <script src="../js/pagination.js" type="text/javascript"></script>
     <link rel="stylesheet" href="../mobiscroll/css/jquery.mobile-1.1.0.min.css" />
     <script src="../mobiscroll/js/mobiscroll-2.0rc3.full.min.js" type="text/javascript"></script>
@@ -136,7 +137,7 @@
                 }
             });
             ItemRemark.attach({
-                title: function ($b) { return ItemRemark.nameOf($b.closest('td')); },
+                title: function ($b) { return ItemRemark.nameOf($b.closest('tr').children('td').eq(1)); },
                 save: function ($b, text, done) {
                     $.ajax({
                         type: "POST",
@@ -424,6 +425,27 @@
                     var a = document.getElementById('hrefCustomer'); //or grab it by tagname etc
                     a.href = "../Web_Customer/managecustomers.aspx?cusId=" + order_details.cust_id;
                     $("#txtMemberName").text(order_details.cust_name);
+                    // The shipping address of the bill is saved on its own; a cancelled or rejected bill is read-only.
+                    ShipAddress.mount("#shipBox", {
+                        address: orderObj.shipping_address,
+                        readOnly: order_details.order_status == 4 || order_details.order_status == 5,
+                        load: function (done) {
+                            $.ajax({
+                                type: "POST", url: "manageorders.aspx/LoadShippingAddress", data: JSON.stringify({ smId: parseInt(BillNo, 10) }),
+                                contentType: "application/json; charset=utf-8", dataType: "json",
+                                success: function (r) { var d = r.d; done(d && d.ok ? null : ((d && d.message) || "Unable to load the shipping addresses."), d && d.addresses); },
+                                error: function () { done("Unable to load the shipping addresses."); }
+                            });
+                        },
+                        save: function (text, done) {
+                            $.ajax({
+                                type: "POST", url: "manageorders.aspx/SaveShippingAddress", data: JSON.stringify({ smId: parseInt(BillNo, 10), address: text }),
+                                contentType: "application/json; charset=utf-8", dataType: "json",
+                                success: function (r) { var d = r.d; done(d && d.ok ? null : ((d && d.message) || "Unable to save the shipping address. Please try again.")); },
+                                error: function () { done("Unable to save the shipping address. Please try again."); }
+                            });
+                        }
+                    });
                     $("#txtOrderDate").text(order_details.date);
                     $("#selBranches").val(order_details.branch_id);
                     loadAssignPersons();
@@ -539,10 +561,11 @@
                         htmItemRow += '<tr data-si-id="' + item.si_id + '">';
                         htmItemRow += '<td>' + item.itm_code + '</td>';
                         if (item.si_itm_type == 4) {
-                            htmItemRow += '<td><strong>' + item.itm_name + '</strong>(<label class="blink_text">New Item</label>)'+ qhtm + ItemRemark.html(item.si_item_note, remarkReadOnly) +'</td>';
+                            htmItemRow += '<td><strong>' + item.itm_name + '</strong>(<label class="blink_text">New Item</label>)'+ qhtm +'</td>';
                         } else {
-                            htmItemRow += '<td><strong>' + item.itm_name + '</strong>'+ qhtm + ItemRemark.html(item.si_item_note, remarkReadOnly) +'</td>';
+                            htmItemRow += '<td><strong>' + item.itm_name + '</strong>'+ qhtm +'</td>';
                         }
+                        htmItemRow += '<th class="ir-cell">' + ItemRemark.html(item.si_item_note, remarkReadOnly) + '</th>';
                         htmItemRow += '<td>' + item.si_org_price + '</td>';
                         // htmItemRow += '<td style="color:red">' + item.si_price + '</td>';
                         if (item.si_price < item.si_org_price) {
@@ -1778,6 +1801,7 @@
                                         <!-- /.col -->
 
                                         <input type="hidden" id="txtdeliverystatus" />
+                                        <div class="col-sm-12"><div id="shipBox"></div></div>
                                         <!-- /.col -->
                                     </div>
 
@@ -1975,6 +1999,7 @@
                                                 <tr>
                                                     <th>Item Code</th>
                                                     <th style="width: 300px;">Name</th>
+                                                    <th class="ir-cell">Remark</th>
                                                     <th>RealPrice	</th>
                                                     <th>SalePrice</th>
                                                     <th>QTY</th>
@@ -1999,7 +2024,7 @@
 
 
                                                 <tr>
-                                                    <td colspan="4" style="text-align: right;"><b>Round Off Value: <label id="lblRoundoff" style="color:#900c0c"></label></b></td>
+                                                    <td colspan="5" style="text-align: right;"><b>Round Off Value: <label id="lblRoundoff" style="color:#900c0c"></label></b></td>
                                                     <td colspan="7" style="text-align: right;"><b>Total</b></td>
 
                                                     <td>
@@ -2011,7 +2036,7 @@
 
                                                 </tr>
                                                 <tr>
-                                                    <td colspan="12" style="text-align: right;"><b>Previous Payment</b></td>
+                                                    <td colspan="13" style="text-align: right;"><b>Previous Payment</b></td>
 
                                                     <td style="font-weight: bold;">
                                                         <label id="txtPreviousPaid"></label>
@@ -2022,7 +2047,7 @@
 
                                                 </tr>
                                                 <tr>
-                                                    <td colspan="12" style="text-align: right;"><b>Current Payment</b></td>
+                                                    <td colspan="13" style="text-align: right;"><b>Current Payment</b></td>
                                                     <td style="color: red; font-weight: bold;">
                                                         <input style="width: 97%; background: none; border: none;" id="txtTotalCurrentAmount" value="0" disabled="" type="text" /></td>
                                                     <td style="color: red; font-weight: bold;">

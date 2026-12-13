@@ -31,6 +31,13 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
         return JsonConvert.SerializeObject(db.SelectQuery(query), Formatting.Indented);
     }
 
+    // Saved shipping addresses of the chosen customer, for the address picker
+    [WebMethod]
+    public static ShippingAddressResult LoadShippingAddresses(int custId)
+    {
+        return ShippingAddress.LoadForCustomer(7, custId);
+    }
+
     // Customer autocomplete (same source as neworder.aspx)
     [WebMethod(EnableSession = true)]
     public static string searchCustomers(string variable)
@@ -223,6 +230,9 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
             }
             if (request.items.Select(i => i.itbs_id).Distinct().Count() != request.items.Count)
                 return JsonConvert.SerializeObject(Fail("The same item is added more than once."));
+            string shippingAddress = ShippingAddress.Clean(request.shipping_address);
+            if (ShippingAddress.TooLong(shippingAddress))
+                return JsonConvert.SerializeObject(Fail("A shipping address can have at most " + ShippingAddress.MaxLength + " characters."));
 
             mySqlConnection db = new mySqlConnection();
             int userId = Convert.ToInt32(HttpContext.Current.Request.Cookies["invntrystaffId"].Value);
@@ -421,7 +431,17 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                 }
                 int newSmoId = (int)r["smo_id"];
                 SaveItemNotes(db, newSmoId, request.items);
-                return JsonConvert.SerializeObject(new { status = true, message = "Sales order saved.", smo_id = newSmoId, net_amount = sNet });
+                string warning = "";
+                try
+                {
+                    ShippingAddress.SaveForOrder(db, newSmoId, m.cust_id.Value, shippingAddress);
+                }
+                catch (Exception ex)
+                {
+                    new LogClass("salesordererror").write(ex);
+                    warning = " The shipping address could not be saved; add it from the order page.";
+                }
+                return JsonConvert.SerializeObject(new { status = true, message = "Sales order saved.", warning = warning, smo_id = newSmoId, net_amount = sNet });
             }
         }
         catch (Exception ex)

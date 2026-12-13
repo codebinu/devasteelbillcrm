@@ -23,6 +23,8 @@ public class SalesOrderInvoiceRequest
     public string chequeDate { get; set; }
     public string chequeBank { get; set; }
     public string note { get; set; }
+    // Shipping address of the invoice (empty: none). The page starts with the sales order's address.
+    public string shippingAddress { get; set; }
     public List<SalesOrderInvoiceLineRequest> lines { get; set; }
 }
 
@@ -58,6 +60,8 @@ public class SalesOrderInvoiceHeader
 {
     public int SmoId, BranchId, CustId, Status, TaxMethod, TaxInclusive;
     public string OrderNo, OrderDate, CustomerName, Phone, Phone2, Email, Address, City, TaxRegId, BranchName, StatusText, StatusCss;
+    // Shipping address of the sales order; the invoice starts with it and may change it
+    public string ShipAddressText;
     public decimal AccountBalance, CreditAmount, CreditPeriod;
 }
 
