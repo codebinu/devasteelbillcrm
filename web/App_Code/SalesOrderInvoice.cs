@@ -40,6 +40,7 @@ public static partial class SalesOrderStock
         public SalesOrderInvoiceLine Line;
         public decimal Qty;
         public decimal NeedBatch;
+        public string Note;
         public List<InvoiceAlloc> Allocs = new List<InvoiceAlloc>();
     }
 
@@ -123,7 +124,7 @@ public static partial class SalesOrderStock
     {
         Snapshot uoms = LoadUomSnapshot(db, tx);
         factors = new Dictionary<int, decimal[]>();
-        DataTable dt = Sel(db, tx, "select sio.sio_id,sio.row_no,sio.itbs_id,sio.itm_id,sio.itm_name as sio_name,sio.tum_id,sio.sio_finalqty,sio.sio_org_price,sio.sio_price,sio.sio_discount_rate,"
+        DataTable dt = Sel(db, tx, "select sio.sio_id,sio.row_no,sio.itbs_id,sio.itm_id,sio.itm_name as sio_name,sio.tum_id,sio.sio_finalqty,sio.sio_org_price,sio.sio_price,sio.sio_discount_rate,sio.sio_item_note,"
             + "tis.branch_id as tis_branch,tis.itm_id as tis_itm,tis.itm_code,tp.tp_tax_percentage,tp.tp_cess,"
             + "m.itm_name,m.itm_type,m.itsv_uom_purchase,m.itsv_uom_sales,"
             + "ifnull((select sum(si.si_qty) from tbl_sales_items si inner join tbl_sales_master sm on sm.sm_id=si.sm_id "
@@ -147,6 +148,7 @@ public static partial class SalesOrderStock
                 ItbsId = I(r["itbs_id"]),
                 Name = S(r["itm_name"]) != "" ? S(r["itm_name"]) : S(r["sio_name"]),
                 Code = S(r["itm_code"]),
+                Note = ItemRemark.Clean(S(r["sio_item_note"])),
                 IsProduct = I(r["itm_type"]) == 1,
                 Ordered = D(r["sio_finalqty"]),
                 Invoiced = D(r["invoiced"]),
@@ -396,7 +398,9 @@ public static partial class SalesOrderStock
                     throw new StockException(l.Name + ": only " + Fmt(l.InvoiceableQty) + " " + l.Uom + " remain to be invoiced.");
                 if (q.qty > l.MaxQty)
                     throw new StockException(l.Name + ": only " + Fmt(l.Reserved) + " " + l.Uom + " are reserved for this order. Reserve more stock before invoicing " + Fmt(q.qty) + ".");
-                var p = new InvoiceLineStock { Line = l, Qty = q.qty };
+                var p = new InvoiceLineStock { Line = l, Qty = q.qty, Note = q.note == null ? l.Note : ItemRemark.Clean(q.note) };
+                if (ItemRemark.TooLong(p.Note))
+                    throw new StockException(l.Name + ": a remark can have at most " + ItemRemark.MaxLength + " characters.");
                 if (l.IsProduct)
                 {
                     decimal[] f = factors[l.SioId];
@@ -433,7 +437,8 @@ public static partial class SalesOrderStock
                         { "si_discount_rate", Inv(p.Line.DiscountRate) },
                         { "si_approval_status", "0" },
                         { "si_itm_type", "0" },
-                        { "itbh_id", part.BatchId.ToString(CultureInfo.InvariantCulture) }
+                        { "itbh_id", part.BatchId.ToString(CultureInfo.InvariantCulture) },
+                        { "si_item_note", p.Note }
                     });
                 }
             }

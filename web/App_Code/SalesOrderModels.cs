@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Newtonsoft.Json;
 
 public class SalesOrderSaveRequest
 {
@@ -202,4 +203,8 @@ public class SalesOrderItem
 
     public decimal? sio_tax_amount { get; set; }
     public decimal? si_tax_amount { get; set; }
+
+    // Optional item remark (tbl_sales_items_order.sio_item_note). Saved by the page method after the order procedure, so it is not part of the procedure's JSON.
+    [JsonIgnore]
+    public string item_note { get; set; }
 }

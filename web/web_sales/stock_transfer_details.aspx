@@ -5,7 +5,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head id="Head1" runat="server">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <title>Stock Transfer Details | Invoice Me</title>
+    <title>Interstock Transfer Details | Invoice Me</title>
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
@@ -117,8 +117,8 @@
         function createDoc(kind) {
             var invoice = kind == "invoice";
             bootbox.confirm(invoice
-                ? "Create the invoice for stock transfer #" + StId + "? It is issued to the target warehouse's customer account with GST added to the transfer rate (IGST for an inter-state transfer, no tax for an intra-state one). No stock is moved."
-                : "Create the purchase entry for stock transfer #" + StId + " in the target warehouse? It is booked against the source warehouse's vendor account. No stock is moved.",
+                ? "Create the invoice for interstock transfer #" + StId + "? It is issued to the target warehouse's customer account with GST added to the transfer rate (IGST for an inter-state transfer, no tax for an intra-state one). No stock is moved."
+                : "Create the purchase entry for interstock transfer #" + StId + " in the target warehouse? It is booked against the source warehouse's vendor account. No stock is moved.",
                 function (yes) {
                     if (!yes) return;
                     $("#divDocs button").prop("disabled", true);
@@ -138,14 +138,14 @@
             $("#divState").html('<div class="tb-state"><i class="fa fa-spinner fa-spin"></i>Loading transfer...</div>').show();
             TB.ajax("stock_transfer_details.aspx/getDetails", { stId: StId }, function (t) {
                 if (!t) {
-                    $("#divState").html('<div class="tb-state"><i class="fa fa-search"></i>This stock transfer was not found, or it does not involve one of your warehouses.'
+                    $("#divState").html('<div class="tb-state"><i class="fa fa-search"></i>This interstock transfer was not found, or it does not involve one of your warehouses.'
                         + '<br /><a href="stock_transfer_list.aspx" class="btn btn-default btn-sm" style="margin-top:10px">Back to transfers</a></div>');
                     return;
                 }
                 render(t);
                 if (notice) showDocMessage(true, notice);
             }, function () {
-                $("#divState").html('<div class="tb-state tb-error"><i class="fa fa-exclamation-triangle"></i>Unable to load the stock transfer.<br />'
+                $("#divState").html('<div class="tb-state tb-error"><i class="fa fa-exclamation-triangle"></i>Unable to load the interstock transfer.<br />'
                     + '<button type="button" class="btn btn-primary btn-sm" style="margin-top:10px" onclick="load()"><i class="fa fa-refresh"></i> Retry</button></div>');
             });
         }
@@ -165,7 +165,7 @@
             $("#spnDate").html(TB.date(t.date));
             $("#spnUser").html(dash(t.user));
             $("#spnUpdated").html(t.updated ? TB.date(t.updated) + (t.updatedBy ? ' &middot; ' + TB.esc(t.updatedBy) : '') : '<span class="tb-muted">&mdash;</span>');
-            document.title = "Stock Transfer #" + t.id + " | Invoice Me";
+            document.title = "Interstock Transfer #" + t.id + " | Invoice Me";
 
             $("#divWarehouses").html('<div>' + warehouseCard(t.from, "Source warehouse (stock out)", "") + '</div>'
                 + '<div class="st-flow"><i class="fa fa-long-arrow-right"></i></div>'
@@ -247,7 +247,7 @@
                                     <a id="menu_toggle"><i class="fa fa-bars"></i></a>
                                 </div>
                                 <div class="col-md-6 col-xs-6">
-                                    <label style="font-weight: bold; font-size: 16px;">Stock Transfer - Details</label>
+                                    <label style="font-weight: bold; font-size: 16px;">Interstock Transfer - Details</label>
                                 </div>
                                 <div class="col-md-6 col-xs-6" style="text-align: right;">
                                     <a href="stock_transfer_list.aspx" class="btn btn-default btn-sm" style="margin: 0;"><i class="fa fa-arrow-left"></i> Back to transfers</a>
@@ -265,7 +265,7 @@
                             <div class="x_content">
                                 <div class="row">
                                     <div class="col-md-4 col-sm-12 col-xs-12">
-                                        <div class="tb-muted tb-small">Stock transfer</div>
+                                        <div class="tb-muted tb-small">Interstock transfer</div>
                                         <div class="st-no" id="lblNo"></div>
                                         <div style="margin-top: 6px;" id="spnType"></div>
                                     </div>

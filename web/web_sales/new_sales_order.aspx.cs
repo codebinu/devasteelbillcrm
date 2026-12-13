@@ -169,6 +169,25 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
         return Math.Round(value.Value * linear, 4, MidpointRounding.AwayFromZero);
     }
 
+    // The item remarks are written after the order procedure, by item (an item can be on an order only once). A failure here does not undo the saved order.
+    static void SaveItemNotes(mySqlConnection db, int smoId, List<SalesOrderItem> items)
+    {
+        foreach (SalesOrderItem it in items)
+        {
+            string note = ItemRemark.Clean(it.item_note);
+            if (note == null) continue;
+            try
+            {
+                db.ExecuteQuery("update tbl_sales_items_order set sio_item_note=@n where smo_id=@o and itbs_id=@i",
+                    new MySqlParameter[] { new MySqlParameter("@n", note), new MySqlParameter("@o", smoId), new MySqlParameter("@i", it.itbs_id.Value) });
+            }
+            catch (Exception ex)
+            {
+                new LogClass("salesordererror").write(ex);
+            }
+        }
+    }
+
     // Saves the order through sp_save_sales_order_json. Amounts are recalculated here from DB tax/price data.
     [WebMethod(EnableSession = true)]
     public static string SaveSalesOrder(SalesOrderSaveRequest request, bool asDraft)
@@ -199,6 +218,8 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                 decimal dr = it.si_discount_rate ?? 0;
                 if (dr < 0 || dr > 100)
                     return JsonConvert.SerializeObject(Fail("Discount must be between 0 and 100."));
+                if (ItemRemark.TooLong(ItemRemark.Clean(it.item_note)))
+                    return JsonConvert.SerializeObject(Fail("A remark can have at most " + ItemRemark.MaxLength + " characters."));
             }
             if (request.items.Select(i => i.itbs_id).Distinct().Count() != request.items.Count)
                 return JsonConvert.SerializeObject(Fail("The same item is added more than once."));
@@ -398,7 +419,9 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                     elog.write(new Exception(resText));
                     return JsonConvert.SerializeObject(Fail(Convert.ToString(r["message"] ?? "Sales order could not be saved.")));
                 }
-                return JsonConvert.SerializeObject(new { status = true, message = "Sales order saved.", smo_id = (int)r["smo_id"], net_amount = sNet });
+                int newSmoId = (int)r["smo_id"];
+                SaveItemNotes(db, newSmoId, request.items);
+                return JsonConvert.SerializeObject(new { status = true, message = "Sales order saved.", smo_id = newSmoId, net_amount = sNet });
             }
         }
         catch (Exception ex)

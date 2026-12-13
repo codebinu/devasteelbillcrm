@@ -5,7 +5,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head id="Head1" runat="server">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <title>Stock Transfers | Invoice Me</title>
+    <title>Interstock Transfers | Invoice Me</title>
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
@@ -141,7 +141,7 @@
 
         function showError(page) {
             $("#tblTransfers > tbody").html('<tr><td colspan="' + COLS + '"><div class="tb-state tb-error"><i class="fa fa-exclamation-triangle"></i>'
-                + 'Unable to load stock transfers.<br /><button type="button" class="btn btn-primary btn-sm" style="margin-top:10px" onclick="loadPage(' + page + ')"><i class="fa fa-refresh"></i> Retry</button></div></td></tr>');
+                + 'Unable to load interstock transfers.<br /><button type="button" class="btn btn-primary btn-sm" style="margin-top:10px" onclick="loadPage(' + page + ')"><i class="fa fa-refresh"></i> Retry</button></div></td></tr>');
             $("#txtTotal").text("-");
             $("#divSummary").text("");
             $("#divRange").text("");
@@ -166,7 +166,7 @@
             if (obj.count == 0) {
                 $("#divSummary").text("");
                 $("#divRange").text("");
-                $("#tblTransfers > tbody").html('<tr><td colspan="' + COLS + '"><div class="tb-state"><i class="fa fa-search"></i>No stock transfers match your search.'
+                $("#tblTransfers > tbody").html('<tr><td colspan="' + COLS + '"><div class="tb-state"><i class="fa fa-search"></i>No interstock transfers match your search.'
                     + '<br /><button type="button" class="btn btn-default btn-sm" style="margin-top:10px" onclick="clearFilters()">Clear filters</button></div></td></tr>');
                 $("#divPagination").html("");
                 return;
@@ -252,7 +252,7 @@
                                     <a id="menu_toggle"><i class="fa fa-bars"></i></a>
                                 </div>
                                 <div class="col-md-6 col-xs-6">
-                                    <label style="font-weight: bold; font-size: 16px;">Stock Transfer - Transfers</label>
+                                    <label style="font-weight: bold; font-size: 16px;">Interstock Transfer - Transfers</label>
                                 </div>
                                 <div class="col-md-6 col-xs-6" style="text-align: right;">
                                     <a href="new_stock_transfer.aspx" class="btn btn-success btn-sm" style="margin: 0;"><i class="fa fa-plus"></i> New Transfer</a>
@@ -326,7 +326,7 @@
                             <div class="x_panel">
                                 <div class="x_title" style="margin-bottom: 0;">
                                     <div class="col-md-8 col-sm-8 col-xs-12">
-                                        <strong>Stock Transfers</strong>
+                                        <strong>Interstock Transfers</strong>
                                         <span class="badge" style="background: #d00101; margin-left: 5px;" id="txtTotal"></span>
                                         <span class="st-summary" id="divSummary"></span>
                                     </div>

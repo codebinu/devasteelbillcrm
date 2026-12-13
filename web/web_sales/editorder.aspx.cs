@@ -51,7 +51,7 @@ public partial class web_sales_editorder : System.Web.UI.Page
         string bal_wal_qry = "";
         string qry = "";
         selectvar2 = selectvar2 + " row_no, itbs_id,itm_code,";
-        selectvar2 = selectvar2 + " itm_name , si_qty, si_org_price,si_price, si_discount_rate, si_discount_amount, si_net_amount,si_foc,si_tax_excluded_total,si_tax_amount,si_item_cess,si_item_tax,si_total,si_itm_type,itm_type ";
+        selectvar2 = selectvar2 + " itm_name , si_qty, si_org_price,si_price, si_discount_rate, si_discount_amount, si_net_amount,si_foc,si_tax_excluded_total,si_tax_amount,si_item_cess,si_item_tax,si_total,si_itm_type,itm_type,si_item_note ";
         qry = "select " + selectvar2 + " from tbl_sales_items where sm_id='" + billno + "' and si_itm_type!=2 order by row_no";
         dtItems = db.SelectQuery(qry);
         sb.Append("\"items\":");
@@ -741,7 +741,7 @@ public partial class web_sales_editorder : System.Web.UI.Page
             Int32 row_no = 0;
             //start changed by deepika
             // fetch item details from item_branch_stock and tbl_tax_profile
-            string insert_to_sales_items = "INSERT INTO tbl_sales_items(sm_id,row_no,itbs_id,itm_code,itm_name,itm_batchno,si_org_price,si_price,si_qty,si_total,si_discount_rate,si_discount_amount,si_net_amount,si_foc,si_approval_status,itm_commision,itm_commisionamt,ofr_id,ofritm_id,si_itm_type,si_item_tax,si_item_cgst,si_item_sgst,si_item_igst,si_item_utgst,si_item_cess,si_tax_excluded_total,si_tax_amount,itm_type) VALUES";
+            string insert_to_sales_items = "INSERT INTO tbl_sales_items(sm_id,row_no,itbs_id,itm_code,itm_name,itm_batchno,si_org_price,si_price,si_qty,si_total,si_discount_rate,si_discount_amount,si_net_amount,si_foc,si_approval_status,itm_commision,itm_commisionamt,ofr_id,ofritm_id,si_itm_type,si_item_tax,si_item_cgst,si_item_sgst,si_item_igst,si_item_utgst,si_item_cess,si_tax_excluded_total,si_tax_amount,itm_type,si_item_note) VALUES";
             DataTable dt_itemDetail = new DataTable();
             foreach (var items in order_data)
             {
@@ -890,7 +890,7 @@ public partial class web_sales_editorder : System.Web.UI.Page
                 if (order_data[i].si_itm_type == 0)
                 { // inserting normal items
 
-                    insert_to_sales_items += " (" + "'" + editedorder["sm_id"] + "','" + row_no + "', '" + order_data[i].itbs_id + "', '" + itm_code + "', '" + itm_name + "', '0', '" + si_org_price + "', '" + order_data[i].si_price + "', '" + si_qty + "', '" + si_total + "', '" + si_discount_rate + "', '" + si_discount_amount + "', '" + si_net_amount + "', '" + si_foc + "', '" + order_data[i].si_approval_status + "', '" + itm_commision + "', '" + itm_commisionamt + "', '0', '0','" + order_data[i].si_itm_type + "', '" + si_item_tax + "', '" + si_item_cgst + "', '" + si_item_sgst + "', '" + si_item_igst + "', '" + si_item_utgst + "', '" + si_item_cess + "', '" + (si_net_amount - tax_amount) + "', '" + tax_amount + "',"+itm_type+"),";
+                    insert_to_sales_items += " (" + "'" + editedorder["sm_id"] + "','" + row_no + "', '" + order_data[i].itbs_id + "', '" + itm_code + "', '" + itm_name + "', '0', '" + si_org_price + "', '" + order_data[i].si_price + "', '" + si_qty + "', '" + si_total + "', '" + si_discount_rate + "', '" + si_discount_amount + "', '" + si_net_amount + "', '" + si_foc + "', '" + order_data[i].si_approval_status + "', '" + itm_commision + "', '" + itm_commisionamt + "', '0', '0','" + order_data[i].si_itm_type + "', '" + si_item_tax + "', '" + si_item_cgst + "', '" + si_item_sgst + "', '" + si_item_igst + "', '" + si_item_utgst + "', '" + si_item_cess + "', '" + (si_net_amount - tax_amount) + "', '" + tax_amount + "',"+itm_type+","+ItemRemark.SqlValue(items_after_edit[i].ContainsKey("si_item_note") ? items_after_edit[i]["si_item_note"] : null)+"),";
 
                 }
 

@@ -5,7 +5,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head id="Head1" runat="server">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <title>Inter Stock Transfer | Invoice Me</title>
+    <title>Interstock Transfer | Invoice Me</title>
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
@@ -79,7 +79,7 @@
                                     <a id="menu_toggle"><i class="fa fa-bars"></i></a>
                                 </div>
                                 <div class="col-md-6 col-xs-6">
-                                    <label style="font-weight: bold; font-size: 16px;">Inter Stock Transfer</label>
+                                    <label style="font-weight: bold; font-size: 16px;">Interstock Transfer</label>
                                 </div>
                                 <div class="col-md-6 col-xs-5">
                                     <a href="view_sales_order.aspx?smoId=<%= SmoId %>#tabInterstock">
@@ -179,7 +179,7 @@
                     <div class="row">
                         <div class="col-md-8 col-sm-12 col-xs-12">
                             <div class="x_panel">
-                                <div class="x_title"><strong><i class="fa fa-history"></i> Stock Transfers of this Order</strong><div class="clearfix"></div></div>
+                                <div class="x_title"><strong><i class="fa fa-history"></i> Interstock Transfers of this Order</strong><div class="clearfix"></div></div>
                                 <div class="x_content">
                                     <div style="overflow-x: auto;">
                                         <table class="table table-striped table-bordered" id="transfersTable">
@@ -439,7 +439,7 @@
             function loadTransfers() {
                 call('getTransfers', { smoId: cfg.smoId }, function (rows) {
                     var body = $('#transfersTable tbody').empty();
-                    if (!rows.length) { body.append($('<tr></tr>').append($('<td colspan="7" class="text-center text-muted"></td>').text('No stock transfers have been made for this sales order.'))); return; }
+                    if (!rows.length) { body.append($('<tr></tr>').append($('<td colspan="7" class="text-center text-muted"></td>').text('No interstock transfers have been made for this sales order.'))); return; }
                     $.each(rows, function (i, t) {
                         var tr = $('<tr></tr>');
                         tr.append($('<td></td>').text('#' + t.salesId)).append($('<td></td>').text(t.date)).append($('<td></td>').text(t.source))

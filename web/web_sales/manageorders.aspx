@@ -9,6 +9,7 @@
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
 
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
+    <script type="text/javascript" src="../js/item-remark.js"></script>
     <script src="../js/pagination.js" type="text/javascript"></script>
     <link rel="stylesheet" href="../mobiscroll/css/jquery.mobile-1.1.0.min.css" />
     <script src="../mobiscroll/js/mobiscroll-2.0rc3.full.min.js" type="text/javascript"></script>
@@ -124,6 +125,33 @@
         //  window.onbeforeunload = function () { return "Your work will be lost."; };
         $(document).ready(function () {
             accuracyNum=systemSettings[0].ss_decimal_accuracy;
+            // Item remarks are saved on their own; nothing else of the bill changes.
+            ItemRemark.card({
+                table: '#tblOrderItems',
+                line: function ($tr, i) { return i + 1; },
+                name: function ($tr) { return ItemRemark.nameOf($tr.children('td').eq(1)); },
+                spec: function ($tr) {
+                    var c = $tr.children('td');
+                    return 'Qty ' + $.trim(c.eq(4).text()) + ' \u00b7 Price ' + $.trim(c.eq(3).text());
+                }
+            });
+            ItemRemark.attach({
+                title: function ($b) { return ItemRemark.nameOf($b.closest('td')); },
+                save: function ($b, text, done) {
+                    $.ajax({
+                        type: "POST",
+                        url: "manageorders.aspx/saveItemRemark",
+                        data: JSON.stringify({ smId: parseInt(BillNo, 10), siId: parseInt($b.closest('tr').attr('data-si-id'), 10), remark: text }),
+                        contentType: "application/json; charset=utf-8",
+                        dataType: "json",
+                        success: function (response) {
+                            var d = response.d;
+                            done(d && d.ok ? null : ((d && d.message) || "Unable to save the remark. Please try again."));
+                        },
+                        error: function () { done("Unable to save the remark. Please try again."); }
+                    });
+                }
+            });
             //console.log(JSON.parse($.cookie("search-data")));
             BillNo = getQueryString('orderId');
             //  alert(BillNo);
@@ -507,12 +535,13 @@
                         }
 
                         var htmItemRow = '';
-                        htmItemRow += '<tr>';
+                        var remarkReadOnly = order_details.order_status == 4 || order_details.order_status == 5;
+                        htmItemRow += '<tr data-si-id="' + item.si_id + '">';
                         htmItemRow += '<td>' + item.itm_code + '</td>';
                         if (item.si_itm_type == 4) {
-                            htmItemRow += '<td><strong>' + item.itm_name + '</strong>(<label class="blink_text">New Item</label>)'+ qhtm +'</td>';
+                            htmItemRow += '<td><strong>' + item.itm_name + '</strong>(<label class="blink_text">New Item</label>)'+ qhtm + ItemRemark.html(item.si_item_note, remarkReadOnly) +'</td>';
                         } else {
-                            htmItemRow += '<td><strong>' + item.itm_name + '</strong>'+ qhtm +'</td>';
+                            htmItemRow += '<td><strong>' + item.itm_name + '</strong>'+ qhtm + ItemRemark.html(item.si_item_note, remarkReadOnly) +'</td>';
                         }
                         htmItemRow += '<td>' + item.si_org_price + '</td>';
                         // htmItemRow += '<td style="color:red">' + item.si_price + '</td>';

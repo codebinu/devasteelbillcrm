@@ -10,6 +10,7 @@
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
 
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
+    <script type="text/javascript" src="../js/item-remark.js"></script>
     <script src="../js/pagination.js" type="text/javascript"></script>
     <link rel="stylesheet" href="../mobiscroll/css/jquery.mobile-1.1.0.min.css" />
     <script src="../mobiscroll/js/mobiscroll-2.0rc3.full.min.js" type="text/javascript"></script>
@@ -119,7 +120,17 @@ var new_class = 0;
         var roundOffValue=0;
         console.log(systemSettings);
         $(document).ready(function () {
-
+            // Item remarks stay in the row and are saved with the bill.
+            ItemRemark.attach({ title: function ($b) { return ItemRemark.nameOf($b.closest('td')); } });
+            ItemRemark.card({
+                table: '#tblOrderItems',
+                line: function ($tr, i) { return i + 1; },
+                name: function ($tr) { return ItemRemark.nameOf($tr.children('td').eq(1)); },
+                spec: function ($tr) {
+                    var c = $tr.children('td');
+                    return 'Qty ' + (c.eq(4).find('input').val() || '0') + ' \u00b7 Price ' + (c.eq(3).find('input').val() || '0');
+                }
+            });
             $("#customerNames").val('');
             $('[data-toggle="tooltip"]').tooltip();
             accuracyNum = systemSettings[0].ss_decimal_accuracy;
@@ -446,9 +457,9 @@ var new_class = 0;
                         htmItemRow += '<tr>';
                         htmItemRow += '<td>' + item.itm_code + '</td>';
                         if (item.si_itm_type == 4) {
-                            htmItemRow += '<td>' + (item.itm_name).replace(/\u00a0/g, " ") + '(<label class="blink_text">New Item</label>)</td>';
+                            htmItemRow += '<td>' + (item.itm_name).replace(/\u00a0/g, " ") + '(<label class="blink_text">New Item</label>)' + ItemRemark.html(item.si_item_note) + '</td>';
                         } else {
-                            htmItemRow += '<td>' + (item.itm_name).replace(/\u00a0/g, " ") + '</td>';
+                            htmItemRow += '<td>' + (item.itm_name).replace(/\u00a0/g, " ") + ItemRemark.html(item.si_item_note) + '</td>';
                         }
                         htmItemRow += '<td>' + parseFloat(item.si_org_price) + '</td>';
                         htmItemRow += "<td><input type='text' onkeyup=modifyValues(this,'ItemSalePrice'); class='number-only textwidth' style=' width:98%;' value='" + item.si_price + "' data-initialValue='" + item.si_price + "' /></td>";
@@ -1426,8 +1437,11 @@ var new_class = 0;
             var realprice = parseFloat(item_sp);
             var foc = 0;
             var quantity = 1;
+            var carriedNote = "";
 
             if (trCurrent != 0 && typeof trCurrent !== 'undefined') {
+                // the replaced item keeps its remark
+                carriedNote = ItemRemark.noteOf($(trCurrent).closest("tr").find('.item-remark-btn'));
                 Discount = parseFloat($(trCurrent).closest("tr").find('td:eq(7)').find('input').val());
                 realprice = parseFloat($(trCurrent).closest("tr").find('td:eq(3)').find('input').val());
                 foc = parseFloat($(trCurrent).closest("tr").find('td:eq(5)').find('input').val());
@@ -1487,7 +1501,7 @@ var new_class = 0;
             //realprice = realprice.toFixed(accuracyNum);
             html = "<tr class='classtest'>";
             html = html + "<td>" + item_code + "</td>";
-            html = html + "<td>" + item_name.replace(/\u00a0/g, " "); +"</td>";
+            html = html + "<td>" + item_name.replace(/\u00a0/g, " ") + ItemRemark.html(carriedNote) + "</td>";
             html = html + "<td> " + parseFloat(item_sp) + "</td>";
             html = html + "<td><input type='text' onkeyup=modifyValues(this,'ItemSalePrice'); class='number-only textwidth' style=' width:98%;' value='" + realprice + "' data-initialValue='" + realprice + "' /></td>";
             html = html + "<td><input type='text' onkeyup=modifyValues(this,'ItemQuantity'); class='number-only textwidth' style=' width:98%;' value='" + quantity + "' data-quantityval='" + currentstock + "' data-taxRate=" + tax_rate + " data-cessRate=" + cessRate + "/></td>";
@@ -1849,6 +1863,7 @@ var new_class = 0;
                     }
 
                 }
+                itemstring += ",'si_item_note':" + JSON.stringify($.trim(ItemRemark.noteOf($("#tblOrderItems tr:eq(" + row + ") td:eq(1) .item-remark-btn"))));
                 itemstring += "},";
             }
 

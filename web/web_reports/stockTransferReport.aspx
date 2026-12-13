@@ -5,7 +5,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head id="Head1" runat="server">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <title>Stock Transfer history | Invoice Me</title>
+    <title>Interstock Transfer history | Invoice Me</title>
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
 
@@ -310,7 +310,7 @@
                             <div class="nav toggle" style="padding: 5px;">
                                 <a id="menu_toggle"><i class="fa fa-bars"></i></a>
                             </div>
-                            <label style="font-weight: bold; font-size: 16px;">Stock Transfer Report</label>
+                            <label style="font-weight: bold; font-size: 16px;">Interstock Transfer Report</label>
 
                         </div>
 

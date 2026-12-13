@@ -343,7 +343,7 @@
                         htm += '<small>Order #' + odHighlight(filters.search, row.sm_id) + '</small></a></td>';
 
                         htm += '<td data-label="Type">' + (parseInt(row.is_transfer, 10) === 1
-                            ? '<span class="od-type od-type-st"><i class="fa fa-exchange"></i> Stock Transfer</span>'
+                            ? '<span class="od-type od-type-st"><i class="fa fa-exchange"></i> Interstock Transfer</span>'
                             : '<span class="od-type od-type-so"><i class="fa fa-shopping-cart"></i> Sales Order</span>') + '</td>';
                         htm += '<td data-label="Customer" class="od-customer">' + odHighlight(filters.custSearch, row.cust_name);
                         if (row['class']) htm += '<span class="od-tag">Class ' + odEscape(row['class']) + '</span>';
@@ -513,11 +513,11 @@
                                                 </select>
                                             </div>
                                             <div class="col-md-3 col-sm-6 col-xs-12 form-group">
-                                                <label for="selType">Sales Order / Stock Transfers</label>
+                                                <label for="selType">Sales Order / Interstock Transfers</label>
                                                 <select class="form-control" id="selType" onchange="searchOrders(1);">
-                                                    <option value="-1" selected="selected">All sales orders &amp; stock transfers</option>
+                                                    <option value="-1" selected="selected">All sales orders &amp; interstock transfers</option>
                                                     <option value="so">Sales Order</option>
-                                                    <option value="st">Stock Transfers</option>
+                                                    <option value="st">Interstock Transfers</option>
                                                 </select>
                                             </div>
                                             <div class="col-md-3 col-sm-6 col-xs-12 form-group">

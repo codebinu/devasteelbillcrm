@@ -10,6 +10,7 @@
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
     <script type="text/javascript" src="../js/uom-conversion.js"></script>
+    <script type="text/javascript" src="../js/item-remark.js"></script>
 
     <link href="../css/bootstrap/bootstrap.min.css" rel="stylesheet" />
     <link href="../css/font-awesome/css/font-awesome.min.css" rel="stylesheet" />
@@ -208,6 +209,7 @@
                                                     <th style="text-align: right;">Tax %</th>
                                                     <th style="text-align: right;">Tax / GST</th>
                                                     <th style="text-align: right;">Line Total</th>
+                                                    <th>Remark</th>
                                                     <% if (CanEdit) { %><th></th><% } %>
                                                 </tr>
                                             </thead>
@@ -237,6 +239,7 @@
                                                     <td style="text-align: right;"><%= Raw(r["sio_item_tax"]) %></td>
                                                     <td style="text-align: right;" class="c-tax"><%= Money(r["sio_tax_amount"]) %></td>
                                                     <td style="text-align: right;"><b class="c-net"><%= Money(r["sio_net_amount"]) %></b></td>
+                                                    <td class="ir-col"><%= ItemRemark.Slot(r["sio_item_note"], !CanEdit) %></td>
                                                     <% if (CanEdit) { %><td><button type="button" class="btn btn-danger btn-xs btn-remove" title="Remove item"><i class="fa fa-trash"></i></button></td><% } %>
                                                 </tr>
                                                 <% } %>
@@ -312,6 +315,18 @@
                 taxMethod: <%= TaxMethod %>, taxInclusive: <%= TaxInclusive %>, canEdit: <%= CanEdit ? "true" : "false" %>
             };
             UomConversion.init(<%= UomJson %>, <%= TypeJson %>);
+            // Remarks are kept in the row and saved with the other changes of the order (read-only when the order cannot be edited).
+            ItemRemark.attach({ title: function ($b) { return ItemRemark.nameOf($b.closest('tr').children('td').eq(2)); } });
+            ItemRemark.card({
+                table: '#itemsTable',
+                line: function ($tr) { return $tr.find('.c-sl').text(); },
+                name: function ($tr) { return ItemRemark.nameOf($tr.children('td').eq(2)); },
+                spec: function ($tr) {
+                    var c = $tr.children('td'), uom = $.trim($tr.find('.f-uom option:selected').text());
+                    var dims = $.grep([$tr.find('.f-len').val() ? 'L ' + $tr.find('.f-len').val() : '', $tr.find('.f-wid').val() ? 'W ' + $tr.find('.f-wid').val() : ''], Boolean).join(' x ');
+                    return $.grep(['Qty ' + ($tr.find('.f-qty').val() || '0'), dims, uom, 'Final ' + $tr.find('.c-final').text() + ' ' + $.trim(c.eq(8).text())], Boolean).join(' \u00b7 ');
+                }
+            });
 
             var stored = sessionStorage.getItem('soEditMessage');
             if (stored) {
@@ -447,6 +462,12 @@
             var structureChanged = false;
 
             function dataRows() { return $('#itemsTable tbody tr[data-sio-id]'); }
+            function rowNote($tr) { return $.trim(ItemRemark.noteOf($tr.find('.item-remark-btn'))); }
+            function notesChanged() {
+                var changed = false;
+                dataRows().each(function () { if (rowNote($(this)) !== ($(this).data('note0') || '')) changed = true; });
+                return changed;
+            }
 
             function renumber() {
                 dataRows().each(function (i) { $(this).find('.c-sl').text(i + 1); });
@@ -474,7 +495,7 @@
 
             dataRows().each(function () {
                 var s0 = readRow($(this));
-                $(this).data('sig', s0.sig).data('psig', s0.psig);
+                $(this).data('sig', s0.sig).data('psig', s0.psig).data('note0', rowNote($(this)));
             });
             renumber();
             recalcAll();
@@ -574,6 +595,7 @@
                 td().css('text-align', 'right').text(item.tax);
                 td().css('text-align', 'right').addClass('c-tax');
                 td().css('text-align', 'right').append('<b class="c-net"></b>');
+                td('ir-col').append(ItemRemark.html('', false));
                 $('<button type="button" class="btn btn-danger btn-xs btn-remove" title="Remove item"><i class="fa fa-trash"></i></button>').appendTo(td());
                 $tr.data('sig', '').data('psig', '');
                 $tr.data('specWidth', specWidthFromItem(item));
@@ -621,7 +643,7 @@
                 var state = recalcAll();
                 if (state.bad) { showMsg('danger', 'Fix the highlighted items before saving.'); return; }
                 if (dataRows().length === 0) { showMsg('danger', 'A sales order must have at least one item.'); return; }
-                if (!state.any && headerState() === initialHeader) { showMsg('info', 'There are no changes to save.'); return; }
+                if (!state.any && headerState() === initialHeader && !notesChanged()) { showMsg('info', 'There are no changes to save.'); return; }
 
                 var lines = [];
                 dataRows().each(function () {
@@ -629,7 +651,7 @@
                     lines.push({
                         sioId: parseInt($tr.attr('data-sio-id'), 10) || 0, itbsId: parseInt($tr.attr('data-itbs-id'), 10) || 0,
                         qty: s.qty, length: s.len, width: s.wid, tumIdCust: s.uom, price: pc.error ? 0 : pc.price,
-                        priceEntered: s.entered, priceUomId: s.puom, priceTaxInclusive: s.ptax, discountRate: s.rate
+                        priceEntered: s.entered, priceUomId: s.puom, priceTaxInclusive: s.ptax, discountRate: s.rate, note: rowNote($tr)
                     });
                 });
 

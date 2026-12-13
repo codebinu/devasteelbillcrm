@@ -9,6 +9,7 @@
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
+    <script type="text/javascript" src="../js/item-remark.js"></script>
 
     <link href="../css/bootstrap/bootstrap.min.css" rel="stylesheet" />
     <link href="../css/font-awesome/css/font-awesome.min.css" rel="stylesheet" />
@@ -163,7 +164,7 @@
                                                     <td><input type="checkbox" class="row-check" <%= enabled ? "" : "disabled=\"disabled\"" %> /></td>
                                                     <td><%= sl++ %></td>
                                                     <td>
-                                                        <%= Enc(l.Name) %>
+                                                        <%= Enc(l.Name) %><%= ItemRemark.Slot(l.Note, !enabled) %>
                                                         <% if (l.Code != "") { %><span class="sub-note"><%= Enc(l.Code) %></span><% } %>
                                                         <% if (RowNote(l) != "") { %><span class="row-note"><%= Enc(RowNote(l)) %></span><% } %>
                                                     </td>
@@ -276,6 +277,17 @@
         $(function () {
             var cfg = { smoId: <%= SmoId %>, token: '<%= SessionToken %>', method: <%= Data.Header.TaxMethod %>, inclusive: <%= Data.Header.TaxInclusive %>, acc: <%= Accuracy %> };
             var saving = false;
+            // The remark of an invoice line starts as the remark of the order line and is saved with the invoice.
+            ItemRemark.attach({ title: function ($b) { return ItemRemark.nameOf($b.closest('td')); } });
+            ItemRemark.card({
+                table: '#invoiceItems',
+                line: function ($tr) { return $tr.children('td').eq(1).text(); },
+                name: function ($tr) { return ItemRemark.nameOf($tr.children('td').eq(2)); },
+                spec: function ($tr) {
+                    var c = $tr.children('td'), q = $.trim($tr.find('.qty-input').val());
+                    return $.grep(['Ordered ' + $.trim(c.eq(3).text()), q ? 'Invoice qty ' + q : ''], Boolean).join(' \u00b7 ');
+                }
+            });
 
             function fmt(n) { return (isFinite(n) ? n : 0).toFixed(2); }
             function num(v) { var n = parseFloat(v); return isFinite(n) ? n : 0; }
@@ -364,7 +376,7 @@
                 var lines = [];
                 $('#invoiceItems tr.inv-row').each(function () {
                     var row = $(this);
-                    if (row.find('.row-check').is(':checked')) lines.push({ sioId: parseInt(row.attr('data-sio'), 10), qty: rowQty(row).qty });
+                    if (row.find('.row-check').is(':checked')) lines.push({ sioId: parseInt(row.attr('data-sio'), 10), qty: rowQty(row).qty, note: ItemRemark.noteOf(row.find('.item-remark-btn')) });
                 });
                 var request = {
                     smoId: cfg.smoId, sessionId: cfg.token, paymentMode: parseInt($('#payMode').val(), 10),

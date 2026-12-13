@@ -1,1657 +1,765 @@
 <%@ Page Language="C#" AutoEventWireup="true" CodeFile="salesreturn.aspx.cs" Inherits="web_sales_salesreturn" %>
 
 <!DOCTYPE html>
+
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head id="Head1" runat="server">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     <title>Sales Return | Invoice Me</title>
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
-
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
-    <script src="../js/pagination.js" type="text/javascript"></script>
-    <link rel="stylesheet" href="../mobiscroll/css/jquery.mobile-1.1.0.min.css" />
-    <script src="../mobiscroll/js/mobiscroll-2.0rc3.full.min.js" type="text/javascript"></script>
-    <link href="../mobiscroll/css/mobiscroll-2.0rc3.full.min.css" rel="stylesheet" type="text/css" />
-    <!-- Bootstrap -->
+
     <link href="../css/bootstrap/bootstrap.min.css" rel="stylesheet" />
-    <!-- Font Awesome -->
-    <link href="../css/bootstrap/font-awesome/css/font-awesome.min.css" rel="stylesheet" />
-    <!-- NProgress -->
+    <link href="../css/font-awesome/css/font-awesome.min.css" rel="stylesheet" />
     <link href="../css/bootstrap/nprogress.css" rel="stylesheet" />
-    <!-- Custom Theme Style -->
     <link href="../css/bootstrap/custom.min.css" rel="stylesheet" />
-    <!--My Style-->
-    <link href="../css/bootstrap/mystyle.css" rel="stylesheet" type="text/css" />
+    <link href="../css/bootstrap/mystyle.css" type="text/css" rel="stylesheet" />
 
+    <style>
+        .so-section { margin-bottom: 15px; }
+        .so-section .x_title h2 { font-size: 16px; font-weight: 600; }
+        .so-section .x_title h2 small { margin-left: 10px; font-size: 12px; font-weight: normal; }
+        .so-section label { font-size: 12px; font-weight: 600; color: #73879c; text-transform: uppercase; letter-spacing: .3px; }
+        .so-section .form-control { height: 34px; }
+        .so-section textarea.form-control { height: 34px; resize: vertical; }
+        #returnMessage .alert { margin-bottom: 15px; }
+        .busy { color: #777; padding: 8px 0; }
 
+        .fixed-box { padding: 7px 10px; background: #f7fbfd; border: 1px solid #e6e9ed; border-radius: 3px; min-height: 34px; }
+        .fixed-box small { color: #73879c; margin-left: 6px; }
+
+        .customer-search { position: relative; }
+        #customerResults { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; max-height: 300px; overflow-y: auto; box-shadow: 0 4px 10px rgba(0,0,0,.15); display: none; background: #fff; }
+        #customerResults .list-group-item { cursor: pointer; padding: 8px 12px; }
+        #customerResults .list-group-item:hover { background: #eef6fb; }
+        #customerResults .sub { display: block; font-size: 11px; color: #73879c; }
+        .cust-card { margin: 0 0 12px; padding: 10px 14px 0; background: #f7fbfd; border: 1px solid #e6e9ed; border-radius: 3px; }
+        .cust-card .kv { margin: 0 0 6px; }
+        .cust-card .kv dt { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: #8a8f98; font-weight: 600; }
+        .cust-card .kv dd { margin: 0 0 8px; font-size: 13px; color: #1f2937; word-break: break-word; }
+        .cust-card .over { color: #d9534f; font-weight: 600; }
+
+        .items-scroll { overflow: auto; min-height: 200px; max-height: calc(100vh - 380px); }
+        .items-scroll table { margin-bottom: 0; }
+        .items-scroll thead th { position: sticky; top: 0; z-index: 2; background: #f1eeee; color: #525252; white-space: nowrap; }
+        #returnItems td, #returnItems th, #editItems td, #editItems th { padding: 8px; vertical-align: middle; }
+        #returnItems .qty-input, #editItems .qty-input { width: 90px; text-align: right; }
+        #returnItems .form-control, #editItems .form-control { height: 30px; }
+        #returnItems select.reason, #editItems select.reason { width: 150px; }
+        tr.row-error .qty-input { border-color: #d9534f; }
+        tr.row-removed td { background: #f5f5f5; color: #999; text-decoration: line-through; }
+        tr.row-removed td:last-child { text-decoration: none; }
+        .row-note { display: block; font-size: 11px; color: #d9534f; }
+        .sub-note { display: block; font-size: 11px; color: #73879c; }
+        .totals-bar { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 28px; margin-top: 15px; padding-top: 12px; border-top: 2px solid #1e99c7; }
+        .totals-bar .lbl { color: #73879c; }
+        .totals-bar b { margin-left: 6px; }
+    </style>
 
     <script type="text/javascript">
-        var custId;
-        var sessionId = 0;
-        var classType = "";
-        var tax_method;
-        var isTaxInclusive;
-        var returnObj = "";
-        var itemDet="";
-        var branchDetails = <%=branchDetails%>
         $(document).ready(function () {
-            tax_method = branchDetails[0].branch_tax_method;
-            isTaxInclusive = branchDetails[0].branch_tax_inclusive;
-            custId = getQueryString("customerid");
-            sessionId = getSessionID();
-            //  alert(orderId);
-            console.log(custId);
-            getBrands();
-            showCustomerDetails(custId);
+            if (!$.cookie("invntrystaffBranchId")) {
+                location.href = "../dashboard.aspx";
+                return false;
+            }
+            $('.footerDivContent').html("Copyright " + new Date().getFullYear() + " &copy;");
+            $('#form1').on('submit', function (e) { e.preventDefault(); });
         });
-
-        //start create session Id
-        function getSessionID() {
-
-            var now = new Date();
-            var year = now.getFullYear();
-            var month = now.getMonth() + 1;
-            var day = now.getDate();
-            var hour = now.getHours();
-            var minute = now.getMinutes();
-            var second = now.getSeconds();
-            if (month.toString().length == 1) {
-                var month = '0' + month;
-            }
-            if (day.toString().length == 1) {
-                var day = '0' + day;
-            }
-            if (hour.toString().length == 1) {
-                var hour = '0' + hour;
-            }
-            if (minute.toString().length == 1) {
-                var minute = '0' + minute;
-            }
-            if (second.toString().length == 1) {
-                var second = '0' + second;
-            }
-
-            var salesman_id = $.cookie("invntrystaffId");
-
-            sessionId = String(year) + String(month) + String(day) + String(hour) + String(minute) + String(second) + String(salesman_id);
-            return sessionId;
-            //alert(sessionId);
-        }
-        function getBrands() {
-            loading();
-            $.ajax({
-                type: "POST",
-                url: "salesreturn.aspx/getBrands",
-                contentType: "application/json; charset=utf-8",
-                dataType: "json",
-                success: function (msg) {
-                    Unloading();
-                    var obj = JSON.parse(msg.d);
-                    var htm = "";
-                    htm += '<option value="-1" selected="selected">-Brands--</option>';
-                    $.each(obj, function (i, row) {
-                        htm += '<option value="' + row.brand_id + '">' + row.brand_name + '</option>';
-                    });
-                    $("#selBrand").html(htm);
-                    $("#selBasicBrand").html(htm);
-                    getCategories();
-
-                },
-                error: function (xhr, status) {
-                    Unloading();
-                    // alert("fail" + status + ":::" + xhr.d);
-                    alert("Internet Problem..!");
-                }
-            });
-        }
-
-        function getCategories() {
-            loading();
-            $.ajax({
-                type: "POST",
-                url: "salesreturn.aspx/getCategories",
-                contentType: "application/json; charset=utf-8",
-                dataType: "json",
-                success: function (msg) {
-                    Unloading();
-                    var obj = JSON.parse(msg.d);
-                    var htm = "";
-                    htm += '<option value="-1" selected="selected">-Categories--</option>';
-                    $.each(obj, function (i, row) {
-                        htm += '<option value="' + row.cat_id + '">' + row.cat_name + '</option>';
-                    });
-                    $("#selCategory").html(htm);
-                    $("#selBasicCategory").html(htm);
-
-                },
-                error: function (xhr, status) {
-                    Unloading();
-                    // alert("fail" + status + ":::" + xhr.d);
-                    alert("Internet Problem..!");
-                }
-            });
-        }
-        //basic order details showing
-        function showCustomerDetails(custId) {
-            loading();
-            $.ajax({
-                type: "POST",
-                url: "salesreturn.aspx/showCustomerDetails",
-                data: "{'custId':" + custId + "}",
-                contentType: "application/json; charset=utf-8",
-                dataType: "json",
-                success: function (msg) {
-                    Unloading();
-                    console.log(msg);
-                    if (msg.d != "N") {
-                        var returnObj = JSON.parse(msg.d);
-                        console.log(returnObj);
-                        var cust_details = returnObj.customer[0];
-                        if (cust_details.outstanding == null || cust_details.outstanding == "") {
-                            cust_details.outstanding = 0;
-                        }
-                        $("#txtoutstanding").text(cust_details.outstanding);
-                        if (cust_details.outstanding_amt > 0) {
-                            $("#txtoutstanding").css("color", "red");
-                        } else {
-                            $("#txtoutstanding").css("color", "green");
-                        }
-                        $("#lblcustomerName").text(cust_details.name);
-                        classType=cust_details.class;
-                        
-
-                        // showing payment details
-                        $("#tblReturnDetails > tbody").html("");
-                        if (returnObj.return_details == "") {
-                            var htmReturnDetails = '<tr><td colspan="7" style="text-align:center">Nothing Found</td></tr>';
-                            $("#tblReturnDetails > tbody").append(htmReturnDetails);
-                            return false;
-                        }
-                        var status;
-                        var color;
-                        $.each(returnObj.return_details, function (i, row) {
-                            //alert(row.custBal-order_details.outstanding_amt);
-
-                            var htmReturnDetails = '<tr>';
-                            htmReturnDetails += '<td>#' + row.srm_id + '</td>';
-                            htmReturnDetails += '<td>' + row.date + '</td>';
-                            //htmReturnDetails += '<td>' + row.narration + '</td>';
-                            htmReturnDetails += '<td>' + row.user_name + '</td>';
-                            htmReturnDetails += '<td>' + row.amount + '</td>';
-                            if (row.srm_status == 1) {
-                                status = "Initiated";
-                                color = "blue";
-                            } else if (row.srm_status == 2) {
-                                status = "Received";
-                                color = "green";
-                            } else if (row.srm_status == 3) {
-                                status = "Approved";
-                                color = "orange";
-                            } else if (row.srm_status == 4) {
-                                status = "Cancelled";
-                                color = "red";
-                            }
-                            htmReturnDetails += '<td style="color:' + color + ';font-weight:bold">' + status + '</td>';
-                            htmReturnDetails += '<td><div onclick="showReturnDetails(' + row.srm_id + ')" class="btn btn-primary btn-xs"><li class="fa fa-eye" style="font-size:large;"></li></div></td>';
-                            htmReturnDetails += '</tr>';
-
-                            $("#tblReturnDetails > tbody").append(htmReturnDetails);
-                        });
-                       
-                    } else {
-                        alert("No data found");
-                    }
-                },
-                error: function (xhr, status) {
-                    Unloading();
-                    // alert("fail" + status + ":::" + xhr.d);
-                    alert("Internet Problem..!");
-                }
-            });
-
-        }
-
-        function resetOrderitems() {
-            $("#searchcustom1").val("");
-            $("#searchInvoiceNum").val("");
-            
-            $("#searchcustom2").val("");
-            $("#selBrand").val(-1);
-            $("#selCategory").val(-1);
-            searchOrderitems(1);
-        }
-
-        function searchOrderitems(page) {
-            var postObj = {
-                filters: {
-
-                    custid: custId,
-                    brand: $("#selBrand").val(),
-                    category: $("#selCategory").val(),
-                    searchCod: $("#searchcustom1").val(),
-                    searchName: $("#searchcustom2").val(),
-                    searchInvoiceNum: $("#searchInvoiceNum").val(),
-                    page: page
-                }
-            };
-
-            loading();
-          //  var json_req = { orderid: orderNo, itemcode: itemcode, itemname: itemname };
-            $.ajax({
-                type: "POST",
-                url: "salesreturn.aspx/searchOrderitems",
-                data: JSON.stringify(postObj),
-                contentType: "application/json; charset=utf-8",
-                dataType: "json",
-                success: function (msg) {
-                    Unloading();
-                    if (msg.d != "N") {
-                        var itemdetails = JSON.parse(msg.d);
-                        console.log(itemdetails);
-                        var htm = "";
-                        $("#lblReturnTotalrecords").text($(itemdetails).length);
-                      //  htm += "<tr><td colspan='7'><div><span style='margin-left:0px;float:right;margin-top:4px;text-align:right;font-size:14px;color:#660000;'>Total Records: " + $(itemdetails).length + "</span></div></td> </tr>";
-                        var serialNo = 1;
-                        $.each(itemdetails, function (index, item) {
-                          //  alert(item.total_qty);
-                            var totalqty = item.total_qty - item.returned;
-                          //  alert(totalqty);
-                            if (totalqty == 0) {
-                                htm += "<tr style='cursor:pointer;'";
-                                htm += " title='Click to View' onclick=javascript:alertfunctn(); style='cursor:pointer;' alt='Working'><td>" + serialNo + "</td><td>" + item.itm_code + "</td><td>" + item.itm_name + "</td>";
-                                htm += "<td>" + totalqty + "</td><td>" + item.return_price + "</td></tr>";
-                            } else {
-                                htm += "<tr style='cursor:pointer;'";
-                                htm += " title='Click to View' onclick=javascript:selectOrderItem('" + item.itm_code.replace(/\s/g, '&nbsp;') + "','" + item.itm_name.replace(/\s/g, '&nbsp;') + "','" + totalqty + "','" + item.return_price + "','" + item.itbs_id + "','" + item.si_qty + "','" + item.si_foc + "','" + item.si_price + "','" + item.si_discount_rate + "','" + item.sm_id + "','" + item.ItemId + "','" + item.si_item_cess + "','" + item.si_item_tax + "','"+item.sm_invoice_no+"'); style='cursor:pointer;'><td>" + serialNo + "</td><td>" + getHighlightedValue($("#searchcustom1").val(), item.itm_code.toString()) + "</td><td>" + getHighlightedValue($("#searchcustom2").val(), item.itm_name) + "</td>";
-                                htm += "<td style='font-weight:bold;font-size:14px;color:blue'><a href='/web_sales/manageorders.aspx?orderId=" + item.sm_id + "' target='_blank'> #" + item.sm_invoice_no + "</a></td><td>" + totalqty + "</td><td>" + item.return_price + "</td></tr>";
-                            }
-                            serialNo = serialNo + 1;
-
-                        });
-                        $('#tableitemlist tbody').html(htm);
-                        $("#findOrderItemDiv").show();
-                    } else {
-                        for (var i = 2; i < ($('#tablepos tr').length) ; i++) {
-                            $('#tableitemlist > tbody > tr:gt(' + i + ')').remove();
-                        }
-                        $('#tableitemlist > tbody').html('<td colspan="6"><div style="width:100%;text-align:center"><div style="display:inline-block">Nothing Found...</div></div></td>');
-                        $("#lblReturnTotalrecords").text(0);
-                        $("#findOrderItemDiv").show();
-                        Unloading();
-                        return;
-                    }
-                },
-                error: function (xhr, status) {
-                    Unloading();
-                    // alert("fail" + status + ":::" + xhr.d);
-                    alert("Internet Problem..!");
-                }
-            });
-        }
-        function alertfunctn() {
-            alert("Not enough stock for returning this item");
-        }
-        function popupclose(divid) {
-            $("#" + divid).hide();
-        }
-
-        // start: Showing Details of selected order Item from Popup
-        function selectOrderItem(item_code, item_name, quantity, saleprice,itbs_id,saledQty,foc,price,discount,orderId,itemId,cess,tax,invoiceNo) {
-            //alert("product_code: " + product_code + ", product_name: " + product_name + ", sales_price: " + sales_price + ", CountryId: " + CountryId + ", Tax: " + Tax + ", Discount: " + Discount);
-            var html = '';
-
-            // product_name.replace('&nbsp;',' '); 
-            var rowCount = $('#tblOrderItems tr').length;
-            //  alert(rowCount);
-
-
-            rowid = rowCount - 3;
-            rowposition = rowCount - 1;
-          //  alert($("#txtEntryRefNo").val());
-            if($("#txtEntryRefNo").val()==""){
-                $("#txtEntryRefNo").val(invoiceNo);
-            }
-            var realtotal = 0;
-            var nettotal = 0;
-            var tax_rate = 0;
-            var tax_amount = 0;
-            var tax_included_nettotal = 0;
-            var cessRate = 0;
-            var cessAmount = 0;
-            var qty = 1;
-            var price = saleprice;
-            if (tax_method == 0) // no tax
-            {
-                var tax_included_nettotal = qty * price;
-                tax_included_nettotal = (parseFloat(tax_included_nettotal)).toFixed(2);
-            }
-            else {
-                tax_rate = (parseFloat(tax)).toFixed(2);
-                cessRate = (parseFloat(cess)).toFixed(2);
-                if (isTaxInclusive == 1) { // tax is included with the price
-
-                    if (parseFloat(cessRate) > 0) {
-
-                        var denominator = 10000 * price;
-                        var base = 10000 + (100 * tax_rate) + (tax_rate * cessRate);
-                        price = denominator / base;
-                    }
-                    else {
-
-                        var constant = (tax_rate / 100) + 1; // equation for the dividing constant
-                        price = (price / constant).toFixed(2);
-                        //  alert(price);
-                        cessAmount = 0;
-                        cessRate = 0;
-                    }
-                }
-
-                nettotal = price * qty;
-                tax_amount = ((nettotal * tax_rate) / 100);
-                cessAmount = ((tax_amount * cessRate) / 100);
-                tax_amount = parseFloat(tax_amount) + parseFloat(cessAmount);
-                tax_included_nettotal = parseFloat(nettotal) + parseFloat(tax_amount);
-
-
-            }
-
-
-            html = "<tr>";
-            html = html + "<td>" + item_code + " <span style='color:#337ab7;font-weight:bold'> (Order Item)</span></td>";
-            html = html + "<td width='30%'>" + item_name.replace(/\u00a0/g, " "); +"</td>";
-            html = html + "<td> " + saledQty + "</td>";
-            html = html + "<td> " + foc + "</td>";
-            html = html + "<td> " + quantity + "</td>";
-            html = html + "<td> " + price + "</td>";
-            html = html + "<td> " + tax_amount.toFixed(2) + "</td>";
-            html = html + "<td class='col-md-2'><input type='number' style='padding-right:2px;' onkeyup=modifyValues(this,'ReturnPrice'); value= " + saleprice + " data-taxtype='" + tax_rate + "' data-cessrate='" + cessRate + "' class='form-control'></td>";
-            html = html + "<td class='col-md-1'><input type='number' style='padding-right:2px;' onkeyup=modifyValues(this,'ReturnQuantity'); value='1' data-quantityval='" + quantity + "' class='form-control'/></td>";
-            html = html + "<td>" + tax_included_nettotal.toFixed(2) + "</td>";
-            html = html + "<td class='col-md-2'><select class='form-control'><option value='0'>Damaged</option><option value='1'>Expired</option><option value='2'>No Damage & Ready to use</option></select></td>";
-            html = html + "<td style='display:none;'>" + itbs_id + "</td>";
-            html = html + "<td style='display:none;'>" + orderId + "</td>";
-            html = html + "<td style='display:none;'>" + discount + "</td>";
-            html = html + "<td style='display:none;'>" + tax + "</td>";
-            html = html + "<td style='display:none;'>" + cess + "</td>";
-            html += '<td><a onclick="DeleteRaw(this);" class="btn btn-danger btn-xs"><li class="fa fa-close"></li></a></td>';
-            html = html + "</tr>";
-            //alert(html);
-            AddNewRaw(html);
-            popupclose('popupReturn');
-
-
-        }
-        // Stop: Showing Details of selected order  Item from Popup
-
-        function AddNewRaw(html) {
-            $('#TrSum').before(html);
-            totalcalculation();
-        }
-
-        function modifyValues(rowObj, changefield) {
-            //start check number only
-            $('.number-only').keyup(function (e) {
-                if (this.value != '-')
-                    while (isNaN(this.value))
-                        this.value = this.value.split('').reverse().join('').replace(/[\D]/i, '')
-                                               .split('').reverse().join('');
-            })
-             .on("cut copy paste", function (e) {
-                 e.preventDefault();
-             });
-            //end check number only
-            var rowId = $(rowObj).closest('td').parent()[0].sectionRowIndex;
-            var currentstock = parseFloat($('#tblOrderItems tr:eq(' + rowId + ') td:eq(8)').find('input').attr('data-quantityval'));
-            var returnQty = $.trim($('#tblOrderItems tr:eq(' + rowId + ') td:eq(8)').find('input').val());
-            var saleprice = $.trim($('#tblOrderItems tr:eq(' + rowId + ') td:eq(7)').find('input').val());
-            var tax=parseFloat($('#tblOrderItems tr:eq(' + rowId + ') td:eq(7)').find('input').attr('data-taxtype'));
-            var cess = parseFloat($('#tblOrderItems tr:eq(' + rowId + ') td:eq(7)').find('input').attr('data-cessrate'));
-
-            if (returnQty > currentstock || returnQty == "" || returnQty == 0 || (isNaN(saleprice) == true)) {
-                if (currentstock != -1) {
-                    if (returnQty > currentstock) {
-                        alert("Return quantity greater than saled quantity");
-                    }
-                    $(rowObj).addClass("err");
-                    if ($(document).find(".err").length > 0) {
-                        $("#divsaveReturn").css('pointer-events', 'none');
-                    } else {
-                        $("#divsaveReturn").css('pointer-events', 'auto');
-                    }
-
-                    return;
-                } else {
-                }
-            } 
-                $(rowObj).removeClass("err");
-
-                var realtotal = 0;
-                var nettotal = 0;
-                var tax_rate = 0;
-                var tax_amount = 0;
-                var tax_included_nettotal = 0;
-                var cessRate = 0;
-                var cessAmount = 0;
-                var qty = returnQty;
-                var price = saleprice;
-                if (tax_method == 0) // no tax
-                {
-                    var total = qty * price;
-                    total = (parseFloat(total)).toFixed(2);
-                }
-
-                tax_rate = (parseFloat(tax)).toFixed(2);
-                cessRate = (parseFloat(cess)).toFixed(2);
-                if (isTaxInclusive == 1) { // tax is included with the price
-
-                    if (parseFloat(cessRate) > 0) {
-
-                        var denominator = 10000 * price;
-                        var base = 10000 + (100 * tax_rate) + (tax_rate * cessRate);
-                        price = denominator / base;
-                    }
-                    else {
-
-                        var constant = (tax_rate / 100) + 1; // equation for the dividing constant
-                        price = (price / constant).toFixed(2);
-                        //  alert(price);
-                        cessAmount = 0;
-                        cessRate = 0;
-                    }
-                }
-
-                nettotal = price * qty;
-                tax_amount = ((nettotal * tax_rate) / 100);
-                cessAmount = ((tax_amount * cessRate) / 100);
-                tax_amount = parseFloat(tax_amount) + parseFloat(cessAmount);
-                tax_included_nettotal = parseFloat(nettotal) + parseFloat(tax_amount);
-
-            $('#tblOrderItems tr:eq(' + rowId + ') td:eq(9)').text(tax_included_nettotal.toFixed(2));
-
-            
-            totalcalculation();
-        }
-        function totalcalculation() {
-            var rowCount = $('#tblOrderItems tr').length;
-            if (rowCount == 2) {
-                $("#txtTotalReturnAmount").text("0");
-
-            } else {
-                var lastrow = rowCount - 2;
-                var net_amount = 0.00;
-                for (var i = 1; i <= lastrow; i++) {
-                    net_amount += parseFloat($.trim($('#tblOrderItems tr:eq(' + i + ') td:eq(9)').text()));
-                }
-                //    alert(net_amount);
-                $("#txtTotalReturnAmount").text(net_amount.toFixed(2));
-            }
-            if ($(document).find(".err").length > 0) {
-                $("#divsaveReturn").css('pointer-events', 'none');
-            } else {
-                $("#divsaveReturn").css('pointer-events', 'auto');
-            }
-
-        }
-        
-        function DeleteRaw(ctrl) {
-
-            $(ctrl).closest('tr').remove();
-            var rowCount = parseInt($('#tblOrderItems tr').length);
-            if (rowCount <= 3) {
-                $("#txtTotalReturnAmount").text(0.0);
-
-            }
-            // calculteTable();
-            totalcalculation();
-        }
-     
-        function gotomanageorder() {
-            window.location = 'manageorders.aspx?orderId=' + orderId;
-        }
-
-        function popupclose(divid) {
-           // alert("");
-            $("#" + divid).modal('hide');
-        }
-
-        function showReturnDetails(returnId) {
-            $.ajax({
-                type: "POST",
-                url: "salesreturn.aspx/showReturnDetails",
-                data: "{'returnId':" + returnId + "}",
-                contentType: "application/json; charset=utf-8",
-                dataType: "json",
-                success: function (msg) {
-                    Unloading();
-                    console.log(msg);
-                    if (msg.d != "N") {
-                        returnObj = JSON.parse(msg.d);
-                        console.log(returnObj);
-                        $("#popupReturnList").modal('show');
-          
-                        var htmRetDetails = "";
-                        $("#tblReturnItemList > tbody").html("");
-                        var type;
-                        var color;
-                        $.each(returnObj, function (i, item) {
-                            // console.log(row);
-                  
-                            htmRetDetails += '<tr>';
-                            if (item.sm_id != 0) {
-                                htmRetDetails += '<td>' + item.name + '<span style="color:blue"> (Order Item #' + returnObj[0].sm_invoice_no + ')</span></td>';
-                            } else {
-                                htmRetDetails += '<td>' + item.name + '<span style="color:blue"> (Basic Item)</span></td>';
-                            }
-                                htmRetDetails += '<td>' + item.qty + '</td>';
-                                htmRetDetails += '<td>' + item.price + '</td>';
-                                htmRetDetails += '<td>' + item.total + '</td>';
-                                if (item.type == 0) {
-                                    type = "Damaged";
-                                    color = "red";
-                                } else if (item.type == 1) {
-                                    type = "Expired";
-                                    color = "red";
-                                } else if (item.type == 2) {
-                                    type = "No Damage & Ready to use";
-                                    color = "green";
-                                }
-                                htmRetDetails += '<td style="color:' + color + ';font-weight:bold">' + type + '</td>';
-                                htmRetDetails += '<td><a class="btn btn-primary btn-xs" style="text-align:center;">';
-                              
-                                htmRetDetails += "<span class='fa fa-pencil' style='font-size:14px;margin-top:3px;' onclick='showEditItemPopUp("+item.id+");' title='Edit'> </span></a></td>";
-                                htmRetDetails += '</tr>';
-                                htmRetDetails += '<tr>';
-                                htmRetDetails += '</tr>';
-                            });                       
-                            $("#tblReturnItemList > tbody").append(htmRetDetails);         
-                    } else {
-                        alert("No data found");
-                    } 
-                },
-                error: function (xhr, status) {
-                    alert("Internet Problem..!");
-                }
-            });
-        }
-
-        function searchBasicItems(page) {
-            var postObj = {
-                filters: {
-                    brand: $("#selBasicBrand").val(),
-                    category: $("#selBasicCategory").val(),
-                    searchCod: $("#searchCode").val(),
-                    searchName: $("#searchName").val(),
-                    page: page,
-                    cust_class: classType,
-                    perPage: $("#selBasicPerPage").val()
-                }
-            };
-
-            loading();
-            //  var json_req = { orderid: orderNo, itemcode: itemcode, itemname: itemname };
-            $.ajax({
-                type: "POST",
-                url: "salesreturn.aspx/searchBasicItems",
-                data: JSON.stringify(postObj),
-                contentType: "application/json; charset=utf-8",
-                dataType: "json",
-                success: function (msg) {
-                    Unloading();
-                    if (msg.d != "N") {
-                        var itemdetails = JSON.parse(msg.d);
-                        console.log(itemdetails);
-                        var htm = "";
-                        var html = "";
-                        $("#spanBasicCount").text(itemdetails.count);
-                        //  htm += "<tr><td colspan='7'><div><span style='margin-left:0px;float:right;margin-top:4px;text-align:right;font-size:14px;color:#660000;'>Total Records: " + $(itemdetails).length + "</span></div></td> </tr>";
-         
-                        $.each(itemdetails.data, function (index, item) {
-           
-                                htm += "<tr style='cursor:pointer;'";
-                                htm += " title='Click to View' onclick=javascript:selectBasicItem('" + item.itm_code.replace(/\s/g, '&nbsp;') + "','" + item.itm_name.replace(/\s/g, '&nbsp;') + "','" + item.itbs_id + "','" + item.itm_price + "','" + item.tp_tax_percentage + "','" + item.tp_cess + "'); style='cursor:pointer;'><td>" + getHighlightedValue($("#searchCode").val(), item.itm_code.toString()) + "</td><td>" + getHighlightedValue($("#searchName").val(), item.itm_name) + "</td>";
-                                htm += "<td>" + item.itm_price + "</td><td>" + item.tp_tax_percentage + "</td><td>" + item.tp_cess + "</td></tr>";
-                        });
-                        $('#tblBasicItems tbody').html(htm);
-                        html += '<tr>';
-                        html += '<td colspan="6">';
-                        html += '<div  id="divPagination" style="text-align: center;">';
-                        html += '</div>';
-                        html += '</td>';
-                        html += '</tr>';
-                        // alert(htm);
-                        $('#tblBasicItems > tbody').append(html);
-                        $('#divPagination').html(paginate(itemdetails.count, $("#selBasicPerPage").val(), page, "searchBasicItems"));
-                    } else {
-                        for (var i = 2; i < ($('#tblBasicItems tr').length) ; i++) {
-                            $('#tblBasicItems > tbody > tr:gt(' + i + ')').remove();
-                        }
-                        $('#tblBasicItems > tbody').html('<td colspan="6"><div style="width:100%;text-align:center"><div style="display:inline-block">Nothing Found...</div></div></td>');
-                        $("#lblReturnTotalrecords").text(0);
-                        return;
-                    }
-                },
-                error: function (xhr, status) {
-                    Unloading();
-                    // alert("fail" + status + ":::" + xhr.d);
-                    alert("Internet Problem..!");
-                }
-            });
-        }
-
-        // start: Showing Details of selected  basic Item from Popup
-        function selectBasicItem(item_code, item_name, itbs_id, itm_price, tp_tax_percentage, tp_cess) {
-            var html = '';
-            var realtotal = 0;
-            var nettotal = 0;
-            var tax_rate = 0;
-            var tax_amount = 0;
-            var tax_included_nettotal = 0;
-            var cessRate = 0;
-            var cessAmount = 0;
-            var qty = 1;
-            var price = itm_price;
-            if (tax_method == 0) // no tax
-            {
-                var tax_included_nettotal = qty * price;
-                tax_included_nettotal = (parseFloat(tax_included_nettotal)).toFixed(2);
-            }
-            else {
-                tax_rate = (parseFloat(tp_tax_percentage)).toFixed(2);
-                cessRate = (parseFloat(tp_cess)).toFixed(2);
-                if (isTaxInclusive == 1) { // tax is included with the price
-
-                    if (parseFloat(cessRate) > 0) {
-
-                        var denominator = 10000 * price;
-                        var base = 10000 + (100 * tax_rate) + (tax_rate * cessRate);
-                        price = denominator / base;
-                    }
-                    else {
-
-                        var constant = (tax_rate / 100) + 1; // equation for the dividing constant
-                        price = (price / constant).toFixed(2);
-                        //  alert(price);
-                        cessAmount = 0;
-                        cessRate = 0;
-                    }
-                }
-
-                nettotal = price * qty;
-                tax_amount = ((nettotal * tax_rate) / 100);
-                cessAmount = ((tax_amount * cessRate) / 100);
-                tax_amount = parseFloat(tax_amount) + parseFloat(cessAmount);
-                tax_included_nettotal = parseFloat(nettotal) + parseFloat(tax_amount);
-
-            }
-
-
-
-            html = "<tr>";
-            html = html + "<td>" + item_code + " <span style='color:#26B99A;font-weight:bold'> (Basic Item)</span></td>";
-            html = html + "<td>" + item_name.replace(/\u00a0/g, " "); +"</td>";
-            html = html + "<td> 0</td>";
-            html = html + "<td>0</td>";
-            html = html + "<td>0</td>";
-            html = html + "<td> " + price + "</td>";
-            html = html + "<td> " + tax_amount.toFixed(2) + "</td>";
-            html = html + "<td class='col-md-2'><input type='number' style='padding-right:2px;' onkeyup=modifyValues(this,'ReturnPrice'); value= " + itm_price + " data-taxtype='" + tax_rate + "' data-cessrate='" + cessRate + "' class='form-control'></td>";
-            html = html + "<td class='col-md-1'><input type='number' style='padding-right:2px;' onkeyup=modifyValues(this,'ReturnQuantity'); value='1' data-quantityval='-1' class='form-control'/></td>";
-            html = html + "<td>" + tax_included_nettotal.toFixed(2) + "</td>";
-            html = html + "<td class='col-md-2'><select class='form-control'><option value='0'>Damaged</option><option value='1'>Expired</option><option value='2'>No Damage & Ready to use</option></select></td>";
-            html = html + "<td style='display:none;'>" + itbs_id + "</td>";
-            html = html + "<td style='display:none;'>0</td>";
-            html = html + "<td style='display:none;'>0</td>";
-            html = html + "<td style='display:none;'>" + tp_tax_percentage + "</td>";
-            html = html + "<td style='display:none;'>"+tp_cess+"</td>";
-            html += '<td><a onclick="DeleteRaw(this);" class="btn btn-danger btn-xs"><li class="fa fa-close"></li></a></td>';
-            html = html + "</tr>";
-            //alert(html);
-            AddNewRaw(html);
-            popupclose('popupBasicReturn');
-
-
-        }
-        // Stop: Showing Details of selected basic Item from Popup
-
-        function saveSalesReturn() {
-            var tblrowCount = $('#tblOrderItems tr').length;
-            if (tblrowCount <= 2) {
-                alert("Please Add Item");
-                return;
-            }
-
-            rowCount = tblrowCount - 2;
-            //  alert(rowCount);
-            if (rowCount == 0) {
-                alert("select an item");
-                return;
-            }
-            var ret_Items = '';
-            for (var i = 1; i <= rowCount; i++) {
-                ret_Items += "{";
-                ret_Items += "'itbs_id':'" + $("#tblOrderItems tr:eq(" + i + ") td:eq(11)").text() + "',";
-                ret_Items += "'sm_id':'" + $("#tblOrderItems tr:eq(" + i + ") td:eq(12)").text() + "',";
-                ret_Items += "'itm_code':'" + $("#tblOrderItems tr:eq(" + i + ") td:eq(0)").text() + "',";
-                ret_Items += "'itm_name':'" + $("#tblOrderItems tr:eq(" + i + ") td:eq(1)").text() + "',";
-                ret_Items += "'si_price':'" + $("#tblOrderItems tr:eq(" + i + ") td:eq(7) input").val() + "',";
-                ret_Items += "'si_discount_rate':'" + $("#tblOrderItems tr:eq(" + i + ") td:eq(13)").text() + "',";
-                ret_Items += "'sri_qty':'" + $("#tblOrderItems tr:eq(" + i + ") td:eq(8) input").val() + "',";
-                ret_Items += "'sri_total':'" + $("#tblOrderItems tr:eq(" + i + ") td:eq(9)").text() + "',";
-                ret_Items += "'sri_tax_percentage':'" + $("#tblOrderItems tr:eq(" + i + ") td:eq(14)").text() + "',";
-                ret_Items += "'sri_cess':'" + $("#tblOrderItems tr:eq(" + i + ") td:eq(15)").text() + "',";
-                ret_Items += "'sri_tax_amount':'" + $("#tblOrderItems tr:eq(" + i + ") td:eq(6)").text() + "',";
-                ret_Items += "'sri_type':'" + $("#tblOrderItems tr:eq(" + i + ") td:eq(10)").find('option:selected').val() + "'";
-                ret_Items += "},";
-            }
-            var lastChar = ret_Items.slice(-1);
-            if (lastChar == ',') {
-                ret_Items = ret_Items.slice(0, -1);
-            }
-            ret_Items = "[" + ret_Items + "]";
-            console.log(ret_Items);
-            var postObj = {
-
-                return_order: {
-
-                    cust_id: custId,
-                    branchid: $("#selBranch").val(),
-                    return_Items: ret_Items,
-                    item_count: rowCount,
-                    user_id: $.cookie("invntrystaffId"),
-                    description: $("#txtSpecialNote").val(),
-                    session_id: sessionId,
-                    invoiceNo:$("#txtEntryRefNo").val()
-                }
-            };
-
-            loading();
-
-            $.ajax({
-                type: "POST",
-                url: "salesreturn.aspx/sales_return",
-                data: JSON.stringify(postObj),
-                contentType: "application/json; charset=utf-8",
-                dataType: "json",
-                success: function (msg) {
-                    Unloading();
-
-                    if (msg.d == "FAILED") {
-                        alert("Error!.. Please Try Again...");
-                        return;
-                    }
-                    else if (msg.d == "SUCCESS") {
-                        alert("Selected items returned successfully...");
-                        window.location = 'salesreturn.aspx?customerid=' + custId;
-                        return;
-
-                    }
-                },
-                error: function (xhr, status) {
-                    Unloading();
-                    console.log(xhr);
-                    console.log(status);
-                    var msgObj = JSON.parse(xhr.responseJSON.d);
-                    alert(msgObj.message);
-                }
-            });
-        }
-
-        function showEditItemPopUp(itemId) {
-            itemDet = returnObj.find(x=>x.id == itemId);
-            console.log(itemDet);
-            $("#popupEditItem").modal('show');
-            $("#txtItemName").val(itemDet.name);
-            $("#txtQty").val(itemDet.qty);
-            $("#txtPrice").val(itemDet.price);
-            $("#txtTaxExcludedTotal").val((itemDet.total-itemDet.tax_amount).toFixed(2));
-            $("#txtTaxAmt").val(itemDet.tax_amount);
-            $("#txtTotal").val(itemDet.total);
-        }
-
-        function changeFields(){
-            //start check number only
-            $('.number-only').keyup(function (e) {
-                if (this.value != '-')
-                    while (isNaN(this.value))
-                        this.value = this.value.split('').reverse().join('').replace(/[\D]/i, '')
-                                               .split('').reverse().join('');
-            })
-             .on("cut copy paste", function (e) {
-                 e.preventDefault();
-             });
-            //end check number only
-            var returnQty = $("#txtQty").val();
-            var saleprice =  $("#txtPrice").val();
-            var tax=itemDet.tax;
-            var cess = itemDet.cess;
-
-            var realtotal = 0;
-            var nettotal = 0;
-            var tax_rate = 0;
-            var tax_amount = 0;
-            var tax_included_nettotal = 0;
-            var cessRate = 0;
-            var cessAmount = 0;
-            var qty = returnQty;
-            var price = saleprice;
-            if (itemDet.branch_tax_method == 0) // no tax
-            {
-                var total = qty * price;
-                total = (parseFloat(total)).toFixed(2);
-            }
-
-            tax_rate = (parseFloat(tax)).toFixed(2);
-            cessRate = (parseFloat(cess)).toFixed(2);
-            if (itemDet.branch_tax_inclusive == 1) { // tax is included with the price
-
-                if (parseFloat(cessRate) > 0) {
-
-                    var denominator = 10000 * price;
-                    var base = 10000 + (100 * tax_rate) + (tax_rate * cessRate);
-                    price = denominator / base;
-                }
-                else {
-
-                    var constant = (tax_rate / 100) + 1; // equation for the dividing constant
-                    price = (price / constant).toFixed(2);
-                    //  alert(price);
-                    cessAmount = 0;
-                    cessRate = 0;
-                }
-            }
-
-            nettotal = price * qty;
-            tax_amount = ((nettotal * tax_rate) / 100);
-            cessAmount = ((tax_amount * cessRate) / 100);
-            tax_amount = parseFloat(tax_amount) + parseFloat(cessAmount);
-            tax_included_nettotal = parseFloat(nettotal) + parseFloat(tax_amount);
-          //  alert(nettotal);
-            $("#txtTaxExcludedTotal").val(nettotal.toFixed(2));
-            $("#txtTaxAmt").val(tax_amount.toFixed(2));
-            $("#txtTotal").val(tax_included_nettotal.toFixed(2));
-            //alert(tax +" " +cess );
-        }
-
-        function editReturnItemDetails(){
-            if($("#txtQty").val()=="" ||$("#txtQty").val()==0){
-                alert("Quantity can not be null");
-                return;
-            }
-            if($("#txtPrice").val()=="" ||$("#txtPrice").val()==0){
-                alert("Price can not be null");
-                return;
-            }
-            var postObj = {
-                return_data: {
-
-                    sri_id: itemDet.id,
-                    srm_id: itemDet.srm_id,
-                    sri_qty: $("#txtQty").val(),
-                    si_price: $("#txtPrice").val(),
-                    sri_total:$("#txtTotal").val(),
-                    sri_tax_amount: $("#txtTaxAmt").val(),
-                    user_id: $.cookie("invntrystaffId"),
-                    branchid:itemDet.branch_id,
-                }
-            };
-
-            console.log(postObj);
-
-            $.ajax({
-                type: "POST",
-                url: "salesreturn.aspx/Edit_Sales_Return_Item",
-                data: JSON.stringify(postObj),
-                contentType: "application/json; charset=utf-8",
-                dataType: "json",
-                success: function (msg) {
-                    Unloading();
-
-                    if (msg.d == "Y") {
-                        alert("Edited Successfuly");
-                        window.location = 'salesreturn.aspx?customerid=' + custId;
-                        return;
-                    }
-                    else  {
-                        alert("Error!.. Please Try Again...");
-                    }
-                },
-                error: function (xhr, status) {
-                    Unloading();
-                    console.log(xhr);
-                    console.log(status);
-                    var msgObj = JSON.parse(xhr.responseJSON.d);
-                    alert(msgObj.message);
-                }
-            });
-
-        }
-
-        function deleteItem(){
-            var postObj = {
-                return_data: {
-
-                    sri_id: itemDet.id,
-                    srm_id: itemDet.srm_id,
-                    user_id: $.cookie("invntrystaffId"),
-                    branchid:itemDet.branch_id,
-
-                }
-            };
-
-            $.ajax({
-                type: "POST",
-                url: "salesreturn.aspx/Remove_Sales_Return_Item",
-                data: JSON.stringify(postObj),
-                contentType: "application/json; charset=utf-8",
-                dataType: "json",
-                success: function (msg) {
-                    Unloading();
-
-                    if (msg.d == "Y") {
-                        alert("Deleted Successfuly");
-                        window.location = 'salesreturn.aspx?customerid=' + custId;
-                        return;
-                    }else if(msg.d=="CANCEL"){
-                        alert("The Entry is Cancelled..You can not delete it");
-                        return;
-                    }else if(msg.d=="ONEITEM"){
-                        alert("Only one item exist for this return order..You can not delete it");
-                        return;
-                    }
-                    else  {
-                        alert("Error!.. Please Try Again...");
-                    }
-                },
-                error: function (xhr, status) {
-                    Unloading();
-                    console.log(xhr);
-                    console.log(status);
-                    var msgObj = JSON.parse(xhr.responseJSON.d);
-                    alert(msgObj.message);
-                }
-            });
-
-        }
     </script>
-
-
-
 </head>
+
 <body class="nav-md">
-    <div class="container body">
-        <div class="main_container">
-            <div class="col-md-3 left_col">
-                <div class="left_col scroll-view">
-                    <div class="navbar nav_title" style="border: 0;">
-                        <a href="../index.html" class="site_title"><span>Invoice Me</span></a>
+    <form id="form1" runat="server" autocomplete="off">
+        <div class="container body">
+            <div class="main_container">
+                <div id="loading" style="background-repeat: no-repeat; margin: auto; height: 100%; display: none">
+                    <div align="center" style="margin: auto">
+                        <img id="loading-image" src="../images/loader.gif" alt="Loading..." />
                     </div>
-
-                    <div class="clearfix"></div>
-
-                    <!-- menu profile quick info -->
-                    <div class="profile clearfix">
-                        <div class="profile_pic">
-                            <img src="../images/img.jpg" alt="..." class="img-circle profile_img">
-                        </div>
-                        <div class="profile_info">
-                            <span>Welcome,</span>
-                            <h2>John Doe</h2>
-                        </div>
-                    </div>
-                    <!-- /menu profile quick info -->
-
-                    <br />
-
-                    <!-- sidebar menu -->
-                    <div id="sidebar-menu" class="main_menu_side hidden-print main_menu">
-                        <div class="menu_section">
-                            <h3>General</h3>
-                            <ul class="nav side-menu">
-                             
-
-                            </ul>
-                        </div>
-
-
-                    </div>
-                    <!-- /sidebar menu -->
-
-                    <!-- /menu footer buttons -->
-                    <div class="sidebar-footer hidden-small">
-                        <a data-toggle="tooltip" data-placement="top" title="Settings">
-                            <span class="glyphicon glyphicon-cog" aria-hidden="true"></span>
-                        </a>
-                        <a data-toggle="tooltip" data-placement="top" title="FullScreen">
-                            <span class="glyphicon glyphicon-fullscreen" aria-hidden="true"></span>
-                        </a>
-                        <a data-toggle="tooltip" data-placement="top" title="Lock">
-                            <span class="glyphicon glyphicon-eye-close" aria-hidden="true"></span>
-                        </a>
-                        <a data-toggle="tooltip" data-placement="top" title="Logout" href="../login.html">
-                            <span class="glyphicon glyphicon-off" aria-hidden="true"></span>
-                        </a>
-                    </div>
-                    <!-- /menu footer buttons -->
                 </div>
-            </div>
-
-            <!-- top navigation -->
-            <div class="top_nav">
-                <div class="nav_menu">
-                    <nav>
-
-                        <div class="navbar-header" style="width: 100%; display: flex; align-items: center">
-                            <div class="nav toggle" style="padding: 5px;">
-                                <a id="menu_toggle"><i class="fa fa-bars"></i></a>
-                            </div>
-                            <div class="col-md-2">
-                                <label style="font-weight: bold; font-size: 16px;">Sales Return</label>
-                            </div>
-                            
-                          
+                <div class="col-md-3 left_col">
+                    <div class="left_col scroll-view">
+                        <div class="navbar nav_title" style="border: 0;">
+                            <a href="#" class="site_title"><span>Invoice</span></a>
                         </div>
-
-                    </nav>
+                        <div class="clearfix"></div>
+                        <div class="profile clearfix"></div>
+                        <br />
+                        <div id="sidebar-menu" class="main_menu_side hidden-print main_menu"></div>
+                        <div class="sidebar-footer hidden-small"></div>
+                    </div>
                 </div>
-            </div>
-            <!-- /top navigation -->
 
-            <!-- page content -->
-            <div class="right_col" role="main">
-                <div class="">
-                    <%--<div class="page-title">
+                <div class="top_nav">
+                    <div class="nav_menu">
+                        <nav>
+                            <div class="navbar-header" style="width: 100%; display: flex; align-items: center">
+                                <div class="nav toggle" style="padding: 5px;">
+                                    <a id="menu_toggle"><i class="fa fa-bars"></i></a>
+                                </div>
+                                <div class="col-md-6 col-xs-6">
+                                    <label style="font-weight: bold; font-size: 16px;"><%= EditId > 0 ? "Sales - Edit Sales Return" : "Sales - New Sales Return" %></label>
+                                </div>
+                                <div class="col-md-6 col-xs-6" style="text-align: right;">
+                                    <a href="list_salesreturns.aspx" class="btn btn-default btn-sm" style="margin: 0;"><i class="fa fa-list"></i> Sales Returns</a>
+                                </div>
+                            </div>
+                        </nav>
+                    </div>
+                </div>
 
-                        <div class="title_left" style="width: 100%;">
-                            <label style="font-size: 16px; font-weight: bold;">Edit Sales Order</label>
+                <div class="right_col" role="main">
+                    <% if (ErrorMessage != "") { %>
+                    <div class="x_panel">
+                        <div class="x_content" style="text-align: center; padding: 30px 0;">
+                            <p style="color: red"><%= Enc(ErrorMessage) %></p>
+                            <a href="../dashboard.aspx" class="btn btn-primary">Back to Dashboard</a>
                         </div>
+                    </div>
+                    <% } else { %>
+                    <div id="returnMessage"></div>
 
-
-                    </div>--%>
-
-                    <div class="clearfix"></div>
-                    <div class="row">
-                        <div class="col-md-12 col-sm-12 col-xs-12">
-                            <div class="x_panel">
-                                <div class="x_title" style="margin-bottom: 0px;">
-                                    <label>Basic Details</label>
-
-                                    <ul class="nav navbar-right panel_toolbox pull-right">
-                                        <li><a class="collapse-link"><i class="fa fa-chevron-up"></i></a>
-                                        </li>
-
-
-                                    </ul>
-
-                                </div>
-                                <div class="x_content">
-                                    <!-- info row -->
-                                    <div class="row invoice-info">
-                 
-                                        <div class="col-md-3 col-sm-6 col-xs-12 form-group has-feedback" id="">
-    <div id="">
-        <select id="selBranch" style="text-indent: 25px; padding-right: 5px;" class="form-control" onchange="javascript:showInvoices(1);" runat="server">
-        </select>
-    </div>
-    <span aria-hidden="true" class="fa fa-users form-control-feedback left"></span>
-</div>
-                                 
-                                          <div style="text-align:center">
-                                        <div class="col-md-4 col-sm-4 col-xs-12 form-group has-feedback">
-                                    <input type="text" class="form-control has-feedback-left ui-autocomplete-input" placeholder="Entry Reference No" id="txtEntryRefNo"  autocomplete="off" style="font-weight:bold;font-size:18px">
-                                    <span class="form-control-feedback left" aria-hidden="true" style="background-color: #e9ecef;color:#495057;text-align: center;line-height: 1.5;"></span>
-                                </div>
-                                              </div>
-
-                                       <%--     <input type="text" class="col-md-12 col-sm-12 col-xs-12 form-control form-control-sm" id="" style="font-size: 15px"/>--%>
-                                       
-
-                                       <div style="text-align:center;line-height: 2.5;" >
-                      
-                                        <!-- /.col -->
-
-                                        <div class="col-sm-4 invoice-col">
-                                            <label id="lblcustomerName"></label>
-                                            <label id="txtVendorId" style="display:none;"></label>
-                                        </div>
-                                        <!-- /.col -->
-                                       
-                                         <div class="col-sm-4 invoice-col">
-                                            <label id="Label1">Balance:</label>
-                                            <label id="txtoutstanding" style=";">0</label>
-                                        </div>
-                                           </div>
-
-                                        <!-- /.col -->
+                    <% if (EditId == 0) { %>
+                    <div class="x_panel so-section">
+                        <div class="x_title">
+                            <h2><i class="fa fa-undo"></i> Return Details</h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <div class="row">
+                                <div class="col-md-4 col-sm-6 col-xs-12">
+                                    <div class="form-group">
+                                        <label for="branch">Warehouse</label>
+                                        <select id="branch" class="form-control" <%= Branches.Count > 0 ? "" : "disabled=\"disabled\"" %>>
+                                            <% if (Branches.Count != 1) { %><option value="">-- Select warehouse --</option><% } %>
+                                            <% foreach (SrBranch b in Branches) { %>
+                                            <option value="<%= b.branchId %>"><%= Enc(b.name) %></option>
+                                            <% } %>
+                                        </select>
+                                        <% if (Branches.Count == 0) { %><span class="help-block text-danger">No warehouse is assigned to your user.</span><% } %>
                                     </div>
-                                    <!-- /.row -->
                                 </div>
-                                <div class="clear"></div>
-
-
-                            </div>
-                        </div>
-                    </div>
-                    <div class="clearfix"></div>
-                    <div class="row">
-                        <div class="col-md-12 col-sm-12 col-xs-12">
-                            <div class="x_panel">
-
-                                <div class="x_title" style="margin-bottom: 3px; padding-bottom: 0px;">
-                                    <label>Return Items</label>
-                                    <ul class="nav navbar-right panel_toolbox">
-                                        <li><a class="collapse-link"><i class="fa fa-chevron-up"></i></a>
-                                        </li>
-                                        <%--<li class="dropdown">
-                                            <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-expanded="false"><i class="fa fa-wrench"></i></a>
-
-                                        </li>--%>
-                                        <%--<li><a class="close-link"><i class="fa fa-close"></i></a>
-                                        </li>--%>
-                                    </ul>
-                                    <div class="clearfix"></div>
-
+                                <div class="col-md-4 col-sm-6 col-xs-12">
+                                    <div class="form-group customer-search">
+                                        <label for="customerSearch">Customer</label>
+                                        <div class="input-group">
+                                            <span class="input-group-addon"><i class="fa fa-search"></i></span>
+                                            <input type="text" id="customerSearch" class="form-control" placeholder="Search a customer by name, GST or phone" autocomplete="off" />
+                                        </div>
+                                        <div id="customerResults" class="list-group"></div>
+                                    </div>
                                 </div>
-
-                                
-                                    <div onclick="javascript:resetOrderitems();" data-toggle="modal" data-target="#popupReturn" title="Search Order Items" class="btn btn-success mybtnstyl pull-right" style=""><label style="color: #fff; margin-right: 5px; font-size: 14px;" class="fa fa-search"></label>Order Items</div>
-                                    <%--<label class="fa fa-shopping-cart" style="color: #ff6a00; cursor: pointer;"></label>
-                                    <label class="fa fa-plus-circle" style="font-size: 20px; cursor: pointer; position: relative; margin-left: -12px;"></label>--%>
-                              
-
-                                
-                                    <div onclick="javascript:searchBasicItems(1);" data-toggle="modal" data-target="#popupBasicReturn" class="btn btn-primary mybtnstyl pull-right"  title="Search Basic Items" style=""><label style="color: #fff; margin-right: 5px; font-size: 14px;" class="fa fa-search"></label>Basic Items</div>
-                                   <%-- <label class="fa fa-shopping-cart" style="color: #ff6a00; cursor: pointer;"></label>
-                                    <label class="fa fa-plus-circle" style="font-size: 20px; cursor: pointer; position: relative; margin-left: -12px;"></label>--%>
-                              
-                                <div class="container">
-
-                                    <!-- Trigger the modal with a button -->
-                                    <%--  <button >Open Modal</button>--%>
-
-                                    <!-- Modal -->
-                                    <div class="modal fade" id="popupReturn" role="dialog">
-                                        <div class="modal-dialog modal-lg" style="width:;">
-
-                                            <!-- Modal content-->
-                                            <div class="modal-content">
-                                                <div class="modal-header">
-                                                    <button type="button" class="close" onclick="javascript:popupclose('popupReturn');">&times;</button>
-                                            
-                                                    <div class="col-md-3 col-xs-6">
-                                                        <select class="input-sm" id="slPerpage" onchange="javascript:searchCustomers(1);">
-                                                    <option value="50">50</option>
-                                                    <option value="100">100</option>
-                                                    <option value="200">200</option>
-                                                </select>
-                                                    </div>
-                                                    <div class="col-md-9 col-sm-12 col-xs-12 pull-right">
-                                                          <div class="col-md-3 col-sm-12 col-xs-3">
-                                                                    <select id="selBrand" class="form-control" onchange="searchOrderitems(1);">
-                                                                        <option value="0" selected="selected" taxtype="-1">--Warehouse--</option>
-                                                                        <option value="2" taxtype="0">YANA SOLA</option>
-                                                                        <option value="1" taxtype="0">Five star</option>
-                                                                    </select>
-                                                                </div>
-                                                                <div class="col-md-3 col-sm-12 col-xs-3">
-                                                                    <select id="selCategory" class="form-control" onchange="searchOrderitems(1);">
-                                                                        <option value="0" selected="selected" taxtype="-1">--Warehouse--</option>
-                                                                        <option value="2" taxtype="0">YANA SOLA</option>
-                                                                        <option value="1" taxtype="0">Five star</option>
-                                                                    </select>
-                                                                </div>
-
-                                                        <div class="col-md-4 col-sm-12 col-xs-12 pull-right">
-                                                            <button class="btn btn-primary mybtnstyl" type="button" style="float: right;" onclick="javascript:resetOrderitems();">
-                                                                <li class="fa fa-refresh" style="margin-right: 5px;"></li>
-                                                                Reset
-                                                            </button>
-                                                            <button type="button" class="btn btn-success mybtnstyl" style="float: right;" onclick="javascript:searchOrderitems(1);">
-                                                                <li class="fa fa-search" style="margin-right: 5px;"></li>
-                                                                Search
-                                                            </button>
-
-
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <div class="col-md-12 col-sm-12 col-xs-12" style="overflow-x: auto;">
-                                            
-                                                    <h4 class="modal-title">Order Items<span class="badge" style="color: #fff; margin-left: 5px; background: #d00101; padding-left: 5px; padding-right: 5px;" id="Span1">0</span></h4>
-                                                    <div class="x_content">
-
-                                                        <table id="tableitemlist" class="table table-striped table-bordered" style="table-layout: auto;">
-                                                            <thead>
-                                                                <tr>
-                                                                    <th>Sl.No</th>
-                                                                    <th>Code</th>
-                                                                    <th>Name</th>
-                                                                    <th>Invoice Number</th>
-                                                                    <th>Qty</th>
-                                                                    <th>Amt</th>
-
-                                                                </tr>
-
-
-                                                                <tr>
-                                                                    <td></td>
-                                                                    <td>
-                                                                        <input type="text" id="searchcustom1" class="form-control" placeholder="search" /></td>
-                                                                    <td>
-                                                                        <input type="text" class="form-control" placeholder="search" id="searchcustom2" /></td>
-
-                                                                  
-                                                                    <td> <input type="text" class="form-control" placeholder="search" id="searchInvoiceNum" /></td>
-                                                                    <td></td>
-                                                                    <td></td>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                            </tbody>
-                                                        </table>
-                                                    </div>
-                                                </div>
-                                                <div class="clearfix"></div>
-
-                                                
+                                <div class="col-md-4 col-sm-12 col-xs-12">
+                                    <div class="form-group">
+                                        <label for="invoice">Against Invoice</label>
+                                        <select id="invoice" class="form-control" disabled="disabled">
+                                            <option value="">-- Select the warehouse and customer first --</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="col-md-12 col-sm-12 col-xs-12" id="customerCard" style="display: none;">
+                                    <div class="cust-card">
+                                        <div class="row">
+                                            <div class="col-md-4 col-sm-6 col-xs-12">
+                                                <dl class="kv">
+                                                    <dt>Customer</dt><dd id="ccName"></dd>
+                                                    <dt>Address</dt><dd id="ccAddress"></dd>
+                                                </dl>
                                             </div>
-
-                                        </div>
-                                    </div>
-
-                                </div>
-
-                                <div class="container">
-
-                                    <!-- Trigger the modal with a button -->
-                                    <%--  <button >Open Modal</button>--%>
-
-                                    <!-- Modal -->
-                                    <div class="modal fade" id="popupBasicReturn" role="dialog">
-                                        <div class="modal-dialog modal-lg">
-
-                                            <!-- Modal content-->
-                                            <div class="modal-content">
-                                                <div class="modal-header">
-                                                    <button type="button" class="close" onclick="javascript:popupclose('popupBasicReturn');">&times;</button>
-                                            
-                                                         <div class="col-md-3 col-xs-6">
-                                                        <select class="input-sm" id="selBasicPerPage" onchange="javascript:searchCustomers(1);">
-                                                   <option value="20">20</option>
-                                                             <option value="50">50</option>
-                                                    <option value="100">100</option>
-                                                    <option value="200">200</option>
-                                                </select>
-                                                    </div>
-                                                    <div class="col-md-9 col-sm-12 col-xs-12 pull-right">
-                                                          <div class="col-md-3 col-sm-12 col-xs-3">
-                                                                    <select id="selBasicBrand" class="form-control" onchange="searchBasicItems(1);">
-
-                                                                    </select>
-                                                                </div>
-                                                                <div class="col-md-3 col-sm-12 col-xs-3">
-                                                                    <select id="selBasicCategory" class="form-control" onchange="searchBasicItems(1);">
-
-                                                                    </select>
-                                                                </div>
-
-                                                        <div class="col-md-4 col-sm-12 col-xs-12 pull-right">
-                                                            <button class="btn btn-primary mybtnstyl" type="button" style="float: right;" onclick="javascript:resetOrderitems();">
-                                                                <li class="fa fa-refresh" style="margin-right: 5px;"></li>
-                                                                Reset
-                                                            </button>
-                                                            <button type="button" class="btn btn-success mybtnstyl" style="float: right;" onclick="javascript:searchBasicItems(1);">
-                                                                <li class="fa fa-search" style="margin-right: 5px;"></li>
-                                                                Search
-                                                            </button>
-
-
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <div class="col-md-12 col-sm-12 col-xs-12">
-                                                     <h4 class="modal-title">Basic Items<span class="badge" style="color: #fff; margin-left: 5px; background: #d00101; padding-left: 5px; padding-right: 5px;" id="spanBasicCount">0</span></h4>
-                                                    <div class="x_content">
-                                                        <table id="tblBasicItems" class="table table-striped table-bordered" style="table-layout: auto;">
-                                                            <thead>
-                                                                <tr>
-                                                                    <th>Code</th>
-                                                                    <th>Name</th>
-                                                                    <th>Price</th>
-                                                                    <th>Tax%</th>
-                                                                    <th>Cess</th>
-
-                                                                </tr>
-
-
-                                                                <tr>
-                                                                 
-                                                                    <td>
-                                                                        <input type="text" id="searchCode" class="form-control" placeholder="search" /></td>
-                                                                    <td>
-                                                                        <input type="text" class="form-control" placeholder="search" id="searchName" /></td>
-
-                                                                  
-                                                                    <td> </td>
-                                                                    <td></td>
-                                                                    <td></td>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                            </tbody>
-                                                        </table>
-                                                        
-                                                    </div>
-                                                    <div class="clearfix"></div>
-                                                
-                                                </div>
-                                                <div class="clearfix"></div>
-
-                                                
+                                            <div class="col-md-3 col-sm-6 col-xs-12">
+                                                <dl class="kv">
+                                                    <dt>Contact</dt><dd id="ccContact"></dd>
+                                                    <dt>GST / PAN</dt><dd id="ccTax"></dd>
+                                                </dl>
                                             </div>
-
-                                        </div>
-                                    </div>
-
-                                </div>
-
-                                <div class="container">
-
-
-                                            <div class="modal fade" id="popupEditItem" role="dialog" style="z-index: 16000;">
-                                                <div class="modal-dialog modal-md">
-                                                    <div class="modal-content">
-                                                        <div class="modal-header">
-                                                            <button type="button" class="close" onclick="javascript:popupclose('popupEditItem');">&times;</button>
-                                                            <div class="col-md-6 col-sm-6 col-xs-8">
-                                                                <h4 class="modal-title">Edit Item</h4>
-                                                            </div>
-
-                                                        </div>
-                                                        <div class="modal-body">
-                                                            <div class="row">
-                                                                <div class="col-md-12">
-                                                                    <form role="form" class="form-horizontal">
-                                                                        <div class="form-group">
-                                                                            <label class="control-label col-md-3 col-sm-3 col-xs-12">
-                                                                                Item
-                                                                            </label>
-                                                                            <div class="col-md-6 col-sm-6 col-xs-12">
-                                                                                <input type="text" id="txtItemName" placeholder="Enter Item name" required="required" class="form-control col-md-7 col-xs-12" disabled />
-                                                                            </div>
-                                                                        </div>
-
-                                                                        <div class="form-group">
-                                                                            <label class="control-label col-md-3 col-sm-3 col-xs-12" for="last-name">
-                                                                                Quantity<span class="required">*</span>
-                                                                            </label>
-                                                                            <div class="col-md-6 col-sm-6 col-xs-12">
-                                                                                <input type="number" id="txtQty" value="0" style="padding: 0px; text-indent: 3px;" placeholder="Enter price" name="last-name" min="0" required="required" class="form-control col-md-7 col-xs-12" onkeyup="changeFields();"/>
-                                                                            </div>
-                                                                        </div>
-                                                                        
-                                                                        <div class="form-group">
-                                                                            <label class="control-label col-md-3 col-sm-3 col-xs-12" for="last-name">
-                                                                               Price<span class="required">*</span>
-                                                                            </label>
-                                                                            <div class="col-md-6 col-sm-6 col-xs-12">
-                                                                                <input type="number" id="txtPrice" value="0" style="padding: 0px; text-indent: 3px;" placeholder="Enter price" name="last-name" min="0" required="required" class="form-control col-md-7 col-xs-12"  onkeyup="changeFields();" />
-                                                                            </div>
-                                                                        </div>
-                                                                            <div class="form-group">
-                                                                            <label class="control-label col-md-3 col-sm-3 col-xs-12">
-                                                                               Total
-                                                                            </label>
-                                                                            <div class="col-md-6 col-sm-6 col-xs-12">
-                                                                                <input type="number" id="txtTaxExcludedTotal"  required="required" class="form-control col-md-7 col-xs-12" disabled />
-                                                                            </div>
-                                                                        </div>
-                                                                        <div class="form-group">
-                                                                            <label class="control-label col-md-3 col-sm-3 col-xs-12">
-                                                                               Tax Amt
-                                                                            </label>
-                                                                            <div class="col-md-6 col-sm-6 col-xs-12">
-                                                                                <input type="number" id="txtTaxAmt"  required="required" class="form-control col-md-7 col-xs-12" disabled />
-                                                                            </div>
-                                                                        </div>
-                                                                        <div class="form-group">
-                                                                            <label class="control-label col-md-3 col-sm-3 col-xs-12">
-                                                                                Net Amount
-                                                                            </label>
-                                                                            <div class="col-md-6 col-sm-6 col-xs-12">
-                                                                                <input type="number" id="txtTotal"  required="required" class="form-control col-md-7 col-xs-12" disabled />
-                                                                            </div>(Included Tax amount)
-                                                                        </div>
-                                                                    
-                  
-                                                                    </form>
-                                                                    <div class="clearfix"></div>
-
-                                                                    <div class="ln_solid"></div>
-                                                                    <div class="form-group" style="padding-bottom: 40px;">
-                                                                        <div class="col-md-6 col-sm-6 col-xs-12 col-md-offset-3">
-                                                                            <div id="btnSave">
-                                                                                <div class="btn btn-success mybtnstyl" onclick="javascript:editReturnItemDetails();">Update</div>
-                                                                            </div>
-
-                                                                            <div id="btnDelete">
-                                                                                <div class="btn btn-danger mybtnstyl" onclick="javascript:deleteItem();">Delete</div>
-                                                                            </div>
-                                                                            <%--<div onclick="javascript:clearUsertype();" class="btn btn-danger mybtnstyl" id="btnCancel">CANCEL</div>--%>
-                                                                            <%--<button  id="btnUserDetailsUpdate" style="display:none" class="btn btn-success" onclick="javascript:updateUserDetails();" type="reset">Update</button>--%>
-                                                                        </div>
-                                                                    </div>
-
-                                                                </div>
-
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
+                                            <div class="col-md-2 col-sm-6 col-xs-12">
+                                                <dl class="kv">
+                                                    <dt>Balance receivable</dt><dd id="ccBalance"></dd>
+                                                    <dt>Credit limit</dt><dd id="ccCredit"></dd>
+                                                </dl>
                                             </div>
-
+                                            <div class="col-md-3 col-sm-6 col-xs-12">
+                                                <dl class="kv">
+                                                    <dt>Delivered invoices</dt><dd id="ccInvoices"><span class="text-muted">Loading...</span></dd>
+                                                    <dt>Returns (not cancelled)</dt><dd id="ccReturns"><span class="text-muted">Loading...</span></dd>
+                                                </dl>
+                                            </div>
                                         </div>
-
-                                <div class="col-md-12 col-sm-12 col-xs-12" style="overflow-x: auto;">
-                                    <div class="x_content">
-
-                                        <table id="tblOrderItems" class="table table-striped table-bordered" style="table-layout: auto;">
-
-                                            <tbody>
-                                                <tr>
-                                                    <td>Item Code</td>
-                                                    <td>Item Name</td>
-                                                      <td>Qty</td>
-                                                    <td>FOC</td>
-
-                                                              <td>Total QTY</td>
-                                                     <td>Unit Price</td>
-                                                    <td>Tax</td>
-                                                    <td>Return Price</td>
-                                          
-                                                    <td>Return QTY</td>
-                                                    <td>Return Amount</td>
-                                                    <td>Reason</td>
-                                                    <td></td>
-
-                                                </tr>
-
-
-
-
-                                                <tr id="TrSum">
-                                                     <td></td>
-                                                     <td></td>
-                                                    <td></td>
-                                                    <td></td>
-                                                     <td></td>
-                                                    <td></td>
-                                                     <td></td>
-                                                    <td style="text-align: right;">Total</td>
-                                                    <td></td>
-                                                    <td id="txtTotalReturnAmount">&nbsp&nbsp;</td>
-                                                    <td></td>
-                                                    <td></td>
-
-                                                </tr>
-
-                                            </tbody>
-
-                                        </table>
+                                    </div>
+                                </div>
+                                <div class="col-md-3 col-sm-6 col-xs-12">
+                                    <div class="form-group">
+                                        <label for="returnDate">Return Date</label>
+                                        <input type="date" id="returnDate" class="form-control" />
+                                    </div>
+                                </div>
+                                <div class="col-md-9 col-sm-6 col-xs-12">
+                                    <div class="form-group">
+                                        <label for="note">Note (optional)</label>
+                                        <textarea id="note" class="form-control" rows="1" maxlength="250" placeholder="Reason or remarks of the customer"></textarea>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <div class="clearfix"></div>
-                    <div class="row">
-                        <div class="col-md-12 col-sm-12 col-xs-12">
-                            <div class="x_panel">
-                                <div class="x_title" style="margin-bottom: 3px; padding-bottom: 0px;">
-                                    <label class="pull-left">Special Notes</label>
 
-                                    <ul class="nav navbar-right panel_toolbox pull-right">
-                                        <li><a class="collapse-link"><i class="fa fa-chevron-up"></i></a>
-                                        </li>
-
-                                        <%--<li><a class="close-link"><i class="fa fa-close"></i></a>
-                      </li>--%>
-                                    </ul>
-
-                                    <div class="clearfix"></div>
-                                </div>
-
-                                <div class="x_content">
-                                    <textarea class="form-control" id="txtSpecialNote" style="resize: none;"></textarea>
-                                    <div class="col-md-12 col-sm-12 col-xs-12 pull-right" style="margin-top: 10px;">
-                                        <button class="btn btn-danger mybtnstyl pull-right" type="button" onclick="javascript:gotomanageorder();">Cancel</button>
-                                        <button class="btn btn-primary mybtnstyl pull-right" type="button" onclick="javascript:saveSalesReturn();" id="divsaveReturn">Save</button>
-
-                                    </div>
-                                </div>
-                                <div class="clear"></div>
-
-
+                    <div class="x_panel so-section" id="itemsPanel">
+                        <div class="x_title">
+                            <h2><i class="fa fa-list"></i> Items <span class="badge" id="lblCount">0</span>
+                                <i class="fa fa-info-circle text-muted" title="The batch lines of the selected delivered invoice. Enter a whole quantity to return. A line can give back no more than what the invoice sold of its batch minus what earlier returns hold. Rate, discount and tax are those of the invoice. Good condition items go back to stock when the return is received."></i>
+                                <small id="selectionSummary" class="text-muted">No items selected.</small></h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <div id="itemsBusy" class="busy" style="display: none;"><i class="fa fa-spinner fa-spin"></i> Loading the invoice...</div>
+                            <div class="items-scroll">
+                                <table class="table table-bordered table-hover" id="returnItems">
+                                    <thead>
+                                        <tr>
+                                            <th>#</th>
+                                            <th>Item</th>
+                                            <th>Batch</th>
+                                            <th>UOM</th>
+                                            <th class="text-right">Sold</th>
+                                            <th class="text-right" title="Returned on this invoice so far, cancelled returns included (the save procedure counts them too)">Returned*</th>
+                                            <th class="text-right">Max Return</th>
+                                            <th class="text-right">Rate</th>
+                                            <th class="text-right">Disc %</th>
+                                            <th class="text-right">Tax %</th>
+                                            <th class="text-right">Return Qty</th>
+                                            <th>Reason</th>
+                                            <th class="text-right">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr class="empty-row"><td colspan="13" class="text-center text-muted">Select the warehouse, the customer and the invoice to return goods against.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="totals-bar">
+                                <span><span class="lbl">Lines</span><b id="tLines">0</b></span>
+                                <span><span class="lbl">Taxable value</span><b id="tTaxable">0.00</b></span>
+                                <span><span class="lbl">Tax</span><b id="tTax">0.00</b></span>
+                                <span><span class="lbl">Return total</span><b id="tTotal">0.00</b></span>
+                                <button type="button" id="btnSave" class="btn btn-primary" disabled="disabled"><i class="fa fa-save"></i> Save Sales Return</button>
                             </div>
                         </div>
                     </div>
-                    <div class="clearfix"></div>
-                    <div class="row">
-                        <div class="col-md-12 col-sm-12 col-xs-12">
-                            <div class="x_panel">
-                                <div class="x_title">
-                                    <label>Return History</label>
-                                    <ul class="nav navbar-right panel_toolbox">
-                                        <li><a class="collapse-link"><i class="fa fa-chevron-up"></i></a>
-                                        </li>
-
-
-                                    </ul>
-                                </div>
-
-
-                                <div class="col-md-12 col-sm-12 col-xs-12" style="overflow-x: auto;">
-                                    <div class="x_content">
-
-                                        <table id="tblReturnDetails" class="table table-striped table-bordered" style="table-layout: auto;">
-                                            <thead>
-                                                <tr>
-                                                    <th>Ref.</th>
-                                                    <th>Date</th>
-                                                    <%--<th>Narration</th>--%>
-                                                    <th>User</th>
-                                                    <th>Amount</th>
-                                                    <th>Status</th>
-                                                    <th></th>
-                                                </tr>
-                                            </thead>
-
-
-                                            <tbody></tbody>
-                                        </table>
+                    <% } else { %>
+                    <div class="x_panel so-section">
+                        <div class="x_title">
+                            <h2><i class="fa fa-pencil"></i> Return Details <span id="statusInfo" style="margin-left: 10px;"></span></h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <div class="row">
+                                <div class="col-md-3 col-sm-6 col-xs-12"><div class="form-group"><label>Return No.</label><div class="fixed-box" id="editNumber">-</div></div></div>
+                                <div class="col-md-3 col-sm-6 col-xs-12"><div class="form-group"><label>Warehouse</label><div class="fixed-box" id="editBranch">-</div></div></div>
+                                <div class="col-md-3 col-sm-6 col-xs-12"><div class="form-group"><label>Customer</label><div class="fixed-box" id="editCustomer">-</div></div></div>
+                                <div class="col-md-3 col-sm-6 col-xs-12"><div class="form-group"><label>Against Invoice</label><div class="fixed-box" id="editInvoice">-</div></div></div>
+                                <div class="col-md-3 col-sm-6 col-xs-12"><div class="form-group"><label>Return Date</label><div class="fixed-box" id="editDate">-</div></div></div>
+                                <div class="col-md-9 col-sm-6 col-xs-12">
+                                    <div class="form-group">
+                                        <label for="note">Note</label>
+                                        <textarea id="note" class="form-control" rows="1" maxlength="250"></textarea>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <div class="clearfix"></div>
-                     <div class="clearfix"></div>
-                    <div class="modal fade" id="popupReturnList" role="dialog">
-                        <div class="modal-dialog modal-md" style="">
 
-                            <!-- Modal content-->
-                            <div class="modal-content">
-                                <div class="modal-header" style="padding-bottom: 5px;">
-                                    <button type="button" class="close" data-dismiss="modal">&times;</button>
-                                    <div class="col-md-6 col-sm-6 col-xs-12">
-                                        <h4 class="modal-title" id="headBill">Returned Items<span id="lblTransRef"></span></h4>
-                                    </div>
-                                </div>
-                                <div class="x_content">
-                                    <div class="col-md-6" style="margin-bottom: 10px;"><b>ITEMS :</b></div></br>
-                                    <table id="tblReturnItemList" class="table table-striped table-bordered" style="table-layout: auto;">
-                                        <thead>
-                                            <tr>
-                                                <th>Name</th>
-                                                <th>Qty</th>
-                                                <th>Price</th>
-                                                <th>Total</th>
-                                                <th>Type</th>
-                                                <th>Action</th>
-                                            </tr>
-                                            
-                                        </thead>
-                                        <tbody>
-                                             
-                                        </tbody>
-                                      
-                                    </table>
-                                    
-                                </div>
-                                <div class="clearfix"></div>
-                                <div class="ln_solid"></div>
+                    <div class="x_panel so-section" id="editPanel" style="display: none;">
+                        <div class="x_title">
+                            <h2><i class="fa fa-list"></i> Items <span class="badge" id="lblCount">0</span>
+                                <i class="fa fa-info-circle text-muted" title="Change a quantity, the reason, or remove an item until the return is received. Nothing is posted before that. A raised quantity needs sold quantity left on the invoice."></i>
+                                <small id="selectionSummary" class="text-muted"></small></h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <div class="items-scroll">
+                                <table class="table table-bordered table-hover" id="editItems">
+                                    <thead>
+                                        <tr>
+                                            <th>#</th>
+                                            <th>Item</th>
+                                            <th>Batch</th>
+                                            <th>UOM</th>
+                                            <th class="text-right">Returned</th>
+                                            <th class="text-right">Max Qty</th>
+                                            <th class="text-right">New Qty</th>
+                                            <th>Reason</th>
+                                            <th class="text-right">Rate</th>
+                                            <th class="text-right">Tax %</th>
+                                            <th class="text-right">Amount</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
                             </div>
-
+                            <div class="totals-bar">
+                                <span><span class="lbl">Lines kept</span><b id="tLines">0</b></span>
+                                <span><span class="lbl">Taxable value</span><b id="tTaxable">0.00</b></span>
+                                <span><span class="lbl">Tax</span><b id="tTax">0.00</b></span>
+                                <span><span class="lbl">Return total</span><b id="tTotal">0.00</b></span>
+                                <a href="list_salesreturns.aspx" class="btn btn-default">Cancel</a>
+                                <button type="button" id="btnSave" class="btn btn-primary" disabled="disabled"><i class="fa fa-save"></i> Save Changes</button>
+                            </div>
                         </div>
                     </div>
+                    <% } %>
+                    <% } %>
                 </div>
-
-
+                <footer>
+                    <div class="pull-right">
+                        <div class="footerDiv">
+                            <div class="footerDivContent">Copyright 2014 &copy;</div>
+                        </div>
+                    </div>
+                    <div class="clearfix"></div>
+                </footer>
             </div>
-
-            <%-- popupStart --%>
-
-
-
-            <!-- /page content -->
-
-            <!-- footer content -->
-            <footer>
-                <div class="pull-right">
-                    <div class="footerDiv">
-                        <div class="footerDivContent">
-                            Copyright 2014 ©
-                        </div>
-                    </div>
-                </div>
-                <div class="clearfix"></div>
-            </footer>
-            <!-- /footer content -->
         </div>
-    </div>
+    </form>
 
-    <!-- Bootstrap -->
     <script src="../js/bootstrap/bootstrap.min.js"></script>
-    <!-- FastClick -->
     <script src="../js/bootstrap/fastclick.js"></script>
-    <!-- NProgress -->
     <script src="../js/bootstrap/nprogress.js"></script>
-    <!-- iCheck -->
     <script src="../js/bootstrap/icheck.min.js"></script>
-
-    <!-- Custom Theme Scripts -->
     <script src="../js/bootstrap/custom.min.js"></script>
     <script src="../js/bootbox.min.js"></script>
+    <% if (ErrorMessage == "") { %>
+    <script type="text/javascript">
+        $(function () {
+            var cfg = { token: '<%= SessionToken %>', editId: <%= EditId %>, customerId: <%= CustomerId %>, invoiceId: <%= InvoiceId %> };
+            var page = 'salesreturn.aspx/';
+            var saving = false, finished = false, ctxSeq = 0, invSeq = 0;
+            var REASONS = [[0, 'Damaged'], [1, 'Expired'], [2, 'Good condition']];
 
+            function money(n) { return (isFinite(n) ? n : 0).toFixed(2); }
+            function num(n) { return String(Math.round(n * 1000) / 1000); }
+
+            function showMessage(type, text) {
+                $('#returnMessage').html($('<div class="alert"></div>').addClass('alert-' + type).text(text));
+                $('html, body').animate({ scrollTop: $('#returnMessage').offset().top - 80 }, 200);
+            }
+
+            // Page methods return the serialized result in msg.d.
+            function call(method, data, done, fail) {
+                $.ajax({
+                    type: 'POST', url: page + method, data: JSON.stringify(data),
+                    contentType: 'application/json; charset=utf-8', dataType: 'json',
+                    success: function (msg) {
+                        var r;
+                        try { r = JSON.parse(msg.d); } catch (e) { r = { ok: false, message: 'Unexpected response from the server.' }; }
+                        done(r);
+                    },
+                    error: function () { fail(); }
+                });
+            }
+
+            // A whole quantity greater than zero.
+            function parseQty(text) {
+                text = $.trim(text);
+                var q = parseInt(text, 10);
+                return { empty: text === '', valid: /^\d+$/.test(text) && isFinite(q) && q > 0, qty: q };
+            }
+
+            // The line amounts as the procedure calculates them (the server stores its own result).
+            function lineAmounts(qty, price, disc, taxRate, cess) {
+                var gross = price * qty, taxable = gross - gross * disc / 100;
+                var tax = taxable * taxRate / 100 * (1 + cess / 100);
+                return { taxable: taxable, tax: tax, total: taxable + tax };
+            }
+
+            function reasonSelect(value) {
+                var s = $('<select class="form-control input-sm reason"></select>');
+                $.each(REASONS, function (i, r) { s.append($('<option></option>').val(r[0]).text(r[1])); });
+                return s.val(value);
+            }
+
+            function afterSave(r, okText) {
+                saving = false;
+                $('#btnSave').prop('disabled', false);
+                Unloading();
+                if (r.ok) {
+                    finished = true;
+                    $('#btnSave').prop('disabled', true);
+                    showMessage('success', r.message || okText);
+                    $('#returnMessage .alert').append(' <a href="manage_salesreturns.aspx?returnId=' + r.id + '"><i class="fa fa-eye"></i> View</a> | <a href="PrintSalesReturn.aspx?id=' + r.id
+                        + '" target="_blank"><i class="fa fa-print"></i> Print</a> | <a href="list_salesreturns.aspx">Sales returns</a>' + (cfg.editId ? '' : ' | <a href="salesreturn.aspx">New sales return</a>'));
+                    return true;
+                }
+                showMessage('danger', r.message || 'The return could not be saved.');
+                return false;
+            }
+
+            if (cfg.editId > 0) { initEdit(); } else { initNew(); }
+
+            // ---------- new return ----------
+            function initNew() {
+                var ctx = null, customer = null, invoices = [], inv = null, lines = [], wantInvoice = 0;
+                (function () {
+                    var n = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; };
+                    $('#returnDate').val(n.getFullYear() + '-' + p(n.getMonth() + 1) + '-' + p(n.getDate()));
+                })();
+
+                function branchId() { return parseInt($('#branch').val(), 10) || 0; }
+
+                function resetItems(text) {
+                    lines = []; inv = null;
+                    $('#returnItems tbody').empty().append($('<tr class="empty-row"></tr>').append($('<td colspan="13" class="text-center text-muted"></td>')
+                        .text(text || 'Select the warehouse, the customer and the invoice to return goods against.')));
+                    recalc();
+                }
+
+                function loadContext() {
+                    var b = branchId(), my = ++ctxSeq;
+                    ctx = null;
+                    recalc();
+                    if (!b) return;
+                    call('getContext', { branchId: b }, function (r) {
+                        if (my !== ctxSeq) return;
+                        ctx = r;
+                        if (!r.ok) { showMessage('danger', r.message || 'The warehouse could not be checked.'); recalc(); return; }
+                        $('#returnDate').attr('max', r.today);
+                        if (!$('#returnDate').val() || $('#returnDate').val() > r.today) $('#returnDate').val(r.today);
+                        recalc();
+                    }, function () { if (my === ctxSeq) showMessage('danger', 'The warehouse could not be checked. Please try again.'); });
+                }
+
+                function loadInvoices() {
+                    var b = branchId(), sel = $('#invoice').empty();
+                    invoices = [];
+                    resetItems();
+                    if (!b || !customer) {
+                        sel.append($('<option></option>').val('').text('-- Select the warehouse and customer first --')).prop('disabled', true);
+                        return;
+                    }
+                    sel.append($('<option></option>').val('').text('Loading invoices...')).prop('disabled', true);
+                    var my = ++invSeq;
+                    call('getInvoices', { branchId: b, customerId: customer.id }, function (r) {
+                        if (my !== invSeq) return;
+                        sel.empty();
+                        if (!r.ok) { sel.append($('<option></option>').val('').text('-- Invoices could not be loaded --')); showMessage('danger', r.message || 'The invoices could not be loaded.'); return; }
+                        invoices = r.invoices;
+                        if (!invoices.length) { sel.append($('<option></option>').val('').text('-- No delivered invoice of this customer in this warehouse has anything left to return --')); return; }
+                        sel.append($('<option></option>').val('').text('-- Select the invoice --'));
+                        $.each(invoices, function (i, p) {
+                            sel.append($('<option></option>').val(p.smId).text('#' + p.invoice + ' | ' + p.date + ' | ' + money(p.amount) + ' | ' + p.returnable + ' line(s) returnable'));
+                        });
+                        sel.prop('disabled', false);
+                        if (wantInvoice) {
+                            var w = wantInvoice;
+                            wantInvoice = 0;
+                            if (sel.find('option[value="' + w + '"]').length) { sel.val(w).trigger('change'); }
+                            else { showMessage('warning', 'That invoice has nothing left to return.'); }
+                        }
+                    }, function () { sel.empty().append($('<option></option>').val('').text('-- Invoices could not be loaded --')); });
+                }
+
+                var custSeq = 0;
+                function dash(s) { return s ? $('<span></span>').text(s) : $('<span class="text-muted">-</span>'); }
+
+                // The card shows what the search returned at once, then the purchase/return history and credit once loaded.
+                function renderCustomer(c, stats) {
+                    $('#ccName').empty().append($('<a target="_blank"></a>').attr('href', '../Web_Customer/managecustomers.aspx?cusId=' + encodeURIComponent(c.id)).text(c.name))
+                        .append($('<span class="sub-note"></span>').text('#' + c.id + (c.since ? ' | customer since ' + c.since : '')));
+                    var addr = $.trim(c.address), place = $.grep([c.city, c.state, c.pin], function (x) { return $.trim(x) !== ''; }).join(', ');
+                    $('#ccAddress').empty().append(dash(addr)).append(place && addr.indexOf(place) < 0 ? $('<span class="sub-note"></span>').text(place) : null);
+                    $('#ccContact').empty().append(dash(c.phone)).append(c.email ? $('<span class="sub-note"></span>').text(c.email) : null);
+                    $('#ccTax').empty().append(dash((c.gst ? 'GST ' + c.gst : '') + (c.gst && c.pan ? ' | ' : '') + (c.pan ? 'PAN ' + c.pan : '')));
+                    $('#ccBalance').text(money(c.balance));
+                    var cr = $('#ccCredit').empty();
+                    if (c.creditLimit > 0) {
+                        cr.text(money(c.creditLimit) + (c.creditPeriod ? ' for ' + c.creditPeriod + ' days' : ''));
+                        if (c.balance > c.creditLimit) cr.append($('<span class="sub-note over"></span>').text('Over the limit by ' + money(c.balance - c.creditLimit)));
+                        else cr.append($('<span class="sub-note"></span>').text('Available ' + money(c.creditLimit - c.balance)));
+                    } else { cr.append(dash('')); }
+                    if (stats) {
+                        $('#ccInvoices').empty().append(document.createTextNode(stats.invoices + (stats.invoices ? ' worth ' + money(stats.invoiced) : '')))
+                            .append(stats.lastInvoice ? $('<span class="sub-note"></span>').text('last on ' + stats.lastInvoice) : null);
+                        $('#ccReturns').empty().append(document.createTextNode(stats.returns + (stats.returns ? ' worth ' + money(stats.returned) : '')))
+                            .append(stats.lastReturn ? $('<span class="sub-note"></span>').text('last on ' + stats.lastReturn) : null);
+                    } else {
+                        $('#ccInvoices, #ccReturns').html('<span class="text-muted">Loading...</span>');
+                    }
+                    $('#customerCard').show();
+                }
+
+                function selectCustomer(c) {
+                    customer = c;
+                    $('#customerSearch').val(c.name);
+                    $('#customerResults').hide();
+                    renderCustomer(c, null);
+                    var my = ++custSeq;
+                    call('getCustomer', { customerId: c.id }, function (r) {
+                        if (my !== custSeq || !customer || customer.id !== c.id || !r.ok) return;
+                        customer = r.customer;
+                        renderCustomer(r.customer, r.stats);
+                    }, function () { if (my === custSeq) $('#ccInvoices, #ccReturns').html('<span class="text-muted">-</span>'); });
+                    $('#returnMessage').empty();
+                    loadInvoices();
+                }
+
+                $('#branch').on('change', function () {
+                    $('#returnMessage').empty();
+                    loadContext();
+                    loadInvoices();
+                });
+
+                var searchTimer = null, searchSeq = 0;
+                $('#customerSearch').on('input focus', function () {
+                    if (customer && $(this).val() !== customer.name) { customer = null; ++custSeq; $('#customerCard').hide(); loadInvoices(); }
+                    clearTimeout(searchTimer);
+                    var term = $.trim($(this).val());
+                    searchTimer = setTimeout(function () {
+                        var my = ++searchSeq;
+                        call('searchCustomers', { term: term }, function (r) {
+                            if (my !== searchSeq) return;
+                            var box = $('#customerResults').empty();
+                            if (!r.ok) { box.append($('<div class="list-group-item text-danger"></div>').text(r.message || 'The search failed.')).show(); return; }
+                            if (!r.customers.length) { box.append($('<div class="list-group-item text-muted"></div>').text('No customer found.')).show(); return; }
+                            $.each(r.customers, function (i, c) {
+                                var a = $('<a class="list-group-item"></a>').data('customer', c);
+                                a.append($('<span></span>').text(c.name)).append($('<span class="sub"></span>').text((c.city || '') + (c.gst ? ' | GST ' + c.gst : '') + (c.phone ? ' | ' + c.phone : '')));
+                                box.append(a);
+                            });
+                            box.show();
+                        }, function () { $('#customerResults').hide(); });
+                    }, 250);
+                });
+                $(document).on('click', function (e) { if (!$(e.target).closest('.customer-search').length) $('#customerResults').hide(); });
+                $('#customerResults').on('click', '.list-group-item', function () {
+                    var c = $(this).data('customer');
+                    if (c) selectCustomer(c);
+                });
+
+                $('#invoice').on('change', function () {
+                    $('#returnMessage').empty();
+                    var id = parseInt($(this).val(), 10) || 0;
+                    resetItems();
+                    if (!id) return;
+                    inv = null;
+                    $.each(invoices, function (i, p) { if (p.smId === id) inv = p; });
+                    if (inv) $('#returnDate').attr('min', inv.date);
+                    $('#itemsBusy').show();
+                    call('getInvoiceLines', { branchId: branchId(), customerId: customer.id, smId: id }, function (r) {
+                        $('#itemsBusy').hide();
+                        if (!r.ok) { showMessage('danger', r.message || 'The invoice could not be loaded.'); return; }
+                        lines = r.lines;
+                        var body = $('#returnItems tbody').empty();
+                        $.each(lines, function (i, l) {
+                            var tr = $('<tr class="tr-row"></tr>').data('row', l);
+                            var name = $('<td></td>').text(l.name).append($('<span class="sub-note"></span>').text(l.code));
+                            var maxCell = $('<td class="text-right"></td>').append($('<b></b>').text(l.max));
+                            if (l.max < 1) maxCell.append($('<span class="row-note"></span>').text(l.factor <= 0 ? 'No stock record' : 'Already returned'));
+                            tr.append($('<td class="line-no"></td>').text(i + 1)).append(name).append($('<td></td>').text(l.batch)).append($('<td></td>').text(l.uom))
+                                .append($('<td class="text-right"></td>').text(num(l.sold))).append($('<td class="text-right"></td>').text(num(l.returned)))
+                                .append(maxCell)
+                                .append($('<td class="text-right"></td>').text(money(l.price))).append($('<td class="text-right"></td>').text(num(l.discountRate)))
+                                .append($('<td class="text-right"></td>').text(num(l.taxRate) + (l.cess ? ' +' + num(l.cess) + '% cess' : '')))
+                                .append($('<td class="text-right"></td>').append($('<input type="number" class="form-control input-sm qty-input" min="1" step="1" />').attr('max', l.max).prop('disabled', l.max < 1)))
+                                .append($('<td></td>').append(reasonSelect(0).prop('disabled', l.max < 1)))
+                                .append($('<td class="text-right line-value">0.00</td>'));
+                            body.append(tr);
+                        });
+                        recalc();
+                    }, function () { $('#itemsBusy').hide(); showMessage('danger', 'The invoice could not be loaded. Please try again.'); });
+                });
+
+                $('#returnItems').on('input change', '.qty-input, .reason', recalc);
+
+                // Rows with a quantity are the return; a quantity above the line's maximum is an error.
+                function recalc() {
+                    var selected = 0, invalid = 0, taxable = 0, tax = 0, total = 0, n = 0;
+                    $('#returnItems tr.tr-row').each(function () {
+                        var tr = $(this), l = tr.data('row'), q = parseQty(tr.find('.qty-input').val());
+                        tr.removeClass('row-error').find('.line-no').text(++n);
+                        if (q.empty) { tr.find('.line-value').text('0.00'); return; }
+                        if (!q.valid || q.qty > l.max) { invalid++; tr.addClass('row-error'); tr.find('.line-value').text('0.00'); return; }
+                        selected++;
+                        var a = lineAmounts(q.qty, l.price, l.discountRate, l.taxRate, l.cess);
+                        taxable += a.taxable; tax += a.tax; total += a.total;
+                        tr.find('.line-value').text(money(a.total));
+                    });
+                    $('#lblCount').text(n);
+                    $('#tLines').text(selected);
+                    $('#tTaxable').text(money(taxable));
+                    $('#tTax').text(money(tax));
+                    $('#tTotal').text(money(total));
+                    $('#selectionSummary').text(invalid ? 'Fix the highlighted quantities.' : (selected > 0 ? selected + ' line(s) selected' : 'No items selected.'));
+                    $('#btnSave').prop('disabled', !(ctx && ctx.ok && customer && inv && !saving && !finished && selected > 0 && invalid === 0));
+                    return { selected: selected, invalid: invalid };
+                }
+
+                function readLines() {
+                    var out = [];
+                    $('#returnItems tr.tr-row').each(function () {
+                        var tr = $(this), l = tr.data('row'), q = parseQty(tr.find('.qty-input').val());
+                        if (q.valid) out.push({ siId: l.siId, qty: q.qty, type: parseInt(tr.find('.reason').val(), 10) });
+                    });
+                    return out;
+                }
+
+                $('#btnSave').on('click', function () {
+                    if (saving || finished) return;
+                    $('#returnMessage').empty();
+                    if (!ctx || !ctx.ok) { showMessage('warning', (ctx && ctx.message) || 'Select the warehouse.'); return; }
+                    if (!customer) { showMessage('warning', 'Select the customer.'); return; }
+                    if (!inv) { showMessage('warning', 'Select the invoice to return goods against.'); return; }
+                    var d = $('#returnDate').val();
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { showMessage('warning', 'Select the return date.'); return; }
+                    if (d > ctx.today) { showMessage('warning', 'The return date cannot be later than today.'); return; }
+                    if (d < inv.date) { showMessage('warning', 'The return date cannot be earlier than the invoice date (' + inv.date + ').'); return; }
+                    var t = recalc();
+                    if (t.invalid > 0) { showMessage('danger', 'Enter a whole quantity greater than zero, not above the maximum of its line.'); return; }
+                    if (t.selected === 0) { showMessage('warning', 'Enter the return quantity of at least one item.'); return; }
+                    var req = { branchId: branchId(), customerId: customer.id, smId: inv.smId, sessionId: cfg.token, returnDate: d, description: $.trim($('#note').val()), lines: readLines() };
+                    bootbox.confirm('Save a return of ' + req.lines.length + ' line(s) worth ' + $('#tTotal').text() + ' from ' + customer.name + '? It is saved as Initiated: the stock and the customer account change when the return is received.', function (ok) {
+                        if (!ok || saving || finished) return;
+                        saving = true;
+                        $('#btnSave').prop('disabled', true);
+                        loading();
+                        call('saveReturn', { request: req }, function (r) {
+                            if (afterSave(r, 'The sales return was saved.')) {
+                                $('#branch, #customerSearch, #invoice, #returnDate, #note').prop('disabled', true);
+                                $('#returnItems .qty-input, #returnItems .reason').prop('disabled', true);
+                            }
+                        }, function () {
+                            saving = false; Unloading();
+                            $('#btnSave').prop('disabled', false);
+                            showMessage('danger', 'The return could not be saved. Check the Sales Returns list before trying again.');
+                        });
+                    });
+                });
+
+                resetItems();
+                if ($('#branch').val()) { loadContext(); }
+                if (cfg.invoiceId > 0) {
+                    // Opened for one invoice: its warehouse and customer are selected, then the invoice.
+                    call('getInvoiceInfo', { smId: cfg.invoiceId }, function (r) {
+                        if (!r.ok) { showMessage('danger', r.message || 'The invoice cannot be returned.'); return; }
+                        $('#branch').val(r.branchId);
+                        wantInvoice = r.smId;
+                        loadContext();
+                        selectCustomer(r.customer);
+                    }, function () { showMessage('danger', 'The invoice could not be loaded. Please try again.'); });
+                } else if (cfg.customerId > 0) {
+                    call('getCustomer', { customerId: cfg.customerId }, function (r) { if (r.ok) selectCustomer(r.customer); }, function () { });
+                }
+            }
+
+            // ---------- edit a return that is still Initiated ----------
+            function initEdit() {
+                var r0 = null;
+                $('#editPanel').hide();
+                loading();
+                call('getReturn', { srmId: cfg.editId }, function (r) {
+                    Unloading();
+                    if (!r.ok) { showMessage('danger', r.message || 'The return could not be loaded.'); return; }
+                    $('#editNumber').text(r.number);
+                    $('#editBranch').text(r.branch.name);
+                    $('#editCustomer').text(r.customer.name);
+                    $('#editInvoice').text(r.invoice.id > 0 ? '#' + r.invoice.number + (r.invoice.date ? ' (' + r.invoice.date + ')' : '') : '-');
+                    $('#editDate').text(r.date.substring(0, 10));
+                    $('#note').val(r.note);
+                    if (!r.canEdit) {
+                        $('#note').prop('disabled', true);
+                        showMessage('warning', r.legacy ? 'This return was made before batch tracking (or without an invoice) and cannot be edited here.'
+                            : (r.status === 1 ? 'You are not allowed to edit this sales return.' : 'Only an Initiated return can be edited. This one is ' + ['', 'Initiated', 'Received', 'Approved', 'Cancelled'][r.status] + '.'));
+                        return;
+                    }
+                    r0 = r;
+                    var body = $('#editItems tbody').empty();
+                    $.each(r.lines, function (i, l) {
+                        var tr = $('<tr class="tr-row"></tr>').data('row', l).attr('data-id', l.sriId);
+                        var name = $('<td></td>').text(l.item).append($('<span class="sub-note"></span>').text(l.code));
+                        tr.append($('<td class="line-no"></td>').text(i + 1)).append(name).append($('<td></td>').text(l.batch)).append($('<td></td>').text(l.uom))
+                            .append($('<td class="text-right"></td>').text(l.qty))
+                            .append($('<td class="text-right"></td>').append($('<b></b>').text(l.max)))
+                            .append($('<td class="text-right"></td>').append($('<input type="number" class="form-control input-sm qty-input" min="1" step="1" />').attr('max', l.max).val(l.qty)))
+                            .append($('<td></td>').append(reasonSelect(l.type)))
+                            .append($('<td class="text-right"></td>').text(money(l.price)))
+                            .append($('<td class="text-right"></td>').text(num(l.taxRate) + (l.cess ? ' +' + num(l.cess) + '% cess' : '')))
+                            .append($('<td class="text-right line-value"></td>'))
+                            .append($('<td class="text-right"></td>').append($('<button type="button" class="btn btn-default btn-xs toggle-line"><i class="fa fa-trash"></i> Remove</button>')));
+                        body.append(tr);
+                    });
+                    $('#editPanel').show();
+                    recalc();
+                }, function () { Unloading(); showMessage('danger', 'The return could not be loaded. Please try again.'); });
+
+                $('#editItems').on('click', '.toggle-line', function () {
+                    var tr = $(this).closest('tr'), removed = !tr.hasClass('row-removed');
+                    tr.toggleClass('row-removed', removed);
+                    tr.find('.qty-input, .reason').prop('disabled', removed);
+                    $(this).html(removed ? '<i class="fa fa-undo"></i> Restore' : '<i class="fa fa-trash"></i> Remove');
+                    recalc();
+                });
+                $('#editItems').on('input change', '.qty-input, .reason', recalc);
+                $('#note').on('input', recalc);
+
+                // A kept line must have a valid quantity up to its maximum; at least one line must remain and something must change.
+                function recalc() {
+                    if (!r0) return { kept: 0, invalid: 0, changed: 0 };
+                    var kept = 0, invalid = 0, changed = $.trim($('#note').val()) !== $.trim(r0.note) ? 1 : 0, taxable = 0, tax = 0, total = 0;
+                    $('#editItems tr.tr-row').each(function () {
+                        var tr = $(this), l = tr.data('row');
+                        tr.removeClass('row-error');
+                        if (tr.hasClass('row-removed')) { changed++; tr.find('.line-value').text('0.00'); return; }
+                        var q = parseQty(tr.find('.qty-input').val());
+                        if (!q.valid || q.qty > l.max) { invalid++; tr.addClass('row-error'); tr.find('.line-value').text('0.00'); return; }
+                        kept++;
+                        if (q.qty !== l.qty || parseInt(tr.find('.reason').val(), 10) !== l.type) changed++;
+                        var a = lineAmounts(q.qty, l.price, l.discountRate, l.taxRate, l.cess);
+                        taxable += a.taxable; tax += a.tax; total += a.total;
+                        tr.find('.line-value').text(money(a.total));
+                    });
+                    $('#lblCount').text($('#editItems tr.tr-row').length);
+                    $('#tLines').text(kept);
+                    $('#tTaxable').text(money(taxable));
+                    $('#tTax').text(money(tax));
+                    $('#tTotal').text(money(total));
+                    $('#selectionSummary').text(invalid ? 'Fix the highlighted quantities.' : (kept === 0 ? 'At least one item must remain. To remove all, cancel the return.' : (changed ? 'Changes to save.' : 'No changes.')));
+                    $('#btnSave').prop('disabled', !(!saving && !finished && invalid === 0 && kept > 0 && changed > 0));
+                    return { kept: kept, invalid: invalid, changed: changed };
+                }
+
+                $('#btnSave').on('click', function () {
+                    if (saving || finished || !r0) return;
+                    $('#returnMessage').empty();
+                    var t = recalc();
+                    if (t.invalid > 0) { showMessage('danger', 'Enter a whole quantity greater than zero, not above the maximum of its line.'); return; }
+                    if (t.kept === 0) { showMessage('warning', 'A return must keep at least one item. To remove it all, cancel the return.'); return; }
+                    if (t.changed === 0) { showMessage('warning', 'Nothing was changed.'); return; }
+                    var out = [];
+                    $('#editItems tr.tr-row').not('.row-removed').each(function () {
+                        var tr = $(this), l = tr.data('row'), q = parseQty(tr.find('.qty-input').val());
+                        out.push({ sriId: l.sriId, qty: q.qty, type: parseInt(tr.find('.reason').val(), 10) });
+                    });
+                    var req = { srmId: cfg.editId, version: r0.version, description: $.trim($('#note').val()), lines: out };
+                    bootbox.confirm('Save the changes to this sales return?', function (ok) {
+                        if (!ok || saving || finished) return;
+                        saving = true;
+                        $('#btnSave').prop('disabled', true);
+                        loading();
+                        call('updateReturn', { request: req }, function (r) {
+                            if (afterSave(r, 'The sales return was updated.')) {
+                                $('#note').prop('disabled', true);
+                                $('#editItems .qty-input, #editItems .reason, #editItems .toggle-line').prop('disabled', true);
+                            }
+                        }, function () {
+                            saving = false; Unloading();
+                            $('#btnSave').prop('disabled', false);
+                            showMessage('danger', 'The return could not be updated. Reload the page and check it before trying again.');
+                        });
+                    });
+                });
+            }
+        });
+    </script>
+    <% } %>
 </body>
 </html>

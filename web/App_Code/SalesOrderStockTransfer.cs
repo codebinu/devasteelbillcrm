@@ -6,10 +6,10 @@ using System.Data;
 using System.Globalization;
 using System.Linq;
 
-// New Transfer (web_sales/new_stock_transfer.aspx): a stock transfer between two warehouses built from the reserved stock of many sales orders and batches.
+// New Transfer (web_sales/new_stock_transfer.aspx): an interstock transfer between two warehouses of different states, built from the reserved stock of many sales orders and batches.
 //  - Eligible rows are produced by ReadTransferLines (SalesOrderInterStock.cs) for every open sales order that has stock reserved in the source warehouse, so the
 //    reservation, batch, UOM, price and tax rules are the ones of the single-order inter stock transfer. One row = one sales order line x one batch.
-//  - The tax follows the warehouse states: same state (intra-state) = no tax, 0%; different state = IGST. IGST percentages come from the item tax profile and the
+//  - Only interstate transfers are allowed (BuildStockTransferContext rejects warehouses of the same state): the tax is always IGST. IGST percentages come from the item tax profile and the
 //    calculation is the one of the invoice page; the amounts are shown by the page, nothing is persisted here.
 //  - Nothing in this file writes to the database. The final save is isolated in StockTransferSaveGateway (StockTransferSave.cs).
 public class StockTransferWarehouse
@@ -119,7 +119,7 @@ public static partial class SalesOrderStock
         };
     }
 
-    // Source warehouses are the staff member's own warehouses (as for the single-order transfer); any other warehouse can receive the stock.
+    // Source warehouses are the staff member's own warehouses (as for the single-order transfer); the page offers only warehouses of another state as targets.
     public static StockTransferWarehouseList LoadStockTransferWarehouses()
     {
         int staffId;
@@ -171,8 +171,10 @@ public static partial class SalesOrderStock
             if (w.stateId <= 0 || w.stateName == "")
                 throw new StockException("The state of the warehouse " + w.name + " is not set, so the transfer type cannot be determined. Update the warehouse first.");
         }
+        if (source.stateId == target.stateId)
+            throw new StockException("Interstock transfers are allowed only between warehouses in different states. " + source.name + " and " + target.name + " are both in " + source.stateName + ".");
         var c = new StockTransferContext { source = source, target = target, taxMethod = source.taxMethod, taxInclusive = source.taxInclusive };
-        c.interState = source.stateId != target.stateId;
+        c.interState = true;
         c.transferType = c.interState ? "Inter-state" : "Intra-state";
         c.taxStructure = c.interState ? "IGST" : "No tax (0%)";
         try { c.today = BranchClock.FromBranchTimeZone(source.timeZone, source.branchId).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
@@ -293,9 +295,6 @@ public static partial class SalesOrderStock
             throw new StockException("Invalid item selected.");
         if (rq.lines.Select(x => x.sioId + ":" + x.itbhId).Distinct().Count() != rq.lines.Count)
             throw new StockException("The same batch reservation is selected more than once.");
-        // The save procedure accepts a batch once per transfer, so one batch cannot be sent for two sales order lines.
-        if (rq.lines.Select(x => x.itbhId).Distinct().Count() != rq.lines.Count)
-            throw new StockException("The same batch is selected for more than one sales order item. A batch can be transferred only once in a stock transfer - select it for one sales order item and transfer the rest in a separate transfer.");
         if (rq.lines.Any(x => x.qty <= 0 || x.qty > 999999999m || Math.Round(x.qty, 3) != x.qty))
             throw new StockException("The transfer quantity must be greater than zero and have no more than three decimal places.");
         if (rq.lines.Any(x => x.price.HasValue && (x.price.Value < 0m || x.price.Value > 999999999m)))

@@ -27,7 +27,8 @@ function loadMenu() {
     htm += '<li><a href="../web_purchase/vendors.aspx"><label style="font-size:12px;">Suppliers</label></a></li>';
     htm += '<li><a href="../web_purchase/purchaseentry.aspx"><label style="font-size:12px;">New Entry</label></a></li>';
     htm += '<li><a href="../web_purchase/listPurchaseEntries.aspx"><label style="font-size:12px;">Purchases</label></a></li>';
-    htm += '<li><a href="../web_purchase/list_purchasereturns.aspx"><label style="font-size:12px;">Purchase Return</label></a></li>';
+    htm += '<li><a href="../web_purchase/purchasereturn.aspx"><label style="font-size:12px;">New Purchase Return</label></a></li>';
+    htm += '<li><a href="../web_purchase/list_purchasereturns.aspx"><label style="font-size:12px;">Purchase Returns</label></a></li>';
     htm += '<li><a href="../web_purchase/PurchasePaymentOverview.aspx"><label style="font-size:12px;">Payment Against Purchase</label></a></li>';
     htm += '</ul>';
     htm += '</li>';
@@ -53,6 +54,7 @@ function loadMenu() {
 	htm+='<ul class="nav child_menu">';
 	htm += '<li><a href="../web_sales/neworder.aspx"><label style="font-size:12px;">New Order</label></a></li>';
 	htm += '<li><a href="../web_sales/orders.aspx"><label style="font-size:12px;">Orders & Invoices</label></a></li>';
+	htm += '<li><a href="../web_sales/salesreturn.aspx"><label style="font-size:12px;">New Sales Return</label></a></li>';
 	htm += '<li><a href="../web_sales/list_salesreturns.aspx"><label style="font-size:12px;">Sales Returns</label></a></li>';
 	htm += '<li><a href="../web_sales/collection_report.aspx"><label style="font-size:12px;">Collection Report</label></a></li>';
 	// htm += '<li><a href="../web_sales/editorder.aspx">Edit Order</a></li>';
@@ -64,17 +66,25 @@ function loadMenu() {
     htm += '<ul class="nav child_menu">';
     htm += '<li><a href="../web_inventory/warehouse.aspx"><label style="font-size:12px;">Warehouses</label></a></li>';
     htm += ' <li><a href="../web_inventory/warehousemanagement.aspx"><label style="font-size:12px;">Items Management</label></a></li>';
-    htm += ' <li><a href="../web_inventory/stockTransfer.aspx"><label style="font-size:12px;">Stock Transfer</label></a></li>';
-    htm += ' <li><a href="../web_inventory/Item_Conversion.aspx"><label style="font-size:12px;">Item Converter</label></a></li>';
-    htm += ' <li><a href="../web_inventory/Manage_Conversions.aspx"><label style="font-size:12px;">Manage Item Conversion</label></a></li>';
+    htm += ' <li><a href="../web_inventory/stockTransfer.aspx"><label style="font-size:12px;">Interstock Transfer</label></a></li>';
+    //htm += ' <li><a href="../web_inventory/Item_Conversion.aspx"><label style="font-size:12px;">Item Converter</label></a></li>';
+    //htm += ' <li><a href="../web_inventory/Manage_Conversions.aspx"><label style="font-size:12px;">Manage Item Conversion</label></a></li>';
     htm += '</ul>';
     htm += '</li>';
 
 
-    htm += '<li><a><i class="fa fa-exchange"></i> <label style="font-size:12px;">Stock Transfer</label><span class="fa fa-chevron-down"></span></a>';
+    htm += '<li><a><i class="fa fa-exchange"></i> <label style="font-size:12px;">Interstock Transfer</label><span class="fa fa-chevron-down"></span></a>';
     htm += '<ul class="nav child_menu">';
     htm += '<li><a href="../web_sales/new_stock_transfer.aspx"><label style="font-size:12px;">New Transfer</label></a></li>';
     htm += '<li><a href="../web_sales/stock_transfer_list.aspx"><label style="font-size:12px;">Transfers</label></a></li>';
+    htm += '</ul>';
+    htm += '</li>';
+
+    htm += '<li><a><i class="fa fa-random"></i> <label style="font-size:12px;">Intra Stock Transfer</label><span class="fa fa-chevron-down"></span></a>';
+    htm += '<ul class="nav child_menu">';
+    htm += '<li><a href="../web_sales/intra_stock_transfer.aspx"><label style="font-size:12px;">Intra Out (Dispatch)</label></a></li>';
+    htm += '<li><a href="../web_sales/intra_stock_receive.aspx"><label style="font-size:12px;">Intra In (Receive)</label></a></li>';
+    htm += '<li><a href="../web_sales/intra_stock_transfer_list.aspx"><label style="font-size:12px;">Transfers</label></a></li>';
     htm += '</ul>';
     htm += '</li>';
 
@@ -143,7 +153,7 @@ function loadMenu() {
     //htm += '<li><a href="../web_reports/SaleOrderCancelRejectRpt.aspx"><label style="font-size:12px;">Cancel Reject Report</label></a></li>';
     htm += '<li><a href="../web_reports/purchaseReports.aspx"><label style="font-size:12px;">Purchase Reports</label></a></li>';
     htm += '<li><a href="../web_reports/PurchaseReturnReport.aspx"><label style="font-size:12px;">Purchase Return Reports</label></a></li>';
-    htm += '<li><a href="../web_reports/stockTransferReport.aspx"><label style="font-size:12px;">Stock Transfer Reports</label></a></li>';
+    htm += '<li><a href="../web_reports/stockTransferReport.aspx"><label style="font-size:12px;">Interstock Transfer Reports</label></a></li>';
     htm += '<li><a href="../web_reports/stockTransactionReport.aspx"><label style="font-size:12px;">Stock Transaction Reports</label></a></li>';
     htm += '<li><a href="../web_reports/stockReport.aspx"><label style="font-size:12px;">Stock Report</label></a></li>';
     //htm += '<li><a href="../web_reports/EditHistoryReport.aspx"><label style="font-size:12px;">Edit History Report</label></a></li>';

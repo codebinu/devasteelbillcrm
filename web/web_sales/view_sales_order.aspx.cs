@@ -14,6 +14,8 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
     protected string StatusText = "";
     protected string StatusCss = "label label-default";
     protected decimal ItemsTotal, ItemsDiscount, ItemsTax, ItemsNet, ItemsQty;
+    // Item remarks can be changed unless the order is cancelled.
+    protected bool RemarksReadOnly;
 
     protected void Page_Load(object sender, EventArgs e)
     {
@@ -90,6 +92,7 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
                 StatusText = SalesOrderStatus.Name(st);
                 StatusCss = SalesOrderStatus.Css(st);
                 currentStatus = st;
+                RemarksReadOnly = SalesOrderStatus.IsCancelled(st);
             }
             BindStatusActions();
 
@@ -200,6 +203,15 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
             throw new HttpException(500, "Unable to save notes and remarks.");
 
         return ReadSalesOrderRemark(smoId, staffId, staffType) == remark;
+    }
+
+    [WebMethod]
+    public static ItemRemarkResult SaveItemRemark(int smoId, int sioId, string remark)
+    {
+        int staffId;
+        string staffType;
+        ValidateRemarkRequest(smoId, out staffId, out staffType);
+        return ItemRemark.SaveOrderItem(staffId, staffType, smoId, sioId, remark);
     }
 
     sealed class OrderAccess
@@ -527,7 +539,7 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
         catch (Exception ex)
         {
             new LogClass("salesordererror").write(ex);
-            TransferHint = "Unable to load the stock transfers of this sales order. Please try again.";
+            TransferHint = "Unable to load the interstock transfers of this sales order. Please try again.";
         }
     }
 

@@ -15,7 +15,8 @@ using System.Linq;
 //    store price, discount or GST. It writes tbl_stock_transfer_header/items, the debit and credit rows of tbl_stock_transactions (action type 8),
 //    tbl_itembranch_stock and tbl_item_batchbranch. It does not change tbl_item_batch or the reservations (tbl_item_batchstock_reserve); after a successful
 //    save ReleaseReservations releases the transferred reservation quantity (deleting a reservation transferred in full), leaving any remainder at the source.
-//  - An item and batch may appear only once per call (error 31006), so the same batch cannot be sent for two sales order lines.
+//  - The same item and batch may appear on several lines (one per sales order line); each becomes its own tbl_stock_transfer_items row. This needs
+//    sp_save_stock_transfer_entry1.1-repeated-batch.sql: before it, the procedure refused repeats with error 31006.
 public class StockTransferDraft
 {
     public string sessionId;
@@ -114,7 +115,7 @@ public static class StockTransferSaveGateway
                 {
                     result.ok = true;
                     result.transferId = stId;
-                    result.message = "Stock transfer #" + stId + " was saved.";
+                    result.message = "Interstock transfer #" + stId + " was saved.";
                     ReleaseReservations(draft, stId);
                     return result;
                 }

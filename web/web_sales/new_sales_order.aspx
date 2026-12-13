@@ -11,6 +11,7 @@
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
     <script src="../js/uom-conversion.js" type="text/javascript"></script>
+    <script src="../js/item-remark.js" type="text/javascript"></script>
     <script src="../js/pagination.js" type="text/javascript"></script>
     <!-- Bootstrap -->
     <link href="../css/bootstrap/bootstrap.min.css" rel="stylesheet" />
@@ -117,6 +118,20 @@
             loadUom();
             bindCustomerSearch();
             bindItemSearch();
+            // The remark of a row is kept in the page and saved with the order.
+            ItemRemark.attach({
+                title: function ($b) { var l = soItems[$b.closest("tr").index()]; return l ? l.name : ""; },
+                save: function ($b, text, done) { var l = soItems[$b.closest("tr").index()]; if (l) l.note = text; done(null); }
+            });
+            ItemRemark.card({
+                table: "#tblSoItems",
+                line: function ($tr) { return $tr.children("td").eq(0).text(); },
+                name: function ($tr) { return ItemRemark.nameOf($tr.children("td").eq(2)); },
+                spec: function ($tr) {
+                    var c = $tr.children("td");
+                    return $.grep([c.eq(3).text(), "Qty " + c.eq(4).text(), c.eq(5).text() ? "Length " + c.eq(5).text() : "", "Final " + c.eq(6).text()], Boolean).join(" \u00b7 ");
+                }
+            });
             // Number inputs still accept e, +, - ; block them so only plain non-negative decimals can be typed.
             $(document).on("keydown", ".so-num", function (e) {
                 if (e.key === "e" || e.key === "E" || e.key === "+" || e.key === "-") e.preventDefault();
@@ -648,7 +663,8 @@
                 tum_id: parseInt(uomId), uomName: uom ? uom.tum_name : "",
                 no_piece: num(raw.qty), length: num(raw.len), width: num(raw.wid),
                 finalQty: f.qty, price: pc.excl, discount: d,
-                priceEntered: $("#itemSpec_PriceEntered").val(), priceUomId: $("#itemSpec_PriceUom").val(), taxOn: $("#itemSpec_TaxOn").val()
+                priceEntered: $("#itemSpec_PriceEntered").val(), priceUomId: $("#itemSpec_PriceUom").val(), taxOn: $("#itemSpec_TaxOn").val(),
+                note: editIndex >= 0 ? (soItems[editIndex].note || "") : ""
             };
             if (editIndex >= 0) soItems[editIndex] = line; else soItems.push(line);
             clearSpec();
@@ -684,7 +700,7 @@
         // ---------- order items table / totals ----------
         function renderItems() {
             var $b = $("#tblSoItems tbody").empty(), t = { total: 0, disc: 0, tax: 0, net: 0 };
-            if (!soItems.length) $b.append('<tr><td colspan="13" class="text-center text-muted">No items added</td></tr>');
+            if (!soItems.length) $b.append('<tr><td colspan="14" class="text-center text-muted">No items added</td></tr>');
             $.each(soItems, function (i, l) {
                 var a = lineAmounts(l.finalQty, storedPrice(l.price, num(l.tax), num(l.cess)), l.discount, num(l.tax), num(l.cess));
                 t.total += a.total; t.disc += a.disc; t.tax += a.tax; t.net += a.net;
@@ -696,6 +712,7 @@
                     + '<td class="text-right">' + l.discount + '%</td>'
                                         + '<td class="text-right">' + (taxMethod == 0 ? 0 : num(l.tax)) + '%</td><td class="text-right">' +                                         amt2(a.tax) + '</td>'
                                                                                 + '<td class="text-right">' + amt2(a.net) + '</td>'
+                    + '<td class="ir-col">' + ItemRemark.html(l.note, false) + '</td>'
                     + '<td><button type="button" class="btn btn-xs btn-info" onclick="editItem(' + i + ')"><i class="fa fa-pencil"></i></button> '
                     + '<button type="button" class="btn btn-xs btn-danger" onclick="removeItem(' + i + ')"><i class="fa fa-trash"></i></button></td></tr>');
             });
@@ -723,7 +740,8 @@
                     row_no: i, itbs_id: l.itbs_id, itm_id: l.itm_id, itm_name: l.name, tum_id: l.defUomId, tum_id_cust: l.tum_id,
                     no_piece: l.no_piece, length: l.length, width: l.width,
                     si_qty: l.finalQty, si_price: storedPrice(l.price, num(l.tax), num(l.cess)), si_discount_rate: l.discount,
-                    sio_price_entered: num(l.priceEntered), sio_price_tum_id: parseInt(l.priceUomId, 10), sio_price_tax_inclusive: parseInt(l.taxOn, 10)
+                    sio_price_entered: num(l.priceEntered), sio_price_tum_id: parseInt(l.priceUomId, 10), sio_price_tax_inclusive: parseInt(l.taxOn, 10),
+                    item_note: l.note || ""
                 };
             });
             return {
@@ -931,7 +949,7 @@
                             <div class="x_content" style="overflow-x: auto;">
                                 <table class="table table-striped table-bordered" id="tblSoItems">
                                     <thead>
-                                        <tr><th>#</th><th>Code</th><th>Item</th><th>UOM</th><th>Qty</th><th>Length</th><th>Final Qty</th><th>Price (Excl)</th><th>Disc</th><th>Tax %</th><th>Tax</th><th>Net</th><th></th></tr>
+                                        <tr><th>#</th><th>Code</th><th>Item</th><th>UOM</th><th>Qty</th><th>Length</th><th>Final Qty</th><th>Price (Excl)</th><th>Disc</th><th>Tax %</th><th>Tax</th><th>Net</th><th>Remark</th><th></th></tr>
                                     </thead>
                                     <tbody></tbody>
                                 </table>

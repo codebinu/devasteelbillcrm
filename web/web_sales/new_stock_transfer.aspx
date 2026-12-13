@@ -113,7 +113,7 @@
                                     <a id="menu_toggle"><i class="fa fa-bars"></i></a>
                                 </div>
                                 <div class="col-md-6 col-xs-6">
-                                    <label style="font-weight: bold; font-size: 16px;">Stock Transfer - New Transfer</label>
+                                    <label style="font-weight: bold; font-size: 16px;">Interstock Transfer - New Transfer</label>
                                 </div>
                             </div>
                         </nav>
@@ -303,8 +303,8 @@
             function sourceId() { return parseInt($('#sourceBranch').val(), 10) || 0; }
             function targetId() { return parseInt($('#targetBranch').val(), 10) || 0; }
 
-            // An intra-state transfer (same state) carries no tax; the type is known once the target is chosen.
-            function noTax() { return taxMethod === 0 || !!(ctx && ctx.ok && !ctx.interState); }
+            // Every transfer is interstate (the server rejects the same state), so the tax is IGST unless the warehouse charges no GST.
+            function noTax() { return taxMethod === 0; }
 
             // The same line calculation as the invoice page: inclusive prices are converted to the base price, the discount applies before the tax.
             function calcLine(tax, cess, rate, qty, unitPrice) {
@@ -328,7 +328,7 @@
             // Warehouse details come from the page (tbl_branch); the transfer type comes from the server.
             function targetLabel(w) { return w.custName ? w.custName + ' (' + w.name + ')' : w.name; }
 
-            // The source warehouse (and its customer account) is never offered as a target.
+            // Only warehouses of a different state are offered: the source warehouse's state (and its customer account) is excluded.
             function fillTargets(s) {
                 var sel = $('#targetBranch').empty();
                 if (!s) { sel.append($('<option></option>').val('').text('-- Select the source warehouse first --')).prop('disabled', true); return; }
@@ -336,8 +336,12 @@
                 var src = warehouses[s];
                 $.each(warehouseList, function (i, w) {
                     if (w.branchId === s || (src && src.custId > 0 && w.custId === src.custId)) return;
+                    if (!src || !src.stateId || !w.stateId || w.stateId === src.stateId) return;
                     sel.append($('<option></option>').val(w.branchId).text(targetLabel(w)));
                 });
+                if (sel.children().length < 2) {
+                    sel.empty().append($('<option></option>').val('').text(src && src.stateId ? '-- No warehouse in another state --' : '-- Source warehouse state is not set --'));
+                }
                 sel.prop('disabled', sel.children().length < 2);
             }
 
@@ -549,16 +553,6 @@
                 var t = recalc();
                 if (t.selected + t.invalid === 0) { showMessage('warning', 'Select at least one item to transfer.'); return false; }
                 if (t.invalid > 0) { showMessage('danger', 'Enter a transfer quantity up to the reserved and available stock, and a valid unit price for every selected item.'); return false; }
-                // The save procedure accepts a batch once per transfer.
-                var seen = {}, dup = false;
-                $('#transferItems tr.tr-row').each(function () {
-                    var tr = $(this);
-                    if (!tr.find('.row-check').prop('checked')) return;
-                    var b = tr.attr('data-batch');
-                    if (seen[b]) { dup = true; tr.addClass('row-error'); }
-                    seen[b] = true;
-                });
-                if (dup) { showMessage('danger', 'The same batch is selected for more than one sales order item. A batch can be transferred only once in a stock transfer - select it for one sales order item and transfer the rest in a separate transfer.'); return false; }
                 return true;
             }
 
@@ -663,7 +657,7 @@
             // The final save: the server validates the selection again and calls the save procedure (StockTransferSaveGateway).
             $('#btnSave').on('click', function () {
                 if (saving || finished || !review) return;
-                bootbox.confirm('Save this stock transfer? The stock moves from ' + review.context.source.name + ' to ' + review.context.target.name + ', valued at the batch cost.', function (ok) {
+                bootbox.confirm('Save this interstock transfer? The stock moves from ' + review.context.source.name + ' to ' + review.context.target.name + ', valued at the batch cost.', function (ok) {
                     if (!ok || saving || finished) return;
                     saving = true;
                     $('#btnSave').prop('disabled', true);
@@ -675,7 +669,7 @@
                             finished = true;
                             $('#btnSave').prop('disabled', true);
                             $('#btnBack').html('<i class="fa fa-plus"></i> New Transfer');
-                            showMessage('success', r.message || 'The stock transfer was saved.');
+                            showMessage('success', r.message || 'The interstock transfer was saved.');
                             return;
                         }
                         $('#btnSave').prop('disabled', false);
@@ -684,7 +678,7 @@
                         Unloading();
                         saving = false;
                         $('#btnSave').prop('disabled', false);
-                        showMessage('danger', 'The transfer could not be saved. Check the stock transfer report before trying again.');
+                        showMessage('danger', 'The transfer could not be saved. Check the interstock transfer report before trying again.');
                     });
                 });
             });

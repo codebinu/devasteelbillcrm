@@ -800,7 +800,7 @@ public static class BatchTrace
         var coveredInvoices = new HashSet<int>(inv.Rows.Cast<DataRow>().Select(r => I(r["sm_id"])));
         var coveredProd = new HashSet<int>(itpmIds);
         var otherList = new List<object>();
-        string[] otherNames = { "", "Sale", "Purchase", "Sales Return", "Purchase Return", "Withdrawal", "Deposit", "Debit Note", "Stock Transfer", "Income", "Expense", "Manual Item Edit", "Item Conversion" };
+        string[] otherNames = { "", "Sale", "Purchase", "Sales Return", "Purchase Return", "Withdrawal", "Deposit", "Debit Note", "Interstock Transfer", "Income", "Expense", "Manual Item Edit", "Item Conversion" };
         foreach (DataRow r in led.Rows)
         {
             int type = I(r["action_type"]), refId = I(r["action_ref_id"]);

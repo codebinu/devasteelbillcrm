@@ -9,6 +9,7 @@
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
+    <script type="text/javascript" src="../js/item-remark.js"></script>
 
     <link href="../css/bootstrap/bootstrap.min.css" rel="stylesheet" />
     <link href="../css/font-awesome/css/font-awesome.min.css" rel="stylesheet" />
@@ -374,6 +375,34 @@
             }
 
             $('#tabNotes').on('click', '#retryRemarks', loadRemarks);
+
+            // Item remarks of the Sales Order Items tab are saved on their own, without touching the rest of the order.
+            ItemRemark.card({
+                table: '#tblSoViewItems',
+                line: function ($tr) { return $tr.children('td').eq(0).text(); },
+                name: function ($tr) { return ItemRemark.nameOf($tr.children('td').eq(2)); },
+                spec: function ($tr) {
+                    var c = $tr.children('td'), size = $.trim(c.eq(4).text());
+                    return $.grep([$.trim(c.eq(5).text()), 'Qty ' + $.trim(c.eq(3).text()), size ? 'Length ' + size : '', 'Final ' + $.trim(c.eq(6).text()) + ' ' + $.trim(c.eq(7).text())], Boolean).join(' \u00b7 ');
+                }
+            });
+            ItemRemark.attach({
+                title: function ($b) { return $.trim($b.closest('tr').find('td:eq(2)').text()); },
+                save: function ($b, text, done) {
+                    $.ajax({
+                        type: 'POST',
+                        url: 'view_sales_order.aspx/SaveItemRemark',
+                        data: JSON.stringify({ smoId: parseInt($('#tabReserved').attr('data-order-id'), 10), sioId: parseInt($b.closest('tr').attr('data-sio-id'), 10), remark: text }),
+                        contentType: 'application/json; charset=utf-8',
+                        dataType: 'json',
+                        success: function (response) {
+                            var d = response.d;
+                            done(d && d.ok ? null : ((d && d.message) || 'Unable to save the remark. Please try again.'));
+                        },
+                        error: function () { done('Unable to save the remark. Please try again.'); }
+                    });
+                }
+            });
             $('#tabNotes').on('click', '#saveRemarks', function () {
                 var button = $(this);
                 button.prop('disabled', true);
@@ -2394,7 +2423,7 @@
                                     <div class="tab-content">
                                         <div class="tab-pane active" id="tabItems">
                                             <div style="overflow-x: auto;">
-                                                <table class="table table-striped jambo_table table-bordered">
+                                                <table class="table table-striped jambo_table table-bordered" id="tblSoViewItems">
                                                     <thead style="background-color: #f1eeee; color: #525252">
                                                         <tr>
                                                             <th>Sl. No.</th>
@@ -2409,12 +2438,13 @@
                                                             <th style="text-align: right;">Discount</th>
                                                             <th style="text-align: right;">Tax / GST</th>
                                                             <th style="text-align: right;">Line Total</th>
+                                                            <th>Remark</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
                                                         <asp:Repeater ID="rptItems" runat="server">
                                                             <ItemTemplate>
-                                                                <tr>
+                                                                <tr data-sio-id="<%# Eval("sio_id") %>">
                                                                     <td><%# Eval("sl") %></td>
                                                                     <td><%# Enc(Eval("itm_code")) %></td>
                                                                     <td><%# Enc(Eval("itm_name")) %></td>
@@ -2427,11 +2457,12 @@
                                                                     <td style="text-align: right;"><%# Money(Eval("sio_discount_amount")) %> (<%# Pct(Eval("sio_discount_rate")) %>%)</td>
                                                                     <td style="text-align: right;"><%# Money(Eval("sio_tax_amount")) %> (<%# Pct(Eval("sio_item_tax")) %>%)</td>
                                                                     <td style="text-align: right;"><b><%# Money(Eval("sio_net_amount")) %></b></td>
+                                                                    <td class="ir-col"><%# ItemRemark.Slot(Eval("sio_item_note"), RemarksReadOnly) %></td>
                                                                 </tr>
                                                             </ItemTemplate>
                                                         </asp:Repeater>
                                                         <% if (ItemCount == 0) { %>
-                                                        <tr><td colspan="12" style="text-align: center">No items found for this sales order.</td></tr>
+                                                        <tr><td colspan="13" style="text-align: center">No items found for this sales order.</td></tr>
                                                         <% } else { %>
                                                         <tr style="font-weight: bold; background: #f9f9f9;">
                                                             <td colspan="3" style="text-align: right;">Total</td>
@@ -2441,6 +2472,7 @@
                                                             <td style="text-align: right;"><%= Money(ItemsDiscount) %></td>
                                                             <td style="text-align: right;"><%= Money(ItemsTax) %></td>
                                                             <td style="text-align: right;"><%= Money(ItemsNet) %></td>
+                                                            <td></td>
                                                         </tr>
                                                         <% } %>
                                                     </tbody>
@@ -2592,7 +2624,7 @@
                                                 <% if (TransferHint != "") { %><span class="text-muted" style="line-height: 34px; margin-left: 8px;"><%= Enc(TransferHint) %></span><% } %>
                                             </div>
                                             <% if (Transfers.Count == 0) { %>
-                                            <div class="tab-empty">No stock transfers have been made for this sales order.</div>
+                                            <div class="tab-empty">No interstock transfers have been made for this sales order.</div>
                                             <% } else { %>
                                             <div style="overflow-x: auto;">
                                                 <table class="table table-striped jambo_table table-bordered" id="transferList">

@@ -5,7 +5,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head id="Head1" runat="server">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <title>Print Stock Transfer  | Invoice Me</title>
+    <title>Print Interstock Transfer | Invoice Me</title>
 
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
@@ -139,7 +139,7 @@
                             <div class="nav toggle" style="padding: 5px;">
                                 <a id="menu_toggle"><i class="fa fa-bars"></i></a>
                             </div>
-                            <label style="font-weight: 400; font-size: 14px;">Stock Transfer</label>
+                            <label style="font-weight: 400; font-size: 14px;">Interstock Transfer</label>
 
                         </div>
 
@@ -155,7 +155,7 @@
                    <div class="form-group" id="btn_btn">
                                         <div class="col-md-12 col-sm-12 col-xs-12">
                                            
-                                            <div onclick="javascript:print_st();" style="margin-bottom:20px" class="btn btn-success">Print Stock Transfer</div>
+                                            <div onclick="javascript:print_st();" style="margin-bottom:20px" class="btn btn-success">Print Interstock Transfer</div>
 
                                         </div>
                                     </div>

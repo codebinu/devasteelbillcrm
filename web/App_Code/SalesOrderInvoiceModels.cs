@@ -30,6 +30,8 @@ public class SalesOrderInvoiceLineRequest
 {
     public int sioId { get; set; }
     public decimal qty { get; set; }
+    // Remark of the invoice line. null takes the remark of the order line; an empty text means no remark.
+    public string note { get; set; }
 }
 
 public class SalesOrderInvoiceResult
@@ -44,7 +46,7 @@ public class SalesOrderInvoiceResult
 public class SalesOrderInvoiceLine
 {
     public int SioId, RowNo, ItmId, ItbsId;
-    public string Name, Code, Uom;
+    public string Name, Code, Uom, Note;
     public decimal Ordered, Invoiced, Remaining, Reserved;
     public decimal Price, OrgPrice, DiscountRate, TaxPercent, CessPercent;
     public decimal MaxQty, InvoiceableQty;

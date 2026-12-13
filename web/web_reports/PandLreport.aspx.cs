@@ -209,7 +209,7 @@ CASE
     WHEN tr.action_type = 5 THEN 'WITHDRAWAL'
     WHEN tr.action_type = 6 THEN 'DEPOSIT'
     WHEN tr.action_type = 7 THEN 'DEBIT NOTE'
-    WHEN tr.action_type = 8 THEN 'STOCK TRANSFER'
+    WHEN tr.action_type = 8 THEN 'INTERSTOCK TRANSFER'
     WHEN tr.action_type = 9 THEN 'INCOME'
     WHEN tr.action_type = 10 THEN 'EXPENSE'
     WHEN tr.action_type = 11 THEN 'MANUAL ITEM EDIT'

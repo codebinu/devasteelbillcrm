@@ -30,6 +30,8 @@ public class SalesOrderEditLine
     public int priceUomId;
     public int priceTaxInclusive;
     public decimal discountRate;
+    // Optional item remark. null leaves the saved remark as it is; an empty text clears it.
+    public string note;
 }
 
 // The price of a saved line as it was entered. Lines saved before the entry was kept (the columns are NULL) show sio_price
@@ -294,7 +296,7 @@ public static class SalesOrderEdit
             foreach (string c in new[] { "smo_delivery_status", "smo_netamount", "smo_specialnote", "smo_payment_type", "smo_order_type" })
                 if (m.Columns.Contains(c)) sb.Append(c).Append('=').Append(Convert.ToString(m.Rows[0][c])).Append('|');
         foreach (DataRow r in l.Rows)
-            foreach (string c in new[] { "sio_id", "sio_finalqty", "sio_price", "sio_price_entered", "sio_price_tum_id", "sio_price_tax_inclusive", "sio_discount_rate", "sio_no_piece", "tum_id_cust", "sio_length_cust_fraction", "sio_width_cust_fraction" })
+            foreach (string c in new[] { "sio_id", "sio_finalqty", "sio_price", "sio_price_entered", "sio_price_tum_id", "sio_price_tax_inclusive", "sio_discount_rate", "sio_no_piece", "tum_id_cust", "sio_length_cust_fraction", "sio_width_cust_fraction", "sio_item_note" })
                 if (l.Columns.Contains(c)) sb.Append(c).Append('=').Append(Convert.ToString(r[c])).Append('|');
         using (var sha = SHA1.Create())
             return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()))).Replace("-", "");
@@ -399,6 +401,7 @@ public static class SalesOrderEdit
             decimal sTotal = 0, sDisc = 0, sNet = 0, sTaxable = 0, sTax = 0;
             bool anyLineChanged = false;
             var lineUpdates = new List<KeyValuePair<int, SetList>>();
+            var noteUpdates = new Dictionary<int, string>();
             var removed = new List<int>();
             var keptItems = new HashSet<int>();
 
@@ -413,6 +416,14 @@ public static class SalesOrderEdit
                     continue;
                 }
                 keptItems.Add(I(r["itbs_id"]));
+                if (s.note != null && lines.Columns.Contains("sio_item_note"))
+                {
+                    string newNote = ItemRemark.Clean(s.note);
+                    if (ItemRemark.TooLong(newNote))
+                        throw new EditException("A remark can have at most " + ItemRemark.MaxLength + " characters.");
+                    if (newNote != ItemRemark.Clean(Convert.ToString(r["sio_item_note"])))
+                        noteUpdates[sioId] = newNote;
+                }
                 string name = Convert.ToString(r["itm_name"]);
                 int target = I(r["tum_id"]);
 
@@ -539,6 +550,8 @@ public static class SalesOrderEdit
                         throw new EditException(name + ": enter a valid price.");
                     if (s.discountRate < 0 || s.discountRate > 100)
                         throw new EditException(name + ": discount must be between 0 and 100.");
+                    if (ItemRemark.TooLong(ItemRemark.Clean(s.note)))
+                        throw new EditException("A remark can have at most " + ItemRemark.MaxLength + " characters.");
                     int target = I(d["itsv_uom_sales"]);
                     if (target <= 0)
                         throw new EditException("Sales unit of measure is not configured for " + name + ".");
@@ -597,7 +610,8 @@ public static class SalesOrderEdit
                         { "sio_item_igst", taxMethod == 2 && !sameState ? rate : 0m },
                         { "sio_item_utgst", 0m },
                         { "itm_commision", comm }, { "itm_commisionamt", Rnd((taxMethod == 0 ? netBase : netAmt) * comm / 100m, acc) },
-                        { "sio_foc", 0 }, { "sio_approval_status", 0 }, { "sio_itm_type", 0 }, { "ofr_id", 0 }, { "ofritm_id", 0 }
+                        { "sio_foc", 0 }, { "sio_approval_status", 0 }, { "sio_itm_type", 0 }, { "ofr_id", 0 }, { "ofritm_id", 0 },
+                        { "sio_item_note", ItemRemark.Clean(s.note) }
                     };
                     inserts.Add(v);
                     sTotal += total; sDisc += disc; sTax += tax; sNet += net; sTaxable += net - tax;
@@ -623,7 +637,7 @@ public static class SalesOrderEdit
                 head.Add("smo_roundoff", 0m);
                 head.Add("smo_discount_rate", (sTaxable + sDisc) == 0 ? 0m : Rnd(sDisc * 100m / (sTaxable + sDisc), acc));
             }
-            if (head.Sets.Count == 0 && lineUpdates.Count == 0)
+            if (head.Sets.Count == 0 && lineUpdates.Count == 0 && noteUpdates.Count == 0)
             {
                 db.RollBackTransaction();
                 started = false;
@@ -639,6 +653,11 @@ public static class SalesOrderEdit
                 ps.Add(new MySqlParameter("@sio", u.Key));
                 ps.Add(new MySqlParameter("@smo", req.smoId));
                 db.ExecuteQueryForTransaction("update tbl_sales_items_order set " + string.Join(",", u.Value.Sets) + " where sio_id=@sio and smo_id=@smo", ps.ToArray());
+            }
+            foreach (var n in noteUpdates)
+            {
+                db.ExecuteQueryForTransaction("update tbl_sales_items_order set sio_item_note=@n where sio_id=@sio and smo_id=@smo",
+                    new MySqlParameter[] { new MySqlParameter("@n", (object)n.Value ?? DBNull.Value), new MySqlParameter("@sio", n.Key), new MySqlParameter("@smo", req.smoId) });
             }
             foreach (int sioId in removed)
             {

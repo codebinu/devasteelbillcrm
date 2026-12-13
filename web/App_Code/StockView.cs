@@ -539,7 +539,7 @@ public static class StockView
             case 2: return interStock ? "Interstock Transfer In" : "Purchase Receipt";
             case 3: return "Sales Return";
             case 4: return "Purchase Return";
-            case 8: return "Stock Transfer";
+            case 8: return "Interstock Transfer";
             case 11: return "Stock Adjustment";
             case 12: return "Production / Conversion";
             default: return "Other";

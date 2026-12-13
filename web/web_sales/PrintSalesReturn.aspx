@@ -1,745 +1,158 @@
-﻿<%@ Page Language="C#" AutoEventWireup="true" CodeFile="PrintSalesReturn.aspx.cs" Inherits="web_sales_PrintSalesReturn" %>
+<%@ Page Language="C#" AutoEventWireup="true" CodeFile="PrintSalesReturn.aspx.cs" Inherits="web_sales_PrintSalesReturn" %>
+<%@ Import Namespace="System.Linq" %>
 
 <!DOCTYPE html>
 
 <html xmlns="http://www.w3.org/1999/xhtml">
-
-<head id="Head1" runat="server">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <title>Invoice Me</title>
-    <script src="../js/common.js" type="text/javascript"></script>
-    <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
-    <script type="text/javascript" src="../js/jquery.cookie.js"></script>
-    <!-- Bootstrap -->
-    <link href="../css/bootstrap/bootstrap.min.css" rel="stylesheet" />
-    <!-- Font Awesome -->
-    <link href="../css/font-awesome/css/font-awesome.min.css" rel="stylesheet" />
-    <!-- NProgress -->
-    <link href="../css/bootstrap/nprogress.css" rel="stylesheet" />
-    <!-- Custom Theme Style -->
-    <link href="../css/bootstrap/custom.min.css" rel="stylesheet" />
-    <!--My Styles-->
-    <link href="../css/bootstrap/mystyle.css" type="text/css" rel="stylesheet" />
-
-    <style media="print">
-        @page {
-            size: auto;
-            margin: 0;
-        }
-
-        thead {
-            display: table-header-group;
-        }
-
-        #header, #footer {
-            display: none;
-        }
-
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><%= Doc != null ? "Sales Return " + Doc.number : "Sales Return" %></title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #eef0f3; font-family: Arial, Helvetica, sans-serif; font-size: 13px; color: #111; }
+        .toolbar { max-width: 210mm; margin: 12px auto 0; display: flex; gap: 8px; }
+        .toolbar a, .toolbar button { padding: 7px 16px; border: 1px solid #1e7e34; background: #28a745; color: #fff; border-radius: 3px; font-size: 13px; cursor: pointer; text-decoration: none; }
+        .toolbar a.secondary { background: #fff; color: #333; border-color: #bbb; }
+        .sheet { position: relative; width: 210mm; min-height: 270mm; margin: 12px auto 24px; background: #fff; padding: 12mm 12mm 10mm; border: 1px solid #d5d9de; }
+        .doc-title { text-align: center; font-size: 24px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; margin: 0 0 4px; }
+        .doc-sub { text-align: center; color: #555; margin-bottom: 14px; font-size: 12px; }
+        .meta { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+        .meta td { border: 1px solid #333; padding: 5px 8px; width: 25%; }
+        .meta td b { display: block; font-size: 10px; text-transform: uppercase; color: #555; font-weight: normal; }
+        .parties { display: flex; gap: 12px; margin-bottom: 14px; }
+        .party { flex: 1; border: 1px solid #333; padding: 8px 10px; min-height: 90px; }
+        .party h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; color: #555; font-weight: normal; }
+        .party .nm { font-size: 14px; font-weight: bold; margin-bottom: 3px; }
+        table.items { width: 100%; border-collapse: collapse; }
+        table.items th, table.items td { border: 1px solid #333; padding: 5px 6px; vertical-align: top; }
+        table.items th { background: #f0f0f0; text-align: left; font-size: 11px; }
+        table.items .num { text-align: right; white-space: nowrap; }
+        table.items .code { display: block; font-size: 11px; color: #555; }
+        table.items tfoot td { font-weight: bold; background: #fafafa; }
+        .totals { width: 70mm; margin: 12px 0 0 auto; border-collapse: collapse; }
+        .totals td { border: 1px solid #333; padding: 5px 8px; }
+        .totals td.num { text-align: right; white-space: nowrap; }
+        .totals tr.grand td { font-weight: bold; font-size: 14px; background: #f0f0f0; }
+        .note { margin: 12px 0; font-size: 12px; color: #333; }
+        .sign { display: flex; gap: 12px; margin-top: 60px; }
+        .sign div { flex: 1; border-top: 1px solid #333; padding-top: 4px; text-align: center; font-size: 12px; }
+        .stamp { position: absolute; top: 90mm; left: 50%; transform: translateX(-50%) rotate(-20deg); font-size: 70px; font-weight: bold; letter-spacing: 6px; color: rgba(200, 0, 0, .18); border: 6px solid rgba(200, 0, 0, .18); padding: 0 24px; pointer-events: none; }
+        .err { max-width: 210mm; margin: 40px auto; padding: 20px; background: #fff; border: 1px solid #d9534f; color: #b52b27; text-align: center; }
         @media print {
-            #header, #footer {
-                position: fixed;
-                display: block;
-                top: 0;
-            }
-
-            #footer {
-                bottom: 0;
-            }
+            body { background: #fff; }
+            .toolbar { display: none; }
+            .sheet { margin: 0; border: 0; width: auto; min-height: 0; padding: 0; }
+            @page { size: A4; margin: 12mm; }
         }
     </style>
-
-    <script type="text/javascript">
-
-        $(document).ready(function () {
-            $("#slPrintType").val(-1);
-
-            $("#spanPrintType").text("");
-
-            showReturnReceipt();
-
-
-        });
-
-        function sendPdfmail(returnNo) {
-            //var jSon = JSON.stringify({ htm: $("#divReceiptDetails").html() });
-            //,'mailid': 'fredpjoseph@yahoo.com'
-            //billreceipt.aspx/SendPDFAttchedMail
-
-            //alert(jSon);
-            $.ajax({
-                type: "POST",
-                url: "../wm/sendpdfmail.asmx/sendmail",
-                data: "{'returnNo':'" + returnNo + "','email':'testp7741@gmail.com'}",
-                contentType: "application/json; charset=utf-8",
-                datatype: "json",
-                success: function (msg) {
-                    //alert(msg.d)
-                },
-                error: function (xhr, status) {
-                    alert(status);
-                }
-
-            });
-        }
-
-        function showReturnReceipt() {
-            var returnNo = getQueryString("returnId");
-            // alert(returnNo);
-            if (!returnNo || returnNo == "" || returnNo == 0) {
-                location.href = "../login.aspx";
-                return false;
-            }
-
-            loading();
-            $.ajax({
-                type: "POST",
-                url: "PrintSalesReturn.aspx/showReturnReceipt",
-                data: "{'returnNo':'" + returnNo + "'}",
-                contentType: "application/json; charset=utf-8",
-                datatype: "json",
-                success: function (msg) {
-
-                    var htm = "";
-                    //showing div
-                    $("#divReceiptDetails").show();
-                    Unloading();
-                    // console.log(msg.d);
-                    var obj = JSON.parse(msg.d);
-                    // console.log(obj);
-                    // setting order details
-
-                    // adding order items
-                    var sl_no = 0;
-                    var cgstAmt = 0;
-                    var sgstAmt = 0;
-                    var igstAmt = 0;
-                    $.each(obj.items, function (i, row) {
-                        htm = "";
-                        if (sl_no % 43 == 0 && sl_no != 0) {
-
-                            htm += "<tr><td colspan='17' style='text-align:right; font-weight:bold;'></br></br>Continue...</br></br></td></tr>";
-                            htm += "<tr><td colspan='17' style='text-align:left; font-weight:bold;border-left:1px solid #fff;border-right:1px solid #fff;padding-top:30px;'>";
-                            if ($("#slPrintType").val() == 1) {
-                                htm += '<div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">Tax Invoice <span style="float: right; font-weight: normal; font-size: 12px;" id="spanPrintType">(DUPLICATE FOR TRANSPORTER)</span> </div>';
-                            } else if ($("#slPrintType").val() == 2) {
-                                htm += '<div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">Tax Invoice <span style="float: right; font-weight: normal; font-size: 12px;" id="spanPrintType">(ORIGINAL FOR RECIPIENT)</span> </div>';
-                            } else if ($("#slPrintType").val() == 3) {
-                                htm += '<div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">Tax Invoice <span style="float: right; font-weight: normal; font-size: 12px;" id="spanPrintType">(TRIPLICATE FOR SUPPLIER)</span> </div>';
-                            } else {
-                                htm += '<div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">Tax Invoice </div>';
-                            }
-
-
-                            var style = "style=display:block";
-                            var styleEmail = "";
-                            htm += '<div style="width: 100%; border: 1px solid #73879c;">';
-                            htm += '<div style="width: 100%; float: left;">';
-                            htm += '<div style="width: 50%; min-height: 160px; float: left; padding: 10px; border-right: 1px solid #73879c; border-bottom: 1px solid #73879c;">';
-                            var branchdata = obj.branch[0].branch_invoice_address;
-                            htm += '' + branchdata + ''
-
-                            htm += '</div>';
-                            htm += '<div style="width: 50%; min-height: 160px; float: left; padding: 10px; border-bottom: 1px solid #73879c;">';
-                            htm += '<div>Name & Address of Customer</div>';
-                            htm += '<div>';
-                            htm += '<label for="" id="" style="margin-bottom: 0px; font-size: 15px;">' + obj.order[0].cust_name + '</label>';
-                            htm += '</div>';
-                            htm += '<div id="">' + obj.order[0].address + '</div>';
-                            htm += '<div id="">' + obj.order[0].city + '</div>';
-                            htm += '<div id="">State : ' + obj.order[0].state_name + '</div>';
-
-                       
-
-
-                            if (obj.order[0].email == "" || obj.order[0].email == null || obj.order[0].email == 'null') {
-                                styleEmail = "display:none";
-                            }
-                            htm += ' <div style="float: left;"><span id="" style="margin-right:5px;' + styleEmail + '">Email:' + obj.order[0].email + '</span>';
-
-                            if (obj.order[0].phone == "" || obj.order[0].phone == null || obj.order[0].phone == 'null') {
-                                style = "style=display:none";
-                            }
-                            htm += '<span ' + style + '><label>Mobile No</label>:' + obj.order[0].phone + '</span></div>';
-
-                            if (obj.order[0].gst != "" && obj.order[0].gst != "null" && obj.order[0].gst != null) {
-                                htm += ' <div id="" style="float: right; font-weight: bold;">GSTIN/UINL:' + obj.order[0].gst + '</div>';
-                            }
-                            else {
-
-                                htm += ' <div id="" style="float: right; font-weight: bold;">GSTIN/UINL: UNREGISTERED</div>';
-                            }
-
-
-                            htm += ' </div>';
-                            htm += ' </div>';
-                            htm += ' <div style="clear: both;"></div>';
-                            htm += ' <div style="float: left; width: 50%; border-left: none; border-right: 1px solid #73879c; padding: 10px;">';
-                            htm += ' <table style="width: 100%;">';
-                            htm += ' <tr>';
-                            htm += '<td style="font-weight: bold;">Invoice No&nbsp &nbsp&nbsp&nbsp:';
-                            if (obj.order[0].invoiceNum != null || obj.order[0].invoiceNum != 'null' || obj.order[0].invoiceNum == "") {
-                                htm += ' <label id="" style="font-size: 15px;">' + obj.order[0].invoiceNum + '</label>';
-                            }
-                            else {
-                                htm += ' <label id="" style="font-size: 15px;">' + obj.order[0].invoiceNum + '</label>';
-                            }
-
-                            htm += ' <label id="" style="font-size: 15px;">' + obj.order[0].sm_refno + '</label>';
-                            htm += ' </td>';
-                            htm += ' <td style="font-weight: bold;">Date:';
-                            htm += ' <label id="" style="font-size: 15px;">' + obj.order[0].sm_date + '</label>';
-                            htm += ' </td>';
-                            htm += ' </tr>';
-                            htm += ' <tr>';
-                            htm += '<td>&nbsp</td>';
-                            htm += '</tr>';
-                            htm += ' <tr>';
-                            htm += ' <td style="font-weight: bold">Delivery Note:';
-                            htm += ' </td>';
-                            htm += ' <td style="font-weight: bold">Returned By:';
-                            htm += ' <label id="" style="font-size: 15px;">' + obj.order[0].staff_name + '</label>';
-                            htm += ' </td>';
-                            htm += ' </tr>';
-                            htm += '</table>';
-                            htm += '</div>';
-                            htm += '<div style="float: left; width: 50%; border-left: none; padding: 10px;">';
-                            htm += '<table style="width: 100%;">';
-                            htm += '<tr>';
-                            htm += ' <td colspan="2" style="font-weight: bold; font-size: 15px; text-transform: uppercase;">Terms of Delivery<br />';
-                            htm += '</td>';
-
-                            htm += '</tr>';
-                            htm += '</table>';
-                            htm += '</div>';
-                            htm += '<div style="clear: both;"></div>';
-                            htm += '</div>';
-                            htm += '<div style="clear: both;"></div>';
-
-                            htm += '<tr>';
-                            htm += '<td class="tablefonthead" style="font-weight: bold; font-size: 12px; text-align: center;">Sl No</td>';
-                            htm += '<td class="tablefonthead" style="font-weight: bold; font-size: 12px; text-align: center;">HSN SAC</td>';
-                            htm += '<td class="tablefonthead" style="font-weight: bold; font-size: 12px; text-align: center;">Description of Goods</td>';
-                            htm += '<td class="tablefonthead" style="font-weight: bold; font-size: 12px; text-align: center;">Qty</td>';
-                            htm += '<td class="tablefonthead" style="font-weight: bold; font-size: 12px; text-align: center;">FOC</td>';
-                            htm += '<td class="tablefonthead" style="font-weight: bold; font-size: 12px; text-align: center;">Price</td>';
-                            htm += '<td class="tablefonthead" style="font-weight: bold; font-size: 12px; text-align: center;">Amt</td>';
-                            htm += '<td class="" style="text-align: center; font-size: 12px;"><span style="font-weight: bold;">Disc</span>';
-                            htm += '<table cellspacing="0" cellpadding="0" width="100%">';
-                            htm += '<tbody>';
-                            htm += '<tr>';
-                            htm += '<td class="tablefonthead bordertopbot" style="width: 50%;">%</td>';
-                            htm += '<td class="tablefonthead bodertopleft">Amt</td>';
-                            htm += '</tr>';
-                            htm += '</tbody>';
-                            htm += '</table>';
-                            htm += '</td>';
-                            htm += '<td class="tablefonthead" style="font-weight: bold; font-size: 12px; width: 60px; text-align: center;">Taxable Value</td>';
-                            htm += '<td class="" style="text-align: center; font-size: 12px;"><span style="font-weight: bold;">CGST</span>';
-                            htm += '<table cellspacing="0" cellpadding="0" width="100%">';
-                            htm += '<tbody>';
-                            htm += '<tr>';
-                            htm += '<td class="tablefonthead bordertopbot" style="width: 30%;">%</td>';
-                            htm += '<td class="tablefonthead bodertopleft">Amt</td>';
-                            htm += '</tr>';
-                            htm += '</tbody>';
-                            htm += '</table>';
-                            htm += '</td>';
-                            htm += '<td class="" style="text-align: center; font-size: 12px;"><span style="font-weight: bold;">SGST</span>';
-                            htm += '<table cellspacing="0" cellpadding="0" width="100%">';
-                            htm += '<tbody>';
-                            htm += '<tr>';
-                            htm += '<td class="tablefonthead bordertopbot" style="width: 30%;">%</td>';
-                            htm += '<td class="tablefonthead bodertopleft">Amt</td>';
-                            htm += '</tr>';
-                            htm += '</tbody>';
-                            htm += '</table>';
-                            htm += '</td>';
-                            htm += '<td class="" style="text-align: center; font-size: 12px;"><span style="font-weight: bold;">IGST</span>';
-                            htm += '<table cellspacing="0" cellpadding="0" width="100%">';
-                            htm += '<tbody>';
-                            htm += '<tr>';
-                            htm += '<td class="tablefonthead bordertopbot" style="width: 30%;">%</td>';
-                            htm += '<td class="tablefonthead bodertopleft">Amt</td>';
-                            htm += '</tr>';
-                            htm += '</tbody>';
-                            htm += '</table>';
-                            htm += '</td>';
-                            htm += '<td class="tablefonthead" style="font-weight: bold; font-size: 12px; width: 70px; text-align: center">Net Amt</td>';
-                            htm += '</tr>';
-
-
-                        }
-                        sl_no++;
-              
-                        htm += '<tr style="font-size:14px;">';
-                        htm += '<td class="tablefont" style="text-align:center;">' + sl_no + '</td>';
-                        htm += '<td class="tablefont" style="text-align:left; padding-left:5px;">' + row.itm_name + '</td>';
-
-                        htm += '<td class="tablefont" style="text-align:center;">' + row.qty + '</td>';
-                        htm += '<td class="tablefont" style="text-align:center;">' + row.price + '</td>';
-                        htm += '<td class="tablefont" style="text-align:center;">' + (row.qty)*(row.price) + '</td>';
-                        htm += '<td>';
-                        htm += '<table cellspacing="0" cellpadding="0" width="100%">';
-                        htm += '<tbody>';
-                        htm += '<tr>';
-                        htm += '<td class="tablefont" style="text-align:center;border-right:1px solid #000;width:30%;">' + row.dis_rate + '</td>';
-                        htm += '<td class="tablefont" style="text-align:center;width:70%;">' + row.dis_amount + '</td>';
-                        htm += '</tr>';
-                        htm += '</tbody>';
-                        htm += '</table>';
-                        htm += '</td>';
-                        htm += '<td class="tablefont" style="text-align:center;">' + row.tax + '</td>';
-                        htm += '<td class="tablefont" style="text-align:center;">' + row.net_amount + '</td>';
-                        htm += '</tr>';
-
-                        $("#tblOrderDetailsTbody").append(htm);
-
-                    });
-                    var amuntWords = number2text(obj.order[0].net_amount);
-                    $("#spantxtAmt").text(amuntWords);
-                    var taxAmuntwords = number2text(obj.order[0].tax);
-                    $("#spantxtTax").text(taxAmuntwords);
-                    $("#lblReturnedBy").text(obj.order[0].staff_name);
-            
-                    if ((obj.branch[0].branch_declaration) != "") {
-                        $("#tblDeclaration").show();
-                        $("#divDeclaration").html(obj.branch[0].branch_declaration);
-                    }
-                    $("#lblCusId").text(obj.order[0].cust_id);
-                    $("#lblCusName").text(obj.order[0].cust_name);
-                    $("#lblAddress").text(obj.order[0].address);
-                    $("#spanCity").text(obj.order[0].city);
-                    $("#spanState").text(obj.order[0].state);
-                    if (obj.order[0].sm_roundoff == 0) {
-                        $("#tdRoundOff").hide();
-                    } else {
-                        $("#tdRoundOff").show();
-                    }
-                    if (obj.order[0].sm_roundoff < 0) {
-                        $("#lblRoundOffVal").text("(-) " + -(obj.order[0].sm_roundoff));
-                    } else {
-                        $("#lblRoundOffVal").text("(+) " + obj.order[0].sm_roundoff);
-                    }
-                    $("#txt_inv_address").html(obj.branch[0].branch_invoice_address);
-
-                    if (obj.order[0].gst != "" && obj.order[0].gst != "null" && obj.order[0].gst != null) {
-                        $("#spanGst").text("GSTIN/UINL:" + obj.order[0].gst);
-                    }
-                    else {
-
-                        $("#spanGst").text("GSTIN/UINL: UNREGISTERED");
-                    }
-
-                    if (obj.order[0].gst != null) {
-
-                    }
-                    //    $("#spanCountry").text(obj.order[0].country);
-                    if (obj.order[0].sm_payment_type == "" || obj.order[0].sm_payment_type == 0) {
-                        $("#spanPaymentMode").hide();
-                        $("#lblPaymentMode").text("");
-                    } else {
-                        $("#spanPaymentMode").show();
-                    }
-                    if (obj.order[0].sm_payment_type == 1) {
-                        $("#lblPaymentMode").text("Cash");
-                    } else if (obj.order[0].sm_payment_type == 2) {
-                        $("#lblPaymentMode").text("Credit");
-                    } else if (obj.order[0].sm_payment_type == 3) {
-                        $("#lblPaymentMode").text("Bill to bill");
-                    }
-
-                    if (obj.order[0].phone != "") {
-                        $("#spanmob").show();
-                        $("#lblMobilenum").text(obj.order[0].phone);
-                    } else {
-                        $("#spanmob").hide();
-                        $("#lblMobilenum").text("");
-                    }
-                    if (obj.order[0].email != "" && obj.order[0].email != "null" && obj.order[0].email != null) {
-                        $("#lblEmailId").show();
-                        $("#lblEmailId").text("Email:" + obj.order[0].email);
-                    } else {
-                        $("#lblEmailId").hide();
-                        $("#lblEmailId").text("");
-                    }
-                    if (obj.order[0].phone != "" && obj.order[0].phone != "null" && obj.order[0].phone != null) {
-                        $("#spanPhone").html("<label>Mobile No</label>:" + obj.order[0].phone);
-                    } else {
-                        $("#spanPhone").text("");
-                    }
-
-                    $("#spanStateCode").text(obj.order[0].state_name);
-                    if (obj.order[0].sm_refno != "") {
-                        $("#lblOrderId").text("(" + obj.order[0].sm_refno + ")");
-                    }
-
-                    if (obj.order[0].invoiceNum != "" && obj.order[0].invoiceNum != null) {
-                        $("#lblInvoiceNum").text(obj.order[0].invoiceNum);
-                    } else {
-                        $("#lblInvoiceNum").text("Not yet billed");
-                    }
-                    $("#lblOrderDate").text(obj.order[0].srm_date);
-                    $("#lblWarehouse").text(obj.branch[0].branch_name);
-                    $("#lblBillDisclosure").html(obj.branch[0].branch_bill_disclosure);
-                    $("#divBranchAddress").html(obj.branch[0].branch_address);
-                    $("#divBranchCountry").html(obj.branch[0].branch_country_name);
-                    $("#divBranchEmail").html(obj.branch[0].branch_email);
-                    $("#divRegno").html(obj.branch[0].branch_reg_id);
-                    $("#spanNetAmt").text(parseFloat(obj.order[0].net_amount));
-                    $("#lblStaffNam").text(obj.order[0].staff_name);
-                    $("#lblNetAmount").text("Rs " + obj.order[0].net_amount);
-                    $("#lblTotalAmount").text(obj.order[0].total);
-                    $("#lblTotalTaxAmount").text(obj.order[0].tax);
-                    $("#lblTotalDiscAmount").text(obj.order[0].discAmt);
-                    $("#lblTotalTaxExAmount").text(obj.order[0].taxExcluded);
-                    $("#lblTotalCgstAmount").text(cgstAmt.toFixed(2));
-                    $("#lblTotalSgstAmount").text(sgstAmt.toFixed(2));
-                    $("#lblTotalIgstAmount").text(igstAmt.toFixed(2));
-                    $("#lblNetAmt").text("Rs " + obj.order[0].net_amount);
-
-                    $("#lblPaidAmount").text(obj.order[0].total_paid);
-                    $("#lblBalanceAmount").text(obj.order[0].total_balance);
-                    $("#imgLogo").attr("src", "../logoImage/" + obj.branch[0].branch_image);
-                    //  sendPdfmail(returnNo);
-                },
-                error: function (xhr, status) {
-                    Unloading();
-                    alert("Internet Problem..!");
-                    return false;
-                }
-
-            });
-        }
-
-
-        function printReceipt() {
-            $("#divBack").hide();
-            $("#divPrint").hide();
-            $("#divPayment").hide();
-            $("#slPrintType").hide();
-
-            $("#divPaymentDetails").hide();
-            $("#divReturnDetails").hide();
-            $("#lblOrderId").hide();
-            window.print();
-            $("#divBack").show();
-            $("#divPrint").show();
-            $("#divPayment").show();
-            $("#divPaymentDetails").show();
-            $("#divReturnDetails").show();
-            $("#lblOrderId").show();
-            $("#slPrintType").show();
-        }
-
-        function backPressed() {
-            window.history.back();
-
-        }
-
-        //Start function for converting amount to words
-        function number2text(value) {
-            var fraction = Math.round(frac(value) * 100);
-            var f_text = "";
-
-            if (fraction > 0) {
-                f_text = "AND " + convert_number(fraction) + " PAISE";
-            }
-
-            return convert_number(value) + " RUPEE " + f_text + " ONLY";
-        }
-
-        function frac(f) {
-            return f % 1;
-        }
-
-        function convert_number(number) {
-            if ((number < 0) || (number > 999999999)) {
-                return "NUMBER OUT OF RANGE!";
-            }
-            var Gn = Math.floor(number / 10000000);  /* Crore */
-            number -= Gn * 10000000;
-            var kn = Math.floor(number / 100000);     /* lakhs */
-            number -= kn * 100000;
-            var Hn = Math.floor(number / 1000);      /* thousand */
-            number -= Hn * 1000;
-            var Dn = Math.floor(number / 100);       /* Tens (deca) */
-            number = number % 100;               /* Ones */
-            var tn = Math.floor(number / 10);
-            var one = Math.floor(number % 10);
-            var res = "";
-
-            if (Gn > 0) {
-                res += (convert_number(Gn) + " CRORE");
-            }
-            if (kn > 0) {
-                res += (((res == "") ? "" : " ") +
-                convert_number(kn) + " LAKH");
-            }
-            if (Hn > 0) {
-                res += (((res == "") ? "" : " ") +
-                    convert_number(Hn) + " THOUSAND");
-            }
-
-            if (Dn) {
-                res += (((res == "") ? "" : " ") +
-                    convert_number(Dn) + " HUNDRED");
-            }
-
-
-            var ones = Array("", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN", "EIGHTEEN", "NINETEEN");
-            var tens = Array("", "", "TWENTY", "THIRTY", "FOURTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY");
-
-            if (tn > 0 || one > 0) {
-                if (!(res == "")) {
-                    res += " AND ";
-                }
-                if (tn < 2) {
-                    res += ones[tn * 10 + one];
-                }
-                else {
-
-                    res += tens[tn];
-                    if (one > 0) {
-                        res += ("-" + ones[one]);
-                    }
-                }
-            }
-
-            if (res == "") {
-                res = "zero";
-            }
-            return res;
-        }
-
-        //Stop function for converting amount to words
-
-        function changePrintType() {
-            if ($("#slPrintType").val() == 1) {
-                $("#spanPrintType").text("(DUPLICATE FOR TRANSPORTER)");
-            } else if ($("#slPrintType").val() == 2) {
-                $("#spanPrintType").text("(ORIGINAL FOR RECIPIENT)");
-            } else if ($("#slPrintType").val() == 3) {
-                $("#spanPrintType").text("(TRIPLICATE FOR SUPPLIER)");
-            } else {
-                $("#spanPrintType").text("");
-            }
-
-        }
-    </script>
-    <style type="text/css">
-        body {
-            background: #ffffff;
-        }
-    </style>
-
 </head>
-
 <body>
+    <% if (ErrorMessage != "") { %>
+    <div class="err"><%= Enc(ErrorMessage) %><br /><br /><a href="list_salesreturns.aspx">Back to Sales Returns</a></div>
+    <% } else { %>
+    <div class="toolbar">
+        <button type="button" onclick="window.print();">Print Sales Return</button>
+        <a class="secondary" href="manage_salesreturns.aspx?returnId=<%= Enc(Request.QueryString["id"]) %>">Back to the return</a>
+        <a class="secondary" href="list_salesreturns.aspx">Sales returns</a>
+    </div>
+    <div class="sheet">
+        <% if (Doc.cancelled) { %><div class="stamp">CANCELLED</div><% } %>
+        <h1 class="doc-title">Sales Return</h1>
+        <div class="doc-sub">Credit note: goods returned by the customer</div>
 
-    <form id="form1" runat="server">
+        <table class="meta">
+            <tr>
+                <td><b>Return No.</b><%= Enc(Doc.number) %></td>
+                <td><b>Return Date</b><%= Enc(Doc.date) %></td>
+                <td><b>Against Invoice</b><%= Doc.invoiceNumber != "" ? Enc(Doc.invoiceNumber) : "-" %></td>
+                <td><b>Invoice Date</b><%= Doc.invoiceDate != "" ? Enc(Doc.invoiceDate) : "-" %></td>
+            </tr>
+            <tr>
+                <td><b>Status</b><%= Enc(Doc.status) %></td>
+                <td colspan="3"><b>Note</b><%= Doc.note != "" ? Enc(Doc.note) : "-" %></td>
+            </tr>
+        </table>
 
-        <!-- Start div For loading image-->
-
-        <div id="loading" style="background-repeat: no-repeat; margin: auto; height: 100%; display: none">
-            <div align="center" style="margin: auto">
-                <img id="loading-image" src="../images/loader.gif" alt="Loading..." />
+        <div class="parties">
+            <div class="party">
+                <h4>Credited To (Customer)</h4>
+                <div class="nm"><%= Enc(Doc.customer.name) %></div>
+                <%= EncLines(Doc.customer.address) %>
+                <% string place = string.Join(", ", new[] { Doc.customer.city, Doc.customer.state }.Where(x => !string.IsNullOrWhiteSpace(x))); %>
+                <% if (place != "") { %><div><%= Enc(place) %></div><% } %>
+                <% if (Doc.customer.regId != "") { %><div>GST / Reg. No: <%= Enc(Doc.customer.regId) %></div><% } %>
+                <% if (Doc.customer.pan != "") { %><div>PAN: <%= Enc(Doc.customer.pan) %></div><% } %>
+                <% if (Doc.customer.phone != "" || Doc.customer.email != "") { %><div><%= Enc((Doc.customer.phone + " " + Doc.customer.email).Trim()) %></div><% } %>
+            </div>
+            <div class="party">
+                <h4>Received At</h4>
+                <div class="nm"><%= Enc(Doc.from.name) %></div>
+                <%= EncLines(Doc.from.address) %>
+                <% if (Doc.from.state != "") { %><div>State: <%= Enc(Doc.from.state) %></div><% } %>
+                <% if (Doc.from.regId != "") { %><div>GST / Reg. No: <%= Enc(Doc.from.regId) %></div><% } %>
+                <% if (Doc.from.phone != "" || Doc.from.email != "") { %><div><%= Enc((Doc.from.phone + " " + Doc.from.email).Trim()) %></div><% } %>
             </div>
         </div>
 
-        <!-- End div For loading image-->
+        <table class="items">
+            <thead>
+                <tr>
+                    <th style="width: 28px;">#</th>
+                    <th>Item</th>
+                    <th>Batch</th>
+                    <th>Reason</th>
+                    <th class="num">Qty</th>
+                    <th class="num">Rate</th>
+                    <th class="num">Discount</th>
+                    <th class="num">Taxable</th>
+                    <th class="num">Tax</th>
+                    <th class="num">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% int n = 0; foreach (SrPrintLine l in Doc.lines) { n++; %>
+                <tr>
+                    <td><%= n %></td>
+                    <td><%= Enc(l.item) %><% if (l.code != "") { %><span class="code"><%= Enc(l.code) %></span><% } %></td>
+                    <td><%= Enc(l.batch) %></td>
+                    <td><%= Enc(l.reason) %></td>
+                    <td class="num"><%= Qty(l.qty) %> <%= Enc(l.uom) %></td>
+                    <td class="num"><%= Money(l.price) %></td>
+                    <td class="num"><%= Money(l.discountAmount) %></td>
+                    <td class="num"><%= Money(l.taxable) %></td>
+                    <td class="num"><%= Money(l.taxAmount) %><span class="code"><%= Enc(Rate(l)) %></span></td>
+                    <td class="num"><%= Money(l.total) %></td>
+                </tr>
+                <% } %>
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="4">Total</td>
+                    <td class="num"><%= Qty(Doc.totalQty) %></td>
+                    <td></td>
+                    <td class="num"><%= Money(Doc.totalDiscount) %></td>
+                    <td class="num"><%= Money(Doc.totalTaxable) %></td>
+                    <td class="num"><%= Money(Doc.totalTax) %></td>
+                    <td class="num"><%= Money(Doc.total) %></td>
+                </tr>
+            </tfoot>
+        </table>
 
-        <!--Main Div Starts Here-->
+        <table class="totals">
+            <tr><td>Taxable value</td><td class="num"><%= Money(Doc.totalTaxable) %></td></tr>
+            <tr><td>Tax</td><td class="num"><%= Money(Doc.totalTax) %></td></tr>
+            <tr class="grand"><td>Return total</td><td class="num"><%= Money(Doc.total) %></td></tr>
+        </table>
 
-        <div class="mainDiv" style="padding: 10px; padding-left: 30px; padding-right: 30px;">
+        <div class="note">Total item lines: <b><%= Doc.lines.Count %></b></div>
 
-            <!----Start Logo Div Here--->
-            <div class="cl"></div>
-            <div class="space1"></div>
-            <div style="height: 20px">
-                <div id="divBack" class="recbtn fl" onclick="javascript:backPressed();" style="cursor: pointer">
-                    <img src="../images/backreceipt.png" width="20" height="16" class="fl" style="margin-right: 3px;" />
-                    <div class="backbtntext fl" style="line-height: 18px;">Back</div>
-                </div>
-                <!-- <div id="logoDiv" class="logoDivs fl" style="margin-left:300px; position:absolute;">
-                        <img src="../images/logo.png" />
-                    </div> -->
-                <div id="divPrint" class="recbtn fr" onclick="javascript:printReceipt();" style="cursor: pointer;">
-                    <img src="../images/print.png" width="20" height="20" class="fl" style="margin-left: 8px; margin-right: 3px;" />
-                    <div class="backbtntext fl">Print</div>
-                </div>
-             
-
-            </div>
-            <%--     <div class="logoDiv" style="width:100%;">
-                <div style="margin:auto;width:100px; ">
-                <img src="" style="width:100px; height:64px;" id="imgLogo" /></div></div>
-            <div class="cl"></div>
-            <div class="spaceDiv"></div>--%>
-            <!----End Logo Div Here--->
-            <div style="width: 100%">
-                <div style="width: 100%;">
-                    <div style="width: 1000px; margin: auto; font-weight: bold; text-align: center; font-size: 16px;">Credit Note <span style="float: right; font-weight: normal; font-size: 12px;" id="spanPrintType">(DUPLICATE)</span> </div>
-
-                </div>
-                <div style="width: 100%; border: 1px solid #73879c;">
-                    <div style="width: 100%; float: left;">
-                        <div style="width: 50%; height: 150px; float: left; padding: 10px; border-right: 1px solid #73879c; border-bottom: 1px solid #73879c;">
-                            <%--<div style="font-weight: bold;font-size:16px;" id="lblWarehouse"></div>
-                            <div id="divBranchAddress"></div>
-                            <div id="divBranchCountry"></div>
-
-                            <div>GSTIN/UINL:<span id="divRegno"></span></div>
-                            <div>Email:<span id="divBranchEmail"></span>  </div>--%>
-                            <div id="txt_inv_address"></div>
-                            
-
-                        </div>
-                        <div style="width: 50%; height: 150px; float: left; padding: 10px; border-bottom: 1px solid #73879c;">
-                            <div>Name & Address of Customer</div>
-                            <div>
-                                <label for="" id="lblCusName" style="margin-bottom: 0px; font-size: 15px;"></label>
-                            </div>
-                            <div id="lblAddress"></div>
-                            <div><span id="spanCity">SELAM</span></div>
-                            <div>State:<span id="spanStateCode"></span></div>
-
-                            <div style="float: left;"><span id="lblEmailId" style="margin-right:5px;display:none"></span><span id="spanPhone"></span><br /><span id="spanGst" style="float: left; font-weight: bold;"></span></div>
-                            <%--<br />--%>
-                        </div>
-                    </div>
-                    <div style="clear: both;"></div>
-                    <div style="float: left; width: 50%; border-left: none; border-right: 1px solid #73879c; padding: 10px;">
-                        <table style="width: 100%;">
-                            <tr>
-                                <td style="font-weight: bold;">Invoice No&nbsp &nbsp&nbsp&nbsp:
-                                    <label id="lblInvoiceNum" style="font-size: 15px;"></label>
-                            
-                                </td>
-                                <td style="font-weight: bold;">Date:
-                                    <label id="lblOrderDate" style="font-size: 15px;"></label>
-                                </td>
-                            </tr>
-                            <tr>
-                                <td>&nbsp</td>
-                            </tr>
-                            <tr>
-                                <td style="font-weight: bold">Delivery Note:
-                                </td>
-                                <td style="font-weight: bold">Returned By:
-                                     <label id="lblReturnedBy" style="font-size: 15px;"></label>
-                                </td>
-                            </tr>
-                  
-                        </table>
-                    </div>
-                    <div style="float: left; width: 50%; border-left: none; padding: 10px;">
-                        <table style="width: 100%;">
-                            <tr>
-                                <td colspan="2" style="font-weight: bold; font-size: 15px; text-transform: uppercase;">Terms of Delivery<br />
-                                </td>
-
-                            </tr>
-                        </table>
-                    </div>
-                    <div style="clear: both;"></div>
-                </div>
-                <div style="clear: both;"></div>
-
-                <div style="width: 100%;" id="divReceiptDetails">
-
-                    <div class="details" style="margin-top: 15px; display: ;">
-
-
-                        <div style="clear: both;"></div>
-                        <table id="tblOrderDetails" style="margin-top: 8px; margin-bottom: 8px;font-size:13px;font-weight:bold" cellspacing="0" cellpadding="0" border="1" width="100%">
-                            <tr>
-                                <td class="tablefonthead" style="font-weight: bold; font-size: 12px; text-align: center;">Sl No</td>                         
-                                <td class="tablefonthead" style="font-weight: bold; font-size: 12px; text-align: center;">Description of Goods</td>
-                                
-                                <td class="tablefonthead" style="font-weight: bold; font-size: 12px; text-align: center;">Qty</td>
-                                <td class="tablefonthead" style="font-weight: bold; font-size: 12px; text-align: center;">Rate</td>
-                                <td class="tablefonthead" style="font-weight: bold; font-size: 12px; text-align: center;">Amt</td>
-                                <td class="" style="text-align: center; font-size: 12px;"><span style="font-weight: bold;">Disc</span>
-                                    <table cellspacing="0" cellpadding="0" width="100%">
-                                        <tbody>
-                                            <tr>
-                                                <td class="tablefonthead bordertopbot" style="width: 50%;">%</td>
-                                                <td class="tablefonthead bodertopleft">Amt</td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </td>
-                                  <td class="tablefonthead" style="font-weight: bold; font-size: 12px; width: 70px; text-align: center">Tax</td>
-                                <td class="tablefonthead" style="font-weight: bold; font-size: 12px; width: 70px; text-align: center">Net Amt</td>
-                                <!-- <td class='tablefonthead'>Paid.Amt</td>-->
-                            </tr>
-
-
-                            <tbody id="tblOrderDetailsTbody">
-                            </tbody>
-
-                            <tbody id="tbodyPayments">
-
-
-                                <tr>
-                                      
-                                    <td style="text-align: right; padding-right: 10px;" colspan="5"><b>TOTAL</b></td>
-
-                                    <td style="text-align: center">
-                                        <label id="lblTotalAmount"></label></td>
-                            <td></td>
-                                    <td style="text-align: center">
-                                        <label id="lblNetAmount" style="font-size:17px;">--</label></td>
-                                </tr>
-
-                            </tbody>
-                        </table>
-                        <div style="width: 100%; border: 1px solid #000000; padding: 5px;">
-                            <div style="text-align: left; float: left;">Amount Returnable (in words)
-
-                            </div>
-                            <div style="text-align: right;">E & O.E.</div>
-                            
-                            <span style="font-weight: bold;" id="spantxtAmt"></span> &nbsp&nbsp&nbsp <label id="lblNetAmt" style="font-weight: bold;font-size:16px"></label>
-                            
-                            <br />
-                            <div style="display: none;">
-                                <span>Tax Amount (in words)</span><br />
-                                <span style="font-weight: bold;" id="spantxtTax"></span>
-                            </div>
-                        </div>
-
-                        <br />
-                       
-          
-                    </div>
-
-                </div>
-              
-                <!-- footer content -->
-                <footer>
-                    <div style="text-align: center; margin-top: 10px;">
-                        <div class="footerDiv">
-                            <div class="footerDivContent">
-                                This is a Computer Generated Invoice
-                            </div>
-                        </div>
-                    </div>
-                    <div class="clearfix"></div>
-                </footer>
-                <!-- /footer content -->
-
-            </div>
+        <div class="sign">
+            <div>Prepared by<br /><%= Enc(Doc.preparedBy) %></div>
+            <div>Authorised signatory</div>
+            <div>Customer's signature &amp; seal</div>
         </div>
-
-        <!--Main Div Starts Here-->
-    </form>
-    <script src="../js/bootstrap/bootstrap.min.js"></script>
-    <!-- FastClick -->
-    <script src="../js/bootstrap/fastclick.js"></script>
-    <!-- NProgress -->
-    <script src="../js/bootstrap/nprogress.js"></script>
-
+    </div>
+    <% } %>
 </body>
-
 </html>

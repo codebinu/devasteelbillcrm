@@ -11,6 +11,7 @@
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
 
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
+    <script type="text/javascript" src="../js/item-remark.js"></script>
     <script src="../js/pagination.js" type="text/javascript"></script>
    <link rel="stylesheet" href="../mobiscroll/css/jquery.mobile-1.1.0.min.css" />
     <script src="../mobiscroll/js/mobiscroll-2.0rc3.full.min.js" type="text/javascript"></script>
@@ -49,6 +50,17 @@
          var systemSettings= <%=settings%>
         console.log(systemSettings);
         $(document).ready(function () {
+            // Item remarks stay in the row until the bill is saved.
+            ItemRemark.attach({ title: function ($b) { return ItemRemark.nameOf($b.closest('td')); } });
+            ItemRemark.card({
+                table: '#tblPosItems',
+                line: function ($tr) { return $tr.children('td').eq(0).text(); },
+                name: function ($tr) { return ItemRemark.nameOf($tr.children('td').eq(2)); },
+                spec: function ($tr) {
+                    var c = $tr.children('td');
+                    return 'Qty ' + (c.eq(5).find('input').val() || '0') + ' \u00b7 Price ' + (c.eq(4).find('input').val() || '0');
+                }
+            });
             sessionId = getSessionID();
             accuracyNum = systemSettings[0].ss_decimal_accuracy;
             allowZeroStockOrder = systemSettings[0].ss_allow_zero_stock_order;
@@ -1021,11 +1033,11 @@
             if (itm_qty_per_carton > 1) {
 
                 var itm_withqty = item_name + "<br/>(1 Carton = " + itm_qty_per_carton + " Pieces)"
-                html = html + "<td>" + itm_withqty.replace(/\u00a0/g, " "); + " </td>";
+                html = html + "<td>" + itm_withqty.replace(/\u00a0/g, " ") + ItemRemark.html("") + "</td>";
               //  alert(html);
             }
             else {
-                html = html + "<td>" + item_name.replace(/\u00a0/g, " "); +"</td>";
+                html = html + "<td>" + item_name.replace(/\u00a0/g, " ") + ItemRemark.html("") + "</td>";
             }
             html = html + "<td> " + parseFloat(item_sp) + "</td>";
             html = html + "<td><input type='text' onkeyup=modifyValues(this,'ItemSalePrice'); class='number-only textwidth' style=' width:98%;' value='" + realprice + "' data-initialValue='" + realprice + "' data-change='"+systemSettings[0].ss_price_change+"'/></td>";
@@ -1964,6 +1976,7 @@
                     }
 
                 }
+                itemstring += ",'si_item_note':" + JSON.stringify($.trim(ItemRemark.noteOf($("#tblPosItems tr:eq(" + row + ") td:eq(2) .item-remark-btn"))));
                 itemstring += "},";
             }
 

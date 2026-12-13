@@ -88,7 +88,7 @@ public static partial class StockTransferList
     static string CheckLines(DataTable lines, string warehouse)
     {
         if (lines.Rows.Count == 0)
-            return "The stock transfer has no items.";
+            return "The interstock transfer has no items.";
         foreach (DataRow r in lines.Rows)
         {
             if (I(r["itbs_id"]) <= 0)
@@ -208,11 +208,11 @@ public static partial class StockTransferList
         {
             TransferInfo t = LoadTransfer(staffId, stId);
             if (t == null)
-                return Fail("The stock transfer was not found.");
+                return Fail("The interstock transfer was not found.");
             if (!t.OwnsSource)
                 return Fail("Only a user of the source warehouse " + t.Source.Name + " can create the invoice.");
             if (t.SmId > 0)
-                return Fail("An invoice was already created for this stock transfer.");
+                return Fail("An invoice was already created for this interstock transfer.");
             string problem = CheckAccounts(t);
             if (problem != null)
                 return Fail(problem);
@@ -234,7 +234,7 @@ public static partial class StockTransferList
                 { "sm_is_inter_stock_transfer_invoice", 1 },
                 { "sm_latitude", 0 },
                 { "sm_longitude", 0 },
-                { "sm_specialnote", "Stock transfer #" + t.Id },
+                { "sm_specialnote", "Interstock transfer #" + t.Id },
                 { "branch_tax_method", t.Source.TaxMethod },
                 { "branch_tax_inclusive", 0 },
                 { "acknowledgement", new JObject { { "salesTick", 1 }, { "accountTick", 0 }, { "deliveryTick", 0 } } }
@@ -243,7 +243,7 @@ public static partial class StockTransferList
             int smId = CallDocProcedure(SalesProcedure, filters, BuildItems(lines, true), t.Date, out message);
             if (smId <= 0)
                 return Fail(message);
-            return new StockTransferDocResult { ok = true, id = smId, message = "Invoice #" + smId + " was created for stock transfer #" + t.Id + "." };
+            return new StockTransferDocResult { ok = true, id = smId, message = "Invoice #" + smId + " was created for interstock transfer #" + t.Id + "." };
         });
     }
 
@@ -254,11 +254,11 @@ public static partial class StockTransferList
         {
             TransferInfo t = LoadTransfer(staffId, stId);
             if (t == null)
-                return Fail("The stock transfer was not found.");
+                return Fail("The interstock transfer was not found.");
             if (t.SmId <= 0)
-                return Fail("Create the invoice of this stock transfer first.");
+                return Fail("Create the invoice of this interstock transfer first.");
             if (t.PmId > 0)
-                return Fail("A purchase entry was already created for this stock transfer.");
+                return Fail("A purchase entry was already created for this interstock transfer.");
             if (t.Source.VnId <= 0)
                 return Fail("The source warehouse " + t.Source.Name + " has no vendor account. Update the warehouse first.");
             DataTable lines = LoadLines(t.Id, t.Target.BranchId);
@@ -274,7 +274,7 @@ public static partial class StockTransferList
                 { "vendorId", t.Source.VnId },
                 { "userid", staffId },
                 { "purchasedate", t.Date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) },
-                { "note", "Created from stock transfer #" + t.Id + " (invoice #" + t.SmId + ")" },
+                { "note", "Created from interstock transfer #" + t.Id + " (invoice #" + t.SmId + ")" },
                 { "warehouse", t.Target.BranchId },
                 { "branch_tax_method", t.Target.TaxMethod },
                 { "branch_tax_inclusive", 0 },
@@ -284,7 +284,7 @@ public static partial class StockTransferList
             int pmId = CallDocProcedure(PurchaseProcedure, filters, BuildItems(lines, false), t.Date, out message);
             if (pmId <= 0)
                 return Fail(message);
-            return new StockTransferDocResult { ok = true, id = pmId, message = "Purchase entry #" + pmId + " was created for stock transfer #" + t.Id + " in " + t.Target.Name + "." };
+            return new StockTransferDocResult { ok = true, id = pmId, message = "Purchase entry #" + pmId + " was created for interstock transfer #" + t.Id + " in " + t.Target.Name + "." };
         });
     }
 }

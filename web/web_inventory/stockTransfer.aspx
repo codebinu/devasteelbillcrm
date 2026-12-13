@@ -5,7 +5,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head id="Head1" runat="server">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <title>Stock Transfer  | Invoice Me</title>
+    <title>Interstock Transfer | Invoice Me</title>
 
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
@@ -35,11 +35,13 @@
 
     <script type="text/javascript">
         var cur_dat = "";
+        var branchList = [];
         var exactwalletamt = 0;
         $(document).ready(function () {
             getBranches();
             searchAutoItems();
             $("#itemNames").val("");
+            $('#comboFromBranch').change(fillDestinations);
             $('select').change(function () {
                 $("#tblTransferItems").find("tr:gt(0)").remove();
                 $("#divShowNoItems").show();
@@ -63,20 +65,16 @@
                     Unloading();
                     var obj = JSON.parse(msg.d);
                     var htmF = "";
-                    var htmT = "";
+                    branchList = obj;
                     htmF += '<option value="-1" selected="selected">--Source Warehouse--</option>';
                   //  htmF += '<option value="0" selected="selected">central warehouse</option>';
-                    htmT += '<option value="-1" selected="selected">--Destination Warehouse--</option>';
                   //  htmT += '<option value="0" selected="selected">central warehouse</option>';
                     //    htmT += '<option value="0" selected="selected">--central warehouse--</option>';
                     $.each(obj, function (i, row) {
                         htmF += '<option value="' + row.branch_id + '">' + row.branch_name + '</option>';
-                        htmT += '<option value="' + row.branch_id + '">' + row.branch_name + '</option>';
                     });
-                    $("#comboFromBranch").html(htmF);
-                    $("#comboToBranch").html(htmT);
-                    $("#comboFromBranch").val(-1);
-                    $("#comboToBranch").val(-1);
+                    $("#comboFromBranch").html(htmF).val(-1);
+                    fillDestinations();
 
                 },
                 error: function (xhr, status) {
@@ -85,6 +83,21 @@
                     alert("Internet Problem..!");
                 }
             });
+        }
+
+        // Interstock transfers go only to warehouses of a different state than the source warehouse.
+        function fillDestinations() {
+            var from = parseInt($("#comboFromBranch").val(), 10);
+            var src = null;
+            $.each(branchList, function (i, row) { if (row.branch_id === from) src = row; });
+            var htmT = '<option value="-1" selected="selected">--Destination Warehouse--</option>';
+            if (src && src.branch_state_id > 0) {
+                $.each(branchList, function (i, row) {
+                    if (row.branch_state_id > 0 && row.branch_state_id !== src.branch_state_id)
+                        htmT += '<option value="' + row.branch_id + '">' + row.branch_name + '</option>';
+                });
+            }
+            $("#comboToBranch").html(htmT).val(-1);
         }
 
         //auto populate for item search
@@ -445,7 +458,7 @@
                             <div class="nav toggle" style="padding: 5px;">
                                 <a id="menu_toggle"><i class="fa fa-bars"></i></a>
                             </div>
-                            <label style="font-weight: bold; font-size: 16px;">Stock Transfer</label>
+                            <label style="font-weight: bold; font-size: 16px;">Interstock Transfer</label>
 
                         </div>
 
@@ -666,7 +679,7 @@
 <div class="x_content">
 
     <a class="btn btn-app" href="../web_reports/stockTransferReport.aspx" target="_blank">
-<i class="fa fa-exchange" style="color:#2478b4"></i> <b>View Stock Transfers</b>
+<i class="fa fa-exchange" style="color:#2478b4"></i> <b>View Interstock Transfers</b>
 </a>
 
     <a class="btn btn-app" href="Item_Conversion.aspx" target="_blank">

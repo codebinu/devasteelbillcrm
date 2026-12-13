@@ -491,7 +491,7 @@ public partial class web_sales_neworder : System.Web.UI.Page
                 Int32 row_no = 0;
 
                 //start changed by deepika
-                string insert_to_sales_items = "INSERT INTO tbl_sales_items(sm_id,row_no,itbs_id,itm_code,itm_name,itm_batchno,si_org_price,si_price,si_qty,si_total,si_discount_rate,si_discount_amount,si_net_amount,si_foc,si_approval_status,itm_commision,itm_commisionamt,ofr_id,ofritm_id,si_itm_type,si_item_tax,si_item_cgst,si_item_sgst,si_item_igst,si_item_utgst,si_item_cess,si_tax_excluded_total,si_tax_amount,itm_type" + (link == null ? "" : ",sio_id,itbh_id") + ") VALUES ";
+                string insert_to_sales_items = "INSERT INTO tbl_sales_items(sm_id,row_no,itbs_id,itm_code,itm_name,itm_batchno,si_org_price,si_price,si_qty,si_total,si_discount_rate,si_discount_amount,si_net_amount,si_foc,si_approval_status,itm_commision,itm_commisionamt,ofr_id,ofritm_id,si_itm_type,si_item_tax,si_item_cgst,si_item_sgst,si_item_igst,si_item_utgst,si_item_cess,si_tax_excluded_total,si_tax_amount,itm_type,si_item_note" + (link == null ? "" : ",sio_id,itbh_id") + ") VALUES ";
                 string itbsidString = "";
 
                 foreach (var items in order_data)
@@ -662,8 +662,11 @@ public partial class web_sales_neworder : System.Web.UI.Page
                             rowBatchId = Convert.ToInt32(v).ToString();
                     }
                     string rowBatchNo = rowBatchId;
+                    string rowNote;
+                    item_details[i].TryGetValue("si_item_note", out rowNote);
+                    string rowNoteSql = ItemRemark.SqlValue(rowNote);
 
-                    insert_to_sales_items += " (" + "'" + sm_id + "','" + row_no + "', '" + order_data[i].itbs_id + "', '" + itm_code + "', '" + itm_name + "', '" + rowBatchNo + "', '" + si_org_price + "', '" + order_data[i].si_price + "', '" + si_qty + "', '" + si_total + "', '" + si_discount_rate + "', '" + si_discount_amount + "', '" + si_net_amount + "', '" + si_foc + "', '" + order_data[i].si_approval_status + "', '" + itm_commision + "', '" + itm_commisionamt + "', '0', '0','" + order_data[i].si_itm_type + "', '" + si_item_tax + "', '" + si_item_cgst + "', '" + si_item_sgst + "', '" + si_item_igst + "', '" + si_item_utgst + "', '" + si_item_cess + "', '" + (si_net_amount - tax_amount) + "', '" + tax_amount + "',"+itm_type+(link == null ? "" : "," + link.SioIds[i] + "," + rowBatchId)+"),";
+                    insert_to_sales_items += " (" + "'" + sm_id + "','" + row_no + "', '" + order_data[i].itbs_id + "', '" + itm_code + "', '" + itm_name + "', '" + rowBatchNo + "', '" + si_org_price + "', '" + order_data[i].si_price + "', '" + si_qty + "', '" + si_total + "', '" + si_discount_rate + "', '" + si_discount_amount + "', '" + si_net_amount + "', '" + si_foc + "', '" + order_data[i].si_approval_status + "', '" + itm_commision + "', '" + itm_commisionamt + "', '0', '0','" + order_data[i].si_itm_type + "', '" + si_item_tax + "', '" + si_item_cgst + "', '" + si_item_sgst + "', '" + si_item_igst + "', '" + si_item_utgst + "', '" + si_item_cess + "', '" + (si_net_amount - tax_amount) + "', '" + tax_amount + "',"+itm_type+","+rowNoteSql+(link == null ? "" : "," + link.SioIds[i] + "," + rowBatchId)+"),";
 
                     //  }
 

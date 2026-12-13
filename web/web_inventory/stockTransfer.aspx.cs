@@ -25,7 +25,7 @@ public partial class web_inventory_stockTransfer : System.Web.UI.Page
         DataTable dt = new DataTable();
         //string query = "SELECT Id, Name,CountryId FROM Branch ORDER BY Name ASC";
       //  string query = "select tb.branch_id,branch_name from tbl_branch tb inner join tbl_user_branches ub on ub.branch_id=tb.branch_id where user_id=" + HttpContext.Current.Request.Cookies["invntrystaffId"].Value;
-        string query = "select branch_id,branch_name from tbl_branch";
+        string query = "select branch_id,branch_name,ifnull(branch_state_id,0) as branch_state_id from tbl_branch";
       //  query = query + " order by tbl_branch.branch_id";
         dt = db.SelectQuery(query);
         return JsonConvert.SerializeObject(dt, Formatting.Indented);
@@ -38,6 +38,13 @@ public partial class web_inventory_stockTransfer : System.Web.UI.Page
         {
 
             string query_condition = "";
+            try { InterstockTransferRule.Require(new mySqlConnection(), filters["fromWarehouse"], filters["toWarehouse"]); }
+            catch (InvalidOperationException ex)
+            {
+                HttpContext.Current.Response.StatusCode = 401;
+                HttpContext.Current.Response.TrySkipIisCustomErrors = true;
+                return "{\"message\":\"" + ex.Message + "\"}";
+            }
             if (filters.Count > 0)
             {
                 if (filters.ContainsKey("itemname"))
@@ -104,6 +111,8 @@ public partial class web_inventory_stockTransfer : System.Web.UI.Page
     public static string GetAutoCompleteItemData(string variable, string fromWarehose, string toWarehose)
     {
         StringBuilder sb = new StringBuilder();
+        try { InterstockTransferRule.Require(new mySqlConnection(), fromWarehose, toWarehose); }
+        catch (InvalidOperationException) { return "[{\"id\":\"-1\",\"label\":\"Select warehouses in different states\",\"value\":\"Select warehouses in different states\"}]"; }
         //List<string> custNames = new List<string>();
         mySqlConnection db = new mySqlConnection();
         string innerqry = "";
@@ -155,6 +164,7 @@ public partial class web_inventory_stockTransfer : System.Web.UI.Page
             string currdatetime = TimeNow.ToString("yyyy/MM/dd HH:mm:ss");
             //  string jsonData = JsonConvert.SerializeObject(tableString);
             dynamic data = JsonConvert.DeserializeObject(tableString);
+            InterstockTransferRule.Require(db, filters["fromWarehouse"], filters["toWarehouse"]);
             db.BeginTransaction();
 
             Insertquery = "INSERT INTO  tbl_stock_transfer_header (user_id,st_from_branch_id,st_to_branch_id,st_date,st_type)";
