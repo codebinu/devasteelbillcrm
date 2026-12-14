@@ -204,6 +204,9 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
             if (request == null || request.master == null || request.items == null)
                 return JsonConvert.SerializeObject(Fail("Invalid request."));
             SalesOrderMaster m = request.master;
+            decimal orderRoundOff = m.sm_roundoff ?? 0m;
+            if (Math.Abs(orderRoundOff) > InvoiceRoundOff.Max || Math.Round(orderRoundOff, 2, MidpointRounding.AwayFromZero) != orderRoundOff)
+                return JsonConvert.SerializeObject(Fail("Enter a valid round off (up to 2 decimal places)."));
             if (m.branch_id == null || m.branch_id <= 0)
                 return JsonConvert.SerializeObject(Fail("Warehouse is required."));
             if (m.cust_id == null || m.cust_id <= 0)
@@ -385,7 +388,10 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
             m.sm_total = sTotal;
             m.sm_discount_rate = 0;
             m.sm_discount_amount = sDisc;
-            m.sm_netamount = sNet;
+            m.sm_roundoff = orderRoundOff;
+            if (sNet + orderRoundOff < 0)
+                return JsonConvert.SerializeObject(Fail("The net amount cannot be negative."));
+            m.sm_netamount = sNet + orderRoundOff;
             m.sm_tax_excluded_amt = sTaxable;
             m.sm_tax_amount = sTax;
             m.branch_tax_method = taxMethod.ToString();
@@ -441,7 +447,7 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                     new LogClass("salesordererror").write(ex);
                     warning = " The shipping address could not be saved; add it from the order page.";
                 }
-                return JsonConvert.SerializeObject(new { status = true, message = "Sales order saved.", warning = warning, smo_id = newSmoId, net_amount = sNet });
+                return JsonConvert.SerializeObject(new { status = true, message = "Sales order saved.", warning = warning, smo_id = newSmoId, net_amount = sNet + orderRoundOff });
             }
         }
         catch (Exception ex)

@@ -732,8 +732,14 @@
             $("#lblTotal").text(amt2(t.total));
             $("#lblDiscount").text(amt2(t.disc));
             $("#lblTax").text(amt2(t.tax));
-            $("#lblNet").text(amt2(t.net));
+            $("#lblNet").text(amt2(t.net + roundOffAmount()));
             $("#lblCount").text(soItems.length);
+        }
+
+        // Manual round off of the order (may be negative); added to the net amount
+        function roundOffAmount() {
+            var v = parseFloat($("#txtRoundOff").val());
+            return isFinite(v) ? v : 0;
         }
 
         // ---------- save ----------
@@ -741,6 +747,7 @@
             if (!(parseInt($("#comboWarehouse").val()) > 0)) return "Select a warehouse.";
             if (!custId) return "Select a customer.";
             if (!soItems.length) return "Add at least one item.";
+            if (!/^-?\d{0,8}(\.\d{0,2})?$/.test($.trim($("#txtRoundOff").val()))) return "Enter a valid round off (up to 2 decimal places).";
             for (var i = 0; i < soItems.length; i++) {
                 var l = soItems[i];
                 if (!l.tum_id || !(l.finalQty > 0) || l.price < 0) return "Row " + (i + 1) + " has invalid data.";
@@ -761,7 +768,7 @@
                 request: {
                     master: {
                         cust_id: custId, branch_id: parseInt($("#comboWarehouse").val()),
-                        sm_specialnote: $("#txtSpecialNote").val(), sm_sales_sessionid: sessionId
+                        sm_specialnote: $("#txtSpecialNote").val(), sm_sales_sessionid: sessionId, sm_roundoff: roundOffAmount()
                     },
                     items: items,
                     shipping_address: ShipAddress.get("#shipBox")
@@ -784,7 +791,7 @@
                 if (r.status) {
                     showMsg("success", (asDraft ? "Draft sales order #" : "Sales order #") + r.smo_id + " saved. Net amount: " + amt2(r.net_amount)
                         + (asDraft ? ". It stays in Draft until approved from the order view." : "") + (r.warning || ""));
-                    soItems = []; clearSpec(); clearCustomer(); $("#txtSpecialNote").val("");
+                    soItems = []; clearSpec(); clearCustomer(); $("#txtSpecialNote").val(""); $("#txtRoundOff").val("0");
                     sessionId = newSessionId();
                     renderItems();
                 } else {
@@ -990,6 +997,7 @@
                                     <tr><td>Total</td><td class="text-right" id="lblTotal">0</td></tr>
                                     <tr><td>Discount</td><td class="text-right" id="lblDiscount">0</td></tr>
                                     <tr><td>Tax</td><td class="text-right" id="lblTax">0</td></tr>
+                                    <tr><td><label for="txtRoundOff" style="margin: 0; font-weight: normal;">Round Off</label></td><td class="text-right"><input type="number" id="txtRoundOff" class="form-control input-sm" step="0.01" value="0" oninput="renderItems();" style="width: 120px; display: inline-block; text-align: right;" /></td></tr>
                                     <tr class="grand"><td>Net Amount</td><td class="text-right" id="lblNet">0</td></tr>
                                 </table>
                                 <button type="button" id="btnSave" class="btn btn-primary pull-right" onclick="saveSalesOrder(false);"><i class="fa fa-save"></i> Save Order</button>

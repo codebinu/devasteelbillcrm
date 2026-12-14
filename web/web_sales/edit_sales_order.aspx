@@ -274,7 +274,7 @@
                                     <div class="info-row"><span class="k">Discount</span><span class="v" id="tDisc"><%= Money(Order["smo_discount_amount"]) %></span></div>
                                     <div class="info-row"><span class="k">Taxable Amount</span><span class="v" id="tTaxable"><%= Money(Order["smo_tax_excluded_amt"]) %></span></div>
                                     <div class="info-row"><span class="k">Tax / GST</span><span class="v" id="tTax"><%= Money(Order["smo_tax_amount"]) %></span></div>
-                                    <div class="info-row"><span class="k">Round Off</span><span class="v" id="tRound"><%= Money(Order["smo_roundoff"]) %></span></div>
+                                    <div class="info-row"><span class="k">Round Off</span><% if (CanEdit) { %><span class="v"><input type="number" id="roundOff" step="0.01" class="form-control input-sm" value="<%= Money(Order["smo_roundoff"]) %>" style="width: 130px; display: inline-block; text-align: right; font-weight: 600;" /></span><% } else { %><span class="v" id="tRound"><%= Money(Order["smo_roundoff"]) %></span><% } %></div>
                                     <div class="info-row"><span class="k">Grand Total</span><span class="v" id="tNet" style="font-size: 16px;"><%= Money(Order["smo_netamount"]) %></span></div>
                                 </div>
                             </div>
@@ -377,7 +377,8 @@
             });
 
             var initialTotals = {};
-            $('.totals-box .v').each(function () { initialTotals[this.id] = $(this).text(); });
+            $('.totals-box .v').each(function () { if (this.id) initialTotals[this.id] = $(this).text(); });
+            var initialRound = parseFloat($('#roundOff').val()) || 0;
             var initialHeader = headerState();
 
             function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
@@ -502,8 +503,23 @@
                 $('#itemsTable .btn-remove').prop('disabled', dataRows().length <= 1);
             }
 
+            // Manual round off of the order (may be negative); the saved value when the field is not shown (read-only order)
+            function roundOffNow() {
+                var $r = $('#roundOff');
+                if (!$r.length) return initialRound;
+                var v = parseFloat($r.val());
+                return isFinite(v) ? v : 0;
+            }
+            function roundOffValid() {
+                var $r = $('#roundOff');
+                return !$r.length || /^-?\d{0,8}(\.\d{0,2})?$/.test($.trim($r.val()));
+            }
+
             function recalcAll() {
-                var t = { qty: 0, total: 0, disc: 0, taxable: 0, tax: 0, net: 0 }, any = structureChanged, bad = false;
+                var t = { qty: 0, total: 0, disc: 0, taxable: 0, tax: 0, net: 0 }, any = structureChanged, bad = !roundOffValid();
+                var roundNow = roundOffNow();
+                any = any || Math.abs(roundNow - initialRound) > 0.0049;
+                $('#roundOff').css('border-color', roundOffValid() ? '' : '#d9534f');
                 dataRows().each(function () {
                     var r = recalcRow($(this));
                     any = any || r.changed;
@@ -513,7 +529,7 @@
                 if (any && !bad) {
                     $('#tQty').text(String(Math.round(t.qty * 1000) / 1000));
                     $('#tTotal').text(t.total.toFixed(2)); $('#tDisc').text(t.disc.toFixed(2)); $('#tTaxable').text(t.taxable.toFixed(2));
-                    $('#tTax').text(t.tax.toFixed(2)); $('#tRound').text('0.00'); $('#tNet').text(t.net.toFixed(2));
+                    $('#tTax').text(t.tax.toFixed(2)); $('#tNet').text((t.net + roundNow).toFixed(2));
                 } else if (!any) {
                     $.each(initialTotals, function (id, text) { $('#' + id).text(text); });
                 }
@@ -528,6 +544,7 @@
             renumber();
             recalcAll();
             $('#itemsTable').on('input change', 'input, select', recalcAll);
+            $('#roundOff').on('input change', recalcAll);
 
             $('#itemsTable').on('click', '.btn-remove', function () {
                 if (dataRows().length <= 1) { showMsg('warning', 'A sales order must have at least one item.'); return; }
@@ -693,7 +710,7 @@
                             smoId: cfg.smoId, token: cfg.token,
                             paymentType: parseInt($('#paymentType').val(), 10) || 0,
                             orderType: parseInt($('#orderType').val(), 10) || 0,
-                            note: $('#remarks').val(), lines: lines
+                            note: $('#remarks').val(), roundOff: roundOffNow(), lines: lines
                         }
                     }),
                     contentType: 'application/json; charset=utf-8',

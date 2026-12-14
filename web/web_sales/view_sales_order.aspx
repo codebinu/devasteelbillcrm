@@ -2390,6 +2390,7 @@
                                     <% if (Enc(Order["seller_name"]).Trim() != "") { %><div class="info-row"><span class="k">Created By</span><span class="v"><%= Enc(Order["seller_name"]).Trim() %></span></div><% } %>
                                     <% if (PaymentText() != "") { %><div class="info-row"><span class="k">Payment Type</span><span class="v"><%= PaymentText() %></span></div><% } %>
                                     <% if (OrderTypeText() != "") { %><div class="info-row"><span class="k">Order Type</span><span class="v"><%= OrderTypeText() %></span></div><% } %>
+                                    <% if (Has("smo_roundoff")) { %><div class="info-row"><span class="k">Round Off</span><span class="v"><%= Money(Order["smo_roundoff"]) %></span></div><% } %>
                                     <div class="info-row"><span class="k">Grand Total</span><span class="v" style="font-size: 16px;"><%= Money(Order["smo_netamount"]) %></span></div>
                                 </div>
                             </div>

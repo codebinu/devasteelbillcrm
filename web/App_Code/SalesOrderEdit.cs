@@ -51,6 +51,8 @@ public class SalesOrderEditRequest
     public int paymentType;
     public int orderType;
     public string note;
+    // Manual round off of the order (may be negative; added to smo_netamount). null keeps the saved round off.
+    public decimal? roundOff;
     public List<SalesOrderEditLine> lines = new List<SalesOrderEditLine>();
 }
 
@@ -293,7 +295,7 @@ public static class SalesOrderEdit
         DataTable l = Sel(db, tx, "select * from tbl_sales_items_order where smo_id=@o order by sio_id", new MySqlParameter("@o", smoId));
         var sb = new StringBuilder();
         if (m.Rows.Count > 0)
-            foreach (string c in new[] { "smo_delivery_status", "smo_netamount", "smo_specialnote", "smo_payment_type", "smo_order_type" })
+            foreach (string c in new[] { "smo_delivery_status", "smo_netamount", "smo_roundoff", "smo_specialnote", "smo_payment_type", "smo_order_type" })
                 if (m.Columns.Contains(c)) sb.Append(c).Append('=').Append(Convert.ToString(m.Rows[0][c])).Append('|');
         foreach (DataRow r in l.Rows)
             foreach (string c in new[] { "sio_id", "sio_finalqty", "sio_price", "sio_price_entered", "sio_price_tum_id", "sio_price_tax_inclusive", "sio_discount_rate", "sio_no_piece", "tum_id_cust", "sio_length_cust_fraction", "sio_width_cust_fraction", "sio_item_note" })
@@ -344,6 +346,8 @@ public static class SalesOrderEdit
             if (req.paymentType < 0 || req.paymentType > 3 || req.orderType < 0 || req.orderType > 3)
                 throw new EditException("Invalid payment type or order type.");
             string note = req.note ?? "";
+            if (req.roundOff.HasValue && (Math.Abs(req.roundOff.Value) > InvoiceRoundOff.Max || Math.Round(req.roundOff.Value, 2, MidpointRounding.AwayFromZero) != req.roundOff.Value))
+                throw new EditException("Enter a valid round off (up to 2 decimal places).");
 
             db.BeginTransaction();
             started = true;
@@ -627,14 +631,19 @@ public static class SalesOrderEdit
                     throw new EditException("Notes are limited to " + MaxNoteLength + " characters.");
                 head.Add("smo_specialnote", note);
             }
-            if (anyLineChanged)
+            decimal storedRound = m.Table.Columns.Contains("smo_roundoff") && m["smo_roundoff"] != DBNull.Value ? D(m["smo_roundoff"]) : 0m;
+            decimal newRound = req.roundOff ?? storedRound;
+            bool roundChanged = !Same(newRound, storedRound);
+            if (anyLineChanged || roundChanged)
             {
+                if (sNet + newRound < 0)
+                    throw new EditException("The net amount cannot be negative.");
                 head.Add("smo_total", sTotal);
                 head.Add("smo_discount_amount", sDisc);
-                head.Add("smo_netamount", sNet);
+                head.Add("smo_netamount", sNet + newRound);
                 head.Add("smo_tax_excluded_amt", sTaxable);
                 head.Add("smo_tax_amount", sTax);
-                head.Add("smo_roundoff", 0m);
+                head.Add("smo_roundoff", newRound);
                 head.Add("smo_discount_rate", (sTaxable + sDisc) == 0 ? 0m : Rnd(sDisc * 100m / (sTaxable + sDisc), acc));
             }
             if (head.Sets.Count == 0 && lineUpdates.Count == 0 && noteUpdates.Count == 0)
