@@ -176,7 +176,7 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
         return Math.Round(value.Value * linear, 4, MidpointRounding.AwayFromZero);
     }
 
-    // The item remarks are written after the order procedure, by item (an item can be on an order only once). A failure here does not undo the saved order.
+    // The item remarks are written after the order procedure, by line (row_no; the same item can be on several lines). A failure here does not undo the saved order.
     static void SaveItemNotes(mySqlConnection db, int smoId, List<SalesOrderItem> items)
     {
         foreach (SalesOrderItem it in items)
@@ -185,8 +185,8 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
             if (note == null) continue;
             try
             {
-                db.ExecuteQuery("update tbl_sales_items_order set sio_item_note=@n where smo_id=@o and itbs_id=@i",
-                    new MySqlParameter[] { new MySqlParameter("@n", note), new MySqlParameter("@o", smoId), new MySqlParameter("@i", it.itbs_id.Value) });
+                db.ExecuteQuery("update tbl_sales_items_order set sio_item_note=@n where                 smo_id=@o and row_no=@r",
+                                    new MySqlParameter[] { new MySqlParameter("@n", note), new MySqlParameter("@o", smoId), new MySqlParameter("@r", it.row_no.Value) });
             }
             catch (Exception ex)
             {
@@ -231,8 +231,6 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                 if (ItemRemark.TooLong(ItemRemark.Clean(it.item_note)))
                     return JsonConvert.SerializeObject(Fail("A remark can have at most " + ItemRemark.MaxLength + " characters."));
             }
-            if (request.items.Select(i => i.itbs_id).Distinct().Count() != request.items.Count)
-                return JsonConvert.SerializeObject(Fail("The same item is added more than once."));
             string shippingAddress = ShippingAddress.Clean(request.shipping_address);
             if (ShippingAddress.TooLong(shippingAddress))
                 return JsonConvert.SerializeObject(Fail("A shipping address can have at most " + ShippingAddress.MaxLength + " characters."));
@@ -273,6 +271,7 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
 
             decimal sTotal = 0, sDisc = 0, sNet = 0, sTaxable = 0, sTax = 0;
             int row = 0;
+            var orderedByItem = new Dictionary<int, decimal>();
             foreach (SalesOrderItem it in request.items)
             {
                 DataRow[] f = dtItems.Select("itbs_id=" + it.itbs_id.Value);
@@ -280,7 +279,12 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                     return JsonConvert.SerializeObject(Fail("An item is not available in the selected warehouse."));
                 DataRow d = f[0];
                 string nm = Convert.ToString(d["itm_name"]);
-                if (allowZero == 0 && it.si_qty.Value > Convert.ToDecimal(d["itbs_stock"]))
+                // The same item can be on several lines, so the stock is checked against their total
+                decimal orderedSoFar;
+                orderedByItem.TryGetValue(it.itbs_id.Value, out orderedSoFar);
+                orderedSoFar += it.si_qty.Value;
+                orderedByItem[it.itbs_id.Value] = orderedSoFar;
+                if (allowZero == 0 && orderedSoFar > Convert.ToDecimal(d["itbs_stock"]))
                     return JsonConvert.SerializeObject(Fail("Insufficient stock for " + nm + "."));
 
                 decimal tax = Convert.ToDecimal(d["tp_tax_percentage"]);

@@ -395,15 +395,8 @@
             $("#popupItems").on("shown.bs.modal", function () { $("#itemName").focus(); });
             bindModalKeys("#popupItems", "#tblItemResults");
         }
-        // Single entry point for both search methods: an item already in the order is opened for editing instead of being added twice
+        // Single entry point for both search methods: the same item can be added again as a separate line
         function chooseItem(it) {
-            var dup = -1;
-            $.each(soItems, function (k, l) { if (l.itbs_id === it.itbs_id) dup = k; });
-            if (dup >= 0) {
-                showMsg("info", "This item is already in the order - edit the existing row instead.");
-                editItem(dup);
-                return;
-            }
             selectItem(it);
         }
         function openItemModal() {
@@ -665,10 +658,9 @@
             if (raw.price === "" || isNaN(parseFloat(raw.price)) || num(raw.price) < 0) { $e.text("Enter a valid price."); return; }
             var d = raw.disc === "" ? 0 : parseFloat(raw.disc);
             if (isNaN(d) || d < 0 || d > 100) { $e.text("Discount must be between 0 and 100."); return; }
-            for (var i = 0; i < soItems.length; i++) {
-                if (soItems[i].itbs_id === specItem.itbs_id && i !== editIndex) { $e.text("This item is already in the order. Edit the existing row instead."); return; }
-            }
-            if (!allowZeroStockOrder && f.qty > num(specItem.stock)) { $e.text("Quantity exceeds available stock (" + qty3(specItem.stock) + ")."); return; }
+            var otherQty = 0;
+            $.each(soItems, function (k, l) { if (k !== editIndex && l.itbs_id === specItem.itbs_id) otherQty += l.finalQty; });
+            if (!allowZeroStockOrder && otherQty + f.qty > num(specItem.stock)) { $e.text("Quantity exceeds available stock (" + qty3(specItem.stock) + (otherQty > 0 ? ", " + qty3(otherQty) + " already on other lines of this item" : "") + ")."); return; }
             var uom = UomConversion.findUom(uomId);
             var line = {
                 itbs_id: specItem.itbs_id, itm_id: specItem.itm_id, code: specItem.itm_code, name: specItem.label,

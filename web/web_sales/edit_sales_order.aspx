@@ -597,9 +597,6 @@
 
             // Adds a new line for a searched item; its values are entered like any other line and the server recalculates them on save.
             function addItem(item) {
-                var exists = false;
-                dataRows().each(function () { if (parseInt($(this).attr('data-itbs-id'), 10) === item.itbsId) { exists = true; } });
-                if (exists) { showMsg('warning', item.name + ' is already in this sales order.'); return; }
                 var uoms = UomConversion.getCompatibleUoms(item.uomId);
                 if (!item.uomId || !UomConversion.findUom(item.uomId) || uoms.length === 0) {
                     showMsg('danger', 'The sales unit of measure is not configured for ' + item.name + '.');

@@ -78,8 +78,6 @@ public static class SalesOrderSync
                 if (dr < 0 || dr > 100)
                     return JsonConvert.SerializeObject(Fail("Discount must be between 0 and 100."));
             }
-            if (request.items.Select(i => i.itbs_id).Distinct().Count() != request.items.Count)
-                return JsonConvert.SerializeObject(Fail("The same item is added more than once."));
 
             mySqlConnection db = new mySqlConnection();
             int acc = Convert.ToInt32(db.SelectScalar("select ss_decimal_accuracy from tbl_system_settings"));
@@ -116,6 +114,7 @@ public static class SalesOrderSync
 
             decimal sTotal = 0, sDisc = 0, sNet = 0, sTaxable = 0, sTax = 0;
             int row = 0;
+            var orderedByItem = new Dictionary<int, decimal>();
             foreach (SalesOrderItem it in request.items)
             {
                 DataRow[] f = dtItems.Select("itbs_id=" + it.itbs_id.Value);
@@ -123,7 +122,12 @@ public static class SalesOrderSync
                     return JsonConvert.SerializeObject(Fail("An item is not available in the selected warehouse."));
                 DataRow d = f[0];
                 string nm = Convert.ToString(d["itm_name"]);
-                if (allowZero == 0 && it.si_qty.Value > Convert.ToDecimal(d["itbs_stock"]))
+                // The same item can be on several lines, so the stock is checked against their total
+                decimal orderedSoFar;
+                orderedByItem.TryGetValue(it.itbs_id.Value, out orderedSoFar);
+                orderedSoFar += it.si_qty.Value;
+                orderedByItem[it.itbs_id.Value] = orderedSoFar;
+                if (allowZero == 0 && orderedSoFar > Convert.ToDecimal(d["itbs_stock"]))
                     return JsonConvert.SerializeObject(Fail("Insufficient stock for " + nm + "."));
 
                 decimal tax = Convert.ToDecimal(d["tp_tax_percentage"]);

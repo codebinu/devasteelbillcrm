@@ -407,7 +407,6 @@ public static class SalesOrderEdit
             var lineUpdates = new List<KeyValuePair<int, SetList>>();
             var noteUpdates = new Dictionary<int, string>();
             var removed = new List<int>();
-            var keptItems = new HashSet<int>();
 
             foreach (DataRow r in lines.Rows)
             {
@@ -419,7 +418,6 @@ public static class SalesOrderEdit
                     anyLineChanged = true;
                     continue;
                 }
-                keptItems.Add(I(r["itbs_id"]));
                 if (s.note != null && lines.Columns.Contains("sio_item_note"))
                 {
                     string newNote = ItemRemark.Clean(s.note);
@@ -536,10 +534,9 @@ public static class SalesOrderEdit
                 if (lines.Rows.Count == 0)
                     throw new EditException("The order lines have changed. Reload the page and try again.");
 
+                var addedByItem = new Dictionary<int, decimal>();
                 foreach (SalesOrderEditLine s in added)
                 {
-                    if (!keptItems.Add(s.itbsId))
-                        throw new EditException("The same item is added more than once.");
                     DataTable it = db.SelectQueryForTransaction("select tis.itbs_id,tis.itm_id,tis.itm_name,tis.itbs_stock,tis.itm_commision,tp.tp_tax_percentage,tp.tp_cess,im.itm_type,im.itsv_uom_sales,"
                         + "(select tip_price from tbl_item_pricelist tip where tip.tpm_id=@tpm and tip.itbs_id=tis.itbs_id limit 1) as classPrice "
                         + "from tbl_itembranch_stock tis inner join tbl_tax_profile tp on tp.tp_tax_code=tis.tp_tax_code inner join tbl_item_master im on im.itm_id=tis.itm_id "
@@ -567,7 +564,12 @@ public static class SalesOrderEdit
                     string err = CalcFinal(uoms, s.tumIdCust, target, qty, len, wid, out final);
                     if (err != null)
                         throw new EditException(name + ": " + err);
-                    if (allowZero == 0 && final > D(d["itbs_stock"]))
+                    // The same item can be added on several lines, so the stock is checked against their total
+                    decimal addedSoFar;
+                    addedByItem.TryGetValue(s.itbsId, out addedSoFar);
+                    addedSoFar += final;
+                    addedByItem[s.itbsId] = addedSoFar;
+                    if (allowZero == 0 && addedSoFar > D(d["itbs_stock"]))
                         throw new EditException("Insufficient stock for " + name + ".");
 
                     decimal rate = D(d["tp_tax_percentage"]);
