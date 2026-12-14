@@ -9,12 +9,20 @@
 -- Run once against the application database, in this order (MariaDB 11.x: CREATE OR REPLACE is atomic).
 -- If your SQL client does not support DELIMITER, run step 2 as a single statement (CREATE ... END).
 -- Step 2 is the live sp_save_sales_order_json (as of this change) plus the three columns in the item INSERT; nothing else differs.
+--
+-- Feet + Inch length entry (Sales Order add / edit only): a Length or Area line can take its length as feet and inches instead of one number.
+--   sio_len_feet, sio_len_inch   the feet and inches as typed; both NULL = the length was typed as a single number (all existing lines)
+-- The length in the line's UOM is still kept in sio_length_cust_fraction ((feet x 12 + inch) x 0.0254 m, expressed in the UOM's linear unit),
+-- so quantity, price and tax calculations are unchanged. Run the ALTER before deploying the code that sends the two values; the procedure
+-- (step 2) must also be replaced, otherwise the values are silently not stored.
 
 -- 1. Columns
 ALTER TABLE tbl_sales_items_order
     ADD COLUMN IF NOT EXISTS sio_price_entered DECIMAL(18, 2) NULL AFTER sio_price,
     ADD COLUMN IF NOT EXISTS sio_price_tum_id INT(11) NULL AFTER sio_price_entered,
-    ADD COLUMN IF NOT EXISTS sio_price_tax_inclusive TINYINT(1) NULL AFTER sio_price_tum_id;
+    ADD COLUMN IF NOT EXISTS sio_price_tax_inclusive TINYINT(1) NULL AFTER sio_price_tum_id,
+    ADD COLUMN IF NOT EXISTS sio_len_feet DECIMAL(18, 6) NULL,
+    ADD COLUMN IF NOT EXISTS sio_len_inch DECIMAL(18, 6) NULL;
 
 -- 2. Procedure
 DELIMITER $$
@@ -426,7 +434,7 @@ BEGIN
             itm_commision, itm_commisionamt, ofr_id, ofritm_id, sio_itm_type,
             sio_item_tax, sio_item_cgst, sio_item_sgst, sio_item_igst,
             sio_item_utgst, sio_item_cess, sio_tax_excluded_total,
-            sio_tax_amount, itm_type
+            sio_tax_amount, itm_type, sio_len_feet, sio_len_inch
         ) VALUES (
             p_smo_id, v_row_no, v_itbs_id, v_item_name, v_itm_id,
             COALESCE(JSON_VALUE(v_order_item, '$.tum_id_cust'), 0),
@@ -483,7 +491,9 @@ BEGIN
                      JSON_VALUE(v_order_item, '$.si_tax_excluded_total')),
             COALESCE(JSON_VALUE(v_order_item, '$.sio_tax_amount'),
                      JSON_VALUE(v_order_item, '$.si_tax_amount')),
-            v_item_type
+            v_item_type,
+            JSON_VALUE(v_order_item, '$.sio_len_feet'),
+            JSON_VALUE(v_order_item, '$.sio_len_inch')
         );
 
         SET v_item_index = v_item_index + 1;

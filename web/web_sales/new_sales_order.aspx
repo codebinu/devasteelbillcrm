@@ -10,7 +10,7 @@
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
-    <script src="../js/uom-conversion.js" type="text/javascript"></script>
+    <script src="../js/uom-conversion.js?v=feetinch1" type="text/javascript"></script>
     <script src="../js/item-remark.js" type="text/javascript"></script>
     <script src="../js/shipping-address.js" type="text/javascript"></script>
     <script src="../js/pagination.js" type="text/javascript"></script>
@@ -158,8 +158,8 @@
                 var d = parseInt($(this).data("dec"), 10), v = this.value, i = v.indexOf(".");
                 if (i >= 0 && v.length - i - 1 > d) this.value = v.substring(0, i + 1 + d);
             });
-            $(document).on("input", "#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_PriceEntered,#itemSpec_Discount", function () { specRecalc(); });
-            $(document).on("change", "#itemSpec_PriceUom,#itemSpec_TaxOn", function () { specRecalc(); });
+            $(document).on("input", "#itemSpec_Qty,#itemSpec_Length,#itemSpec_Feet,#itemSpec_Inch,#itemSpec_Width,#itemSpec_PriceEntered,#itemSpec_Discount", function () { specRecalc(); });
+            $(document).on("change", "#itemSpec_PriceUom,#itemSpec_TaxOn,#itemSpec_FtIn", function () { specRecalc(); });
             $(document).on("change", "#itemSpec_Uom", function () { specApplySpecWidth(); specRecalc(); });
             renderItems();
         });
@@ -526,7 +526,8 @@
             $("#itemSpec_DefUom").text(du && du.tum_name ? du.tum_name : "-");
             $("#itemSpec_Stock").text(qty3(it.stock) + (du && du.tum_name ? " " + du.tum_name : ""));
             $("#itemSpec_TaxPerc").text(taxMethod == 0 ? 0 : it.tax);
-            $("#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_Discount").val("");
+            $("#itemSpec_Qty,#itemSpec_Length,#itemSpec_Feet,#itemSpec_Inch,#itemSpec_Width,#itemSpec_Discount").val("");
+            $("#itemSpec_FtIn").prop("checked", false);
             $("#itemSpec_PriceEntered").val(amt2(it.price));
             $("#itemSpec_TaxOn").val(defaultTaxOn());
             $("#btnSpecAdd").html('<i class="fa fa-plus"></i> Add Item');
@@ -538,7 +539,8 @@
         function clearSpec() {
             specItem = null; editIndex = -1;
             $("#itemSpec_Name,#itemSpec_Code,#itemSpec_Stock,#itemSpec_TaxPerc,#itemSpec_Hsn,#itemSpec_DefUom").text("");
-            $("#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_Discount,#itemSpec_PriceEntered,#itemSpec_Price,#itemSpec_PriceIncl,#itemSpec_FinalQty,#itemSpec_Net,#itemSpec_Taxable,#itemSpec_TaxPct,#itemSpec_TaxAmt").val("");
+            $("#itemSpec_Qty,#itemSpec_Length,#itemSpec_Feet,#itemSpec_Inch,#itemSpec_Width,#itemSpec_Discount,#itemSpec_PriceEntered,#itemSpec_Price,#itemSpec_PriceIncl,#itemSpec_FinalQty,#itemSpec_Net,#itemSpec_Taxable,#itemSpec_TaxPct,#itemSpec_TaxAmt").val("");
+            $("#itemSpec_FtIn").prop("checked", false);
             $("#itemSpec_TaxOn").val(defaultTaxOn());
             $("#btnSpecAdd").html('<i class="fa fa-plus"></i> Add Item');
             fillUom();
@@ -634,12 +636,20 @@
             $.each(UomConversion.getCompatibleUoms(specItem.defUomId), function (i, c) {
                 if (UomConversion.getRequirements(c.tum_id).width && specLinearUnit(c.tum_name) === "FT") { sqft = c; return false; }
             });
-            var price = parseFloat($("#itemSpec_Price").val());
+            var pcs = specComputePrice(), price = pcs && !pcs.error ? pcs.excl : NaN;
             var fs = sqft ? parseFloat(sqft.tum_convertion_fac) : 0, fd = def ? parseFloat(def.tum_convertion_fac) : 0;
             if (isNaN(price) || !(fs > 0) || !(fd > 0)) return;
             var sqftPrice = price * fs / fd, disc = num($("#itemSpec_Discount").val());
             $l.text("SQFT Price: " + amt2(sqftPrice));
             if (disc > 0 && disc <= 100) $d.text("SQFT Price after discount: " + amt2(sqftPrice * (100 - disc) / 100));
+        }
+        // Length of the entry: the typed number, or the Feet + Inch converted to the selected UOM's linear unit (offered for Length / Area UOMs only).
+        function specLength(req) {
+            if (!(req && req.length) || !$("#itemSpec_FtIn").prop("checked")) return { on: false, len: $("#itemSpec_Length").val(), error: "" };
+            var ft = $("#itemSpec_Feet").val(), inch = $("#itemSpec_Inch").val();
+            var r = UomConversion.feetInchToLength(ft, inch, $("#itemSpec_Uom").val());
+            var bad = r.error || r.value === null;
+            return { on: true, ft: num(ft), inch: num(inch), len: bad ? 0 : r.value, error: bad ? (r.error || "") : "" };
         }
         function specRecalc() {
             if (!specItem) return;
@@ -649,10 +659,16 @@
             var req = (uomId && uomId != "-1") ? UomConversion.getRequirements(uomId) : { length: false, width: false };
             $("#itemSpec_Length").prop("disabled", !req.length);
             $("#itemSpec_Width").prop("disabled", !req.width);
-            var f = calcFinal({ uomId: uomId, defUomId: specItem.defUomId, quantity: $("#itemSpec_Qty").val(), length: $("#itemSpec_Length").val(), width: $("#itemSpec_Width").val() });
+            $("#itemSpec_FtInWrap").toggle(!!req.length);
+            if (!req.length) $("#itemSpec_FtIn").prop("checked", false);
+            var L = specLength(req);
+            $("#itemSpec_Length").toggle(!L.on);
+            $("#itemSpec_FtInBox").toggle(L.on);
+            var f = L.on && L.error ? { qty: 0, error: L.error } : calcFinal({ uomId: uomId, defUomId: specItem.defUomId, quantity: $("#itemSpec_Qty").val(), length: L.len, width: $("#itemSpec_Width").val() });
             $("#itemSpec_FinalQty").val(f.qty > 0 ? qty3(f.qty) : "");
             $("#itemSpec_FinalQtyErr").text(f.error);
-            var a = lineAmounts(f.qty, storedPrice(num($("#itemSpec_Price").val()), taxMethod == 0 ? 0 : num(specItem.tax), taxMethod == 0 ? 0 : num(specItem.cess)), num($("#itemSpec_Discount").val()), num(specItem.tax), num(specItem.cess));
+            var pcx = specComputePrice(), exactExcl = pcx && !pcx.error ? pcx.excl : 0;
+            var a = lineAmounts(f.qty, storedPrice(exactExcl, taxMethod == 0 ? 0 : num(specItem.tax), taxMethod == 0 ? 0 : num(specItem.cess)), num($("#itemSpec_Discount").val()), num(specItem.tax), num(specItem.cess));
             $("#itemSpec_Net").val(f.qty > 0 ? amt2(a.net) : "");
             $("#itemSpec_Taxable").val(f.qty > 0 ? amt2(a.net - a.tax) : "");
             $("#itemSpec_TaxAmt").val(f.qty > 0 ? amt2(a.tax) : "");
@@ -665,6 +681,9 @@
             var uomId = $("#itemSpec_Uom").val();
             if (!uomId || uomId == "-1") { $e.text("Select a unit of measure."); return; }
             var raw = { qty: $("#itemSpec_Qty").val(), len: $("#itemSpec_Length").val(), wid: $("#itemSpec_Width").val(), price: $("#itemSpec_Price").val(), disc: $("#itemSpec_Discount").val() };
+            var L = specLength(UomConversion.getRequirements(uomId));
+            if (L.on && L.error) { $e.text(L.error); return; }
+            raw.len = L.len;
             var pc = specComputePrice();
             if (pc && pc.error) { $e.text(pc.error); return; }
             var f = calcFinal({ uomId: uomId, defUomId: specItem.defUomId, quantity: raw.qty, length: raw.len, width: raw.wid });
@@ -681,7 +700,7 @@
                 itbs_id: specItem.itbs_id, itm_id: specItem.itm_id, code: specItem.itm_code, name: specItem.label, printName: specItem.printName,
                 stock: specItem.stock, tax: specItem.tax, cess: specItem.cess, defUomId: specItem.defUomId, orgPrice: specItem.price, hsn: specItem.hsn,
                 tum_id: parseInt(uomId), uomName: uom ? uom.tum_name : "",
-                no_piece: num(raw.qty), length: num(raw.len), width: num(raw.wid),
+                no_piece: num(raw.qty), length: num(raw.len), width: num(raw.wid), ft: L.on ? L.ft : null, inch: L.on ? L.inch : null,
                 finalQty: f.qty, price: pc.excl, discount: d,
                 priceEntered: $("#itemSpec_PriceEntered").val(), priceUomId: $("#itemSpec_PriceUom").val(), taxOn: $("#itemSpec_TaxOn").val(),
                 note: editIndex >= 0 ? (soItems[editIndex].note || "") : ""
@@ -704,6 +723,7 @@
             fillUom();
             $("#itemSpec_Uom").val(l.tum_id);
             $("#itemSpec_Qty").val(l.no_piece || ""); $("#itemSpec_Length").val(l.length || ""); $("#itemSpec_Width").val(l.width || "");
+            $("#itemSpec_FtIn").prop("checked", l.ft != null); $("#itemSpec_Feet").val(l.ft != null ? l.ft : ""); $("#itemSpec_Inch").val(l.inch != null ? l.inch : "");
             $("#itemSpec_PriceEntered").val(l.priceEntered); $("#itemSpec_PriceUom").val(l.priceUomId); $("#itemSpec_TaxOn").val(l.taxOn);
             $("#itemSpec_Discount").val(l.discount || "");
             $("#btnSpecAdd").html('<i class="fa fa-check"></i> Update Item');
@@ -724,7 +744,7 @@
             $.each(soItems, function (i, l) {
                 var a = lineAmounts(l.finalQty, storedPrice(l.price, num(l.tax), num(l.cess)), l.discount, num(l.tax), num(l.cess));
                 t.total += a.total; t.disc += a.disc; t.tax += a.tax; t.net += a.net;
-                var dims = l.length ? qty3(l.length) : "";
+                var dims = l.ft != null ? num(l.ft) + " ft " + num(l.inch) + " in" : (l.length ? qty3(l.length) : "");
                 var fu = l.defUomId && UomConversion.findUom(l.defUomId), finalUom = fu && fu.tum_name ? " " + esc(fu.tum_name) : "";
                 $b.append('<tr><td>' + (i + 1) + '</td><td>' + esc(l.code) + '</td><td' + (l.printName ? ' title="' + esc("Print Name: " + l.printName).replace(/"/g, "&quot;") + '"' : '') + '>' + esc(l.name) + '</td><td>' + esc(l.uomName) + '</td>'
                     +                     '<td class="text-right">' + qty3(l.no_piece) + '</td><td>' + esc(dims) + '</td>'
@@ -765,7 +785,7 @@
             var items = $.map(soItems, function (l, i) {
                 return {
                     row_no: i, itbs_id: l.itbs_id, itm_id: l.itm_id, itm_name: l.name, tum_id: l.defUomId, tum_id_cust: l.tum_id,
-                    no_piece: l.no_piece, length: l.length, width: l.width,
+                    no_piece: l.no_piece, length: l.length, width: l.width, sio_len_feet: l.ft != null ? l.ft : null, sio_len_inch: l.inch != null ? l.inch : null,
                     si_qty: l.finalQty, si_price: storedPrice(l.price, num(l.tax), num(l.cess)), si_discount_rate: l.discount,
                     sio_price_entered: num(l.priceEntered), sio_price_tum_id: parseInt(l.priceUomId, 10), sio_price_tax_inclusive: parseInt(l.taxOn, 10),
                     item_note: l.note || ""
@@ -933,7 +953,19 @@
                                     <div class="row">
                                         <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Qty">No. Of. Pieces</label><input type="number" class="form-control so-num" id="itemSpec_Qty" min="0" step="0.001" data-dec="3" inputmode="decimal" /></div>
                                         <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Uom">UOM</label><select class="form-control" id="itemSpec_Uom"><option value="-1">Select</option></select></div>
-                                        <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Length">Length</label><input type="number" class="form-control so-num" id="itemSpec_Length" min="0" step="0.001" data-dec="3" inputmode="decimal" /></div>
+                                        <div class="col-sm-3 col-xs-6 form-group">
+                                            <label for="itemSpec_Length">Length</label>
+                                            <label id="itemSpec_FtInWrap" class="checkbox-inline" style="display: none; margin-left: 8px; font-weight: normal;"><input type="checkbox" id="itemSpec_FtIn" /> Feet + Inch</label>
+                                            <input type="number" class="form-control so-num" id="itemSpec_Length" min="0" step="0.001" data-dec="3" inputmode="decimal" />
+                                            <div id="itemSpec_FtInBox" style="display: none;">
+                                                <div class="input-group">
+                                                    <input type="number" class="form-control so-num" id="itemSpec_Feet" min="0" step="1" data-dec="3" inputmode="decimal" placeholder="Feet" title="Feet" />
+                                                    <span class="input-group-addon" style="padding: 0 6px;">ft</span>
+                                                    <input type="number" class="form-control so-num" id="itemSpec_Inch" min="0" max="11.999" step="0.001" data-dec="3" inputmode="decimal" placeholder="Inch" title="Inch (less than 12)" />
+                                                    <span class="input-group-addon" style="padding: 0 6px;">in</span>
+                                                </div>
+                                            </div>
+                                        </div>
                                         <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Width">Width</label><input type="number" class="form-control so-num" id="itemSpec_Width" min="0" step="0.001" data-dec="3" inputmode="decimal" /></div>
                                     </div>
                                     <div class="row">

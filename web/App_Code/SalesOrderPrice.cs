@@ -75,6 +75,8 @@ public static class SalesOrderPrice
 
     static decimal Num(object o)
     {
+        // TINYINT(1) columns come back from the driver as Boolean
+        if (o is bool) return (bool)o ? 1m : 0m;
         decimal d;
         return o == null || o == DBNull.Value || !decimal.TryParse(Convert.ToString(o, CultureInfo.InvariantCulture), NumberStyles.Any, CultureInfo.InvariantCulture, out d) ? 0m : d;
     }

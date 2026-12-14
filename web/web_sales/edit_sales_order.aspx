@@ -9,7 +9,7 @@
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
-    <script type="text/javascript" src="../js/uom-conversion.js"></script>
+    <script type="text/javascript" src="../js/uom-conversion.js?v=feetinch1"></script>
     <script type="text/javascript" src="../js/item-remark.js"></script>
     <script type="text/javascript" src="../js/shipping-address.js"></script>
 
@@ -227,7 +227,14 @@
                                                     <td><%= Enc(r["itm_code"]) %></td>
                                                     <td<%= Convert.ToString(r["itm_print_name"]).Trim() != "" ? " title=\"Print Name: " + Enc(Convert.ToString(r["itm_print_name"]).Trim()) + "\"" : "" %>><%= Enc(r["itm_name"]) %></td>
                                                     <td class="num"><input type="number" min="0" step="0.001" data-dec="3" inputmode="decimal" class="form-control f-qty so-num" value="<%= Enc(r["edit_qty"]) %>" data-orig="<%= Enc(r["edit_qty_raw"]) %>"<%= ReadOnly %> /></td>
-                                                    <td class="num"><input type="number" min="0" step="0.001" data-dec="3" inputmode="decimal" class="form-control f-len so-num" value="<%= Enc(r["edit_length"]) %>" data-orig="<%= Enc(r["edit_length_raw"]) %>"<%= ReadOnly %> /></td>
+                                                    <td class="num">
+                                                        <label class="checkbox-inline f-ftin-wrap" style="display: none; margin: 0 0 2px; font-weight: normal; white-space: nowrap;"><input type="checkbox" class="f-ftin"<%= Convert.ToString(r["edit_ftin"]) == "1" ? " checked=\"checked\"" : "" %><%= Disabled %> /> ft + in</label>
+                                                        <input type="number" min="0" step="0.001" data-dec="3" inputmode="decimal" class="form-control f-len so-num" value="<%= Enc(r["edit_length"]) %>" data-orig="<%= Enc(r["edit_length_raw"]) %>"<%= ReadOnly %><%= Convert.ToString(r["edit_ftin"]) == "1" ? " style=\"display: none;\"" : "" %> />
+                                                        <div class="f-ftin-box" style="white-space: nowrap;<%= Convert.ToString(r["edit_ftin"]) == "1" ? "" : " display: none;" %>">
+                                                            <input type="number" min="0" step="1" data-dec="3" inputmode="decimal" class="form-control f-ft so-num" placeholder="ft" title="Feet" value="<%= Enc(r["edit_ft"]) %>"<%= ReadOnly %> style="width: 64px; display: inline-block;" />
+                                                            <input type="number" min="0" max="11.999" step="0.001" data-dec="3" inputmode="decimal" class="form-control f-in so-num" placeholder="in" title="Inch (less than 12)" value="<%= Enc(r["edit_in"]) %>"<%= ReadOnly %> style="width: 64px; display: inline-block;" />
+                                                        </div>
+                                                    </td>
                                                     <td class="num"><input type="number" min="0" step="0.001" data-dec="3" inputmode="decimal" class="form-control f-wid so-num" value="<%= Enc(r["edit_width"]) %>" data-orig="<%= Enc(r["edit_width_raw"]) %>"<%= ReadOnly %> /></td>
                                                     <td><select class="form-control f-uom"<%= Disabled %>><%= UomOptions(r["tum_id"], r["edit_uom"]) %></select></td>
                                                     <td class="num"><span class="c-final"><%= Num(r["sio_finalqty"]) %></span><span class="row-err"></span><span class="row-note"></span></td>
@@ -326,7 +333,7 @@
                 name: function ($tr) { return ItemRemark.nameOf($tr.children('td').eq(2)); },
                 spec: function ($tr) {
                     var c = $tr.children('td'), uom = $.trim($tr.find('.f-uom option:selected').text());
-                    var dims = $.grep([$tr.find('.f-len').val() ? 'L ' + $tr.find('.f-len').val() : '', $tr.find('.f-wid').val() ? 'W ' + $tr.find('.f-wid').val() : ''], Boolean).join(' x ');
+                    var dims = $.grep([$tr.find('.f-ftin').prop('checked') ? 'L ' + ($tr.find('.f-ft').val() || '0') + ' ft ' + ($tr.find('.f-in').val() || '0') + ' in' : ($tr.find('.f-len').val() ? 'L ' + $tr.find('.f-len').val() : ''), $tr.find('.f-wid').val() ? 'W ' + $tr.find('.f-wid').val() : ''], Boolean).join(' x ');
                     return $.grep(['Qty ' + ($tr.find('.f-qty').val() || '0'), dims, uom, 'Final ' + $tr.find('.c-final').text() + ' ' + $.trim(c.eq(8).text())], Boolean).join(' \u00b7 ');
                 }
             });
@@ -414,10 +421,21 @@
                 var $len = $tr.find('.f-len'), $wid = $tr.find('.f-wid');
                 $len.prop('disabled', !req.length);
                 $wid.prop('disabled', !req.width);
+                // Feet + Inch is offered for Length / Area UOMs; the typed Feet and Inch replace the Length box
+                var $chk = $tr.find('.f-ftin');
+                $tr.find('.f-ftin-wrap').toggle(!!req.length);
+                if (!req.length) $chk.prop('checked', false);
+                var ftin = !!req.length && $chk.prop('checked');
+                $len.toggle(!ftin);
+                $tr.find('.f-ftin-box').toggle(ftin);
+                var ftFeet = ftin ? fieldVal($tr.find('.f-ft')) : 0, ftInch = ftin ? fieldVal($tr.find('.f-in')) : 0;
+                var ftRes = ftin ? UomConversion.feetInchToLength(ftFeet, ftInch, uomId) : null;
+                var ftErr = ftRes && (ftRes.error || ftRes.value === null) ? (ftRes.error || '') : '';
                 var s = {
                     uom: parseInt(uomId, 10) || 0,
                     qty: fieldVal($tr.find('.f-qty')),
-                    len: req.length ? fieldVal($len) : 0,
+                    ftin: ftin, ft: ftFeet, inch: ftInch, ftErr: ftErr,
+                    len: ftin ? (ftErr ? 0 : ftRes.value) : (req.length ? fieldVal($len) : 0),
                     wid: req.width ? fieldVal($wid) : 0,
                     priceText: $.trim($tr.find('.f-pe').val()),
                     entered: fieldVal($tr.find('.f-pe')),
@@ -426,7 +444,7 @@
                     rate: num($tr.find('.f-rate').val())
                 };
                 s.psig = [s.entered, s.puom, s.ptax].join('|');
-                s.sig = [s.uom, s.qty, s.len, s.wid, s.psig, s.rate].join('|');
+                s.sig = [s.uom, s.qty, s.len, s.wid, s.ftin ? 1 : 0, s.ft, s.inch, s.psig, s.rate].join('|');
                 return s;
             }
 
@@ -467,7 +485,8 @@
                         uomId: s.uom, targetUomId: $tr.attr('data-target'), quantity: s.qty, length: s.len, width: s.wid
                     });
                     var msg = '';
-                    if (f.error) msg = f.error;
+                    if (s.ftErr) msg = s.ftErr;
+                    else if (f.error) msg = f.error;
                     else if (f.value === null || !(f.value > 0)) msg = 'Enter a valid quantity.';
                     else if (pc.error) msg = pc.error;
                     else if (s.rate < 0 || s.rate > 100) msg = 'Discount must be between 0 and 100.';
@@ -616,7 +635,12 @@
                 td().text(item.code);
                 td().text(item.name).attr('title', item.printName ? 'Print Name: ' + item.printName : null);
                 numInput('f-qty', '0.001', 3, '').appendTo(td('num'));
-                numInput('f-len', '0.001', 3, '').appendTo(td('num'));
+                var $lenTd = td('num');
+                $('<label class="checkbox-inline f-ftin-wrap" style="display: none; margin: 0 0 2px; font-weight: normal; white-space: nowrap;"><input type="checkbox" class="f-ftin" /> ft + in</label>').appendTo($lenTd);
+                numInput('f-len', '0.001', 3, '').appendTo($lenTd);
+                var $ftBox = $('<div class="f-ftin-box" style="white-space: nowrap; display: none;"></div>').appendTo($lenTd);
+                numInput('f-ft', '1', 3, '').attr('placeholder', 'ft').attr('title', 'Feet').css({ width: '64px', display: 'inline-block' }).appendTo($ftBox);
+                numInput('f-in', '0.001', 3, '').attr('max', 11.999).attr('placeholder', 'in').attr('title', 'Inch (less than 12)').css({ width: '64px', display: 'inline-block' }).appendTo($ftBox);
                 numInput('f-wid', '0.001', 3, '').appendTo(td('num'));
                 var $uom = $('<select class="form-control f-uom"></select>').appendTo(td());
                 $.each(uoms, function (i, u) {
@@ -695,7 +719,7 @@
                     var $tr = $(this), s = readRow($tr), pc = priceCalc(s, $tr);
                     lines.push({
                         sioId: parseInt($tr.attr('data-sio-id'), 10) || 0, itbsId: parseInt($tr.attr('data-itbs-id'), 10) || 0,
-                        qty: s.qty, length: s.len, width: s.wid, tumIdCust: s.uom, price: pc.error ? 0 : pc.price,
+                        qty: s.qty, length: s.len, width: s.wid, lenFeet: s.ftin ? s.ft : null, lenInch: s.ftin ? s.inch : null, tumIdCust: s.uom, price: pc.error ? 0 : pc.price,
                         priceEntered: s.entered, priceUomId: s.puom, priceTaxInclusive: s.ptax, discountRate: s.rate, note: rowNote($tr)
                     });
                 });

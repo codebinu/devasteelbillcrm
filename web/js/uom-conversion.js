@@ -18,6 +18,7 @@
  *       Neither            -> quantity converted to its own category default UOM.
  *   UomConversion.getPurchaseRequirements(uomId, kind, totalKg) / calculatePurchaseQuantity({ uomId, kind, ... }) / validatePurchaseLine(...)
  *       Purchase rules by item kind: 'finished' = quantity only, 'raw' (BOM component, KG) = pieces + Length + Total KG, Final = Total KG.
+ *   UomConversion.feetInchToLength(feet, inch, uomId)   Sales Order only: Feet + Inch length -> length in the UOM's linear unit.
  *   UomConversion.checkMasterData()            Array of inconsistency messages.
  *
  * Usage:
@@ -196,6 +197,23 @@ var UomConversion = (function () {
         return convert(base, v.uom.tum_id, t.uom.tum_id);
     }
 
+    // Length typed as Feet + Inch (Sales Order only), expressed in the linear unit of the selected Length / Area UOM: (feet x 12 + inch) x 0.0254 m
+    // divided by the metres in one unit of that UOM (its factor against the category default; the square root for an Area UOM).
+    // Same rule as SalesOrderEdit.FeetInchLength on the server. Result shape as above (value = the length, 6 decimals).
+    function feetInchToLength(feet, inch, uomId) {
+        var ft = num(feet), inc = num(inch), v = validate(uomId);
+        if (!v.valid) return res(null, null, v.error);
+        var req = getRequirements(v.uom.tum_id);
+        if (!req.length) return res(null, null, "Feet + Inch can only be used with a Length or Area unit of measure.");
+        if (ft < 0 || inc < 0) return res(null, null, "Feet and inches cannot be negative.");
+        if (inc >= 12) return res(null, null, "Inches must be less than 12.");
+        if (ft + inc <= 0) return res(null, null, "Enter the length in feet and inches.");
+        var def = getDefaultUom(v.uom.tum_type_id);
+        if (!def || !factor(def)) return res(null, null, "No default UOM configured for " + v.type.tumt_name + ".");
+        var ratio = factor(v.uom) / factor(def), perUnit = req.width ? Math.sqrt(ratio) : ratio;
+        return res(Math.round(((ft * 12 + inc) * 0.0254 / perUnit + Number.EPSILON) * 1000000) / 1000000, v.uom);
+    }
+
     function calculateFinalQuantity(o) {
         o = o || {};
         if (o.targetUomId) return calculateForTarget(o);
@@ -245,7 +263,7 @@ var UomConversion = (function () {
         getTypeByName: getTypeByName, validate: validate, convert: convert, toDefault: toDefault,
         getCompatibleUoms: getCompatibleUoms, getRequirements: getRequirements,
         getPurchaseRequirements: getPurchaseRequirements, calculatePurchaseQuantity: calculatePurchaseQuantity,
-        validatePurchaseLine: validatePurchaseLine,
+        validatePurchaseLine: validatePurchaseLine, feetInchToLength: feetInchToLength,
         calculateFinalQuantity: calculateFinalQuantity, checkMasterData
     };
 })();

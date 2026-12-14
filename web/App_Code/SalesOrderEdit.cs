@@ -22,6 +22,9 @@ public class SalesOrderEditLine
     public decimal qty;
     public decimal length;
     public decimal width;
+    // Length typed as Feet + Inch (both null = typed as one number). When set, length is recalculated from them on the server.
+    public decimal? lenFeet;
+    public decimal? lenInch;
     public int tumIdCust;
     public decimal price;
     // The price as the user entered it: per Price UOM, tax-inclusive (1) or tax-exclusive (0). When priceUomId > 0 the server derives
@@ -81,6 +84,8 @@ public sealed class EditUom
 {
     public int TypeId;
     public decimal Factor;
+    // Factor of the default UOM of the category (metre for Length, square metre for Area); 0 when none is configured.
+    public decimal BaseFactor;
     public string TypeName;
 }
 
@@ -88,6 +93,8 @@ public sealed class EditLineBase
 {
     public int TumCust;
     public decimal Qty, Length, Width;
+    // Feet + Inch the length was typed in; null when it was typed as one number.
+    public decimal? Feet, Inch;
 }
 
 public static class SalesOrderEdit
@@ -110,7 +117,8 @@ public static class SalesOrderEdit
         return Convert.ToString(tx ? db.SelectScalarForTransaction(sql, ps) : db.SelectScalar(sql, ps));
     }
 
-    static int I(object o) { int v; return o == null || o == DBNull.Value || !int.TryParse(Convert.ToString(o), out v) ? 0 : v; }
+    // TINYINT(1) columns come back from the driver as Boolean, whose text ("True") is not a number
+    static int I(object o) { int v; if (o is bool) return (bool)o ? 1 : 0; return o == null || o == DBNull.Value || !int.TryParse(Convert.ToString(o), out v) ? 0 : v; }
     static decimal D(object o) { decimal v; return o == null || o == DBNull.Value || !decimal.TryParse(Convert.ToString(o), out v) ? 0m : v; }
     static bool Same(decimal a, decimal b) { return Math.Abs(a - b) <= Tolerance; }
     static decimal Rnd(decimal v, int acc) { return Math.Round(v, acc, MidpointRounding.AwayFromZero); }
@@ -137,12 +145,32 @@ public static class SalesOrderEdit
     public static Dictionary<int, EditUom> LoadUoms(mySqlConnection db, bool tx)
     {
         var uoms = new Dictionary<int, EditUom>();
-        foreach (DataRow r in Sel(db, tx, "select u.tum_id,u.tum_type_id,u.tum_convertion_fac,t.tumt_name from tbl_item_uom u left join tbl_item_uom_type t on t.tumt_id=u.tum_type_id").Rows)
-            uoms[I(r["tum_id"])] = new EditUom { TypeId = I(r["tum_type_id"]), Factor = D(r["tum_convertion_fac"]), TypeName = Convert.ToString(r["tumt_name"]) };
+        foreach (DataRow r in Sel(db, tx, "select u.tum_id,u.tum_type_id,u.tum_convertion_fac,t.tumt_name,d.tum_convertion_fac as def_fac from tbl_item_uom u "
+            + "left join tbl_item_uom_type t on t.tumt_id=u.tum_type_id left join tbl_item_uom d on d.tum_id=t.tum_id").Rows)
+            uoms[I(r["tum_id"])] = new EditUom { TypeId = I(r["tum_type_id"]), Factor = D(r["tum_convertion_fac"]), BaseFactor = D(r["def_fac"]), TypeName = Convert.ToString(r["tumt_name"]) };
         return uoms;
     }
 
-    static bool NeedsLength(EditUom u)
+    public const decimal InchInMetres = 0.0254m;
+
+    // The length typed as Feet + Inch, in the linear unit of the line's UOM: (feet x 12 + inch) x 0.0254 m divided by the metres in one unit
+    // (a Length UOM is that many metres per unit, an Area UOM its square root). Returns an error text, or null when the length was calculated.
+    public static string FeetInchLength(decimal? feet, decimal? inch, EditUom cust, out decimal length)
+    {
+        length = 0m;
+        decimal ft = feet ?? 0m, inc = inch ?? 0m;
+        if (!NeedsLength(cust)) return "Feet + Inch can only be used with a Length or Area unit of measure.";
+        if (ft < 0 || inc < 0) return "Feet and inches cannot be negative.";
+        if (inc >= 12m) return "Inches must be less than 12.";
+        if (ft + inc <= 0m) return "Enter the length in feet and inches.";
+        if (cust.Factor <= 0 || cust.BaseFactor <= 0) return "No default unit of measure is configured for the length of the selected unit.";
+        decimal ratio = cust.Factor / cust.BaseFactor;
+        decimal metresPerUnit = NeedsWidth(cust) ? (decimal)Math.Sqrt((double)ratio) : ratio;
+        length = Math.Round((ft * 12m + inc) * InchInMetres / metresPerUnit, 6, MidpointRounding.AwayFromZero);
+        return length > 0m ? null : "Enter the length in feet and inches.";
+    }
+
+    public static bool NeedsLength(EditUom u)
     {
         return u != null && (string.Equals(u.TypeName, "Length", StringComparison.OrdinalIgnoreCase) || string.Equals(u.TypeName, "Area", StringComparison.OrdinalIgnoreCase));
     }
@@ -179,6 +207,12 @@ public static class SalesOrderEdit
         uoms.TryGetValue(b.TumCust, out u);
         if (!NeedsLength(u)) b.Length = 0m;
         if (!NeedsWidth(u)) b.Width = 0m;
+        if (NeedsLength(u) && cols.Columns.Contains("sio_len_feet") && cols.Columns.Contains("sio_len_inch")
+            && (r["sio_len_feet"] != DBNull.Value || r["sio_len_inch"] != DBNull.Value))
+        {
+            b.Feet = D(r["sio_len_feet"]);
+            b.Inch = D(r["sio_len_inch"]);
+        }
         return b;
     }
 
@@ -313,7 +347,7 @@ public static class SalesOrderEdit
             foreach (string c in new[] { "smo_delivery_status", "smo_netamount", "smo_roundoff", "smo_specialnote", "smo_payment_type", "smo_order_type" })
                 if (m.Columns.Contains(c)) sb.Append(c).Append('=').Append(Convert.ToString(m.Rows[0][c])).Append('|');
         foreach (DataRow r in l.Rows)
-            foreach (string c in new[] { "sio_id", "sio_finalqty", "sio_price", "sio_price_entered", "sio_price_tum_id", "sio_price_tax_inclusive", "sio_discount_rate", "sio_no_piece", "tum_id_cust", "sio_length_cust_fraction", "sio_width_cust_fraction", "sio_item_note" })
+            foreach (string c in new[] { "sio_id", "sio_finalqty", "sio_price", "sio_price_entered", "sio_price_tum_id", "sio_price_tax_inclusive", "sio_discount_rate", "sio_no_piece", "tum_id_cust", "sio_length_cust_fraction", "sio_width_cust_fraction", "sio_len_feet", "sio_len_inch", "sio_item_note" })
                 if (l.Columns.Contains(c)) sb.Append(c).Append('=').Append(Convert.ToString(r[c])).Append('|');
         using (var sha = SHA1.Create())
             return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()))).Replace("-", "");
@@ -453,12 +487,22 @@ public static class SalesOrderEdit
                 EditUom cu;
                 uoms.TryGetValue(s.tumIdCust, out cu);
                 decimal qty = s.qty, len = NeedsLength(cu) ? s.length : 0m, wid = NeedsWidth(cu) ? s.width : 0m;
+                decimal? feet = null, inch = null;
+                if (s.lenFeet.HasValue || s.lenInch.HasValue)
+                {
+                    string ferr = FeetInchLength(s.lenFeet, s.lenInch, cu, out len);
+                    if (ferr != null)
+                        throw new EditException(name + ": " + ferr);
+                    feet = s.lenFeet ?? 0m;
+                    inch = s.lenInch ?? 0m;
+                }
                 EditPriceEntry pe = PriceEntryOf(r, lines, taxMethod, inclusive);
                 bool useEntry = s.priceUomId > 0;
                 bool priceChanged = useEntry
                     ? !Same(s.priceEntered, pe.Entered) || s.priceUomId != pe.UomId || s.priceTaxInclusive != pe.Inclusive
                     : !Same(s.price, D(r["sio_price"]));
                 bool changed = s.tumIdCust != b.TumCust || !Same(qty, b.Qty) || !Same(len, b.Length) || !Same(wid, b.Width)
+                    || feet.HasValue != b.Feet.HasValue || !Same(feet ?? 0m, b.Feet ?? 0m) || !Same(inch ?? 0m, b.Inch ?? 0m)
                     || priceChanged || !Same(s.discountRate, D(r["sio_discount_rate"]));
 
                 if (changed)
@@ -518,6 +562,8 @@ public static class SalesOrderEdit
                     set.Add("tum_id_cust", s.tumIdCust);
                     set.Add("sio_length_cust_fraction", len > 0 ? (object)len : DBNull.Value);
                     set.Add("sio_width_cust_fraction", wid > 0 ? (object)wid : DBNull.Value);
+                    set.Add("sio_len_feet", feet.HasValue ? (object)feet.Value : DBNull.Value);
+                    set.Add("sio_len_inch", inch.HasValue ? (object)inch.Value : DBNull.Value);
                     set.Add("sio_finalqty", final);
                     set.Add("sio_price", Rnd(linePrice, acc));
                     if (fromEntry)
@@ -578,6 +624,15 @@ public static class SalesOrderEdit
                     uoms.TryGetValue(s.tumIdCust, out cu2);
                     uoms.TryGetValue(target, out sales);
                     decimal qty = s.qty, len = NeedsLength(cu2) ? s.length : 0m, wid = NeedsWidth(cu2) ? s.width : 0m;
+                    decimal? feet = null, inch = null;
+                    if (s.lenFeet.HasValue || s.lenInch.HasValue)
+                    {
+                        string ferr = FeetInchLength(s.lenFeet, s.lenInch, cu2, out len);
+                        if (ferr != null)
+                            throw new EditException(name + ": " + ferr);
+                        feet = s.lenFeet ?? 0m;
+                        inch = s.lenInch ?? 0m;
+                    }
                     decimal final;
                     string err = CalcFinal(uoms, s.tumIdCust, target, qty, len, wid, out final);
                     if (err != null)
@@ -620,6 +675,8 @@ public static class SalesOrderEdit
                         { "tum_id_cust", s.tumIdCust },
                         { "sio_length_cust_fraction", len > 0 ? (object)len : DBNull.Value },
                         { "sio_width_cust_fraction", wid > 0 ? (object)wid : DBNull.Value },
+                        { "sio_len_feet", feet.HasValue ? (object)feet.Value : DBNull.Value },
+                        { "sio_len_inch", inch.HasValue ? (object)inch.Value : DBNull.Value },
                         { "sio_finalqty", final },
                         { "sio_org_price", d["classPrice"] == DBNull.Value ? Rnd(linePrice, acc) : Rnd(D(d["classPrice"]), acc) },
                         { "sio_price", Rnd(linePrice, acc) },

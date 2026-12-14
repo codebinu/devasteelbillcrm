@@ -133,7 +133,7 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
                 + "from tbl_sales_items_order sio where sio.smo_id=@id order by sio.row_no",
                 new MySqlParameter[] { new MySqlParameter("@id", smoId) });
             string[] extra = { "sl", "edit_qty", "edit_length", "edit_width", "edit_qty_raw", "edit_length_raw", "edit_width_raw", "edit_uom", "edit_taxable",
-                "edit_pe", "edit_pe_uom", "edit_pe_incl", "edit_pe_stored" };
+                "edit_pe", "edit_pe_uom", "edit_pe_incl", "edit_pe_stored", "edit_ftin", "edit_ft", "edit_in" };
             foreach (string col in extra)
                 Items.Columns.Add(col, typeof(string));
 
@@ -159,6 +159,10 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
                 r["edit_length_raw"] = b.Length > 0 ? Raw(b.Length) : "";
                 r["edit_width_raw"] = b.Width > 0 ? Raw(b.Width) : "";
                 r["edit_uom"] = b.TumCust.ToString();
+                // A length typed as Feet + Inch reopens as Feet and Inch
+                r["edit_ftin"] = b.Feet.HasValue ? "1" : "";
+                r["edit_ft"] = b.Feet.HasValue ? b.Feet.Value.ToString("0.######") : "";
+                r["edit_in"] = b.Inch.HasValue ? b.Inch.Value.ToString("0.######") : "";
                 r["edit_taxable"] = Raw(hasTaxable ? Dec(r["sio_tax_excluded_total"]) : Dec(r["sio_net_amount"]) - Dec(r["sio_tax_amount"]));
                 EditPriceEntry pe = SalesOrderEdit.PriceEntryOf(r, Items, TaxMethod, TaxInclusive);
                 r["edit_pe"] = Raw(pe.Entered);

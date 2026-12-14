@@ -141,6 +141,10 @@ public class SalesOrderItem
     public decimal? sio_length_cust_fraction { get; set; }
     public decimal? sio_width_cust_fraction { get; set; }
 
+    // The length as typed in Feet + Inch (both null when it was typed as one number); the length itself is still kept in sio_length_cust_fraction.
+    public decimal? sio_len_feet { get; set; }
+    public decimal? sio_len_inch { get; set; }
+
     public decimal? sio_finalqty { get; set; }
     public decimal? si_qty { get; set; }
 

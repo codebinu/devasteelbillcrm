@@ -281,6 +281,7 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                 };
 
             decimal sTotal = 0, sDisc = 0, sNet = 0, sTaxable = 0, sTax = 0;
+            Dictionary<int, EditUom> editUoms = SalesOrderEdit.LoadUoms(db, false);
             int row = 0;
             var orderedByItem = new Dictionary<int, decimal>();
             foreach (SalesOrderItem it in request.items)
@@ -290,6 +291,25 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                     return JsonConvert.SerializeObject(Fail("An item is not available in the selected warehouse."));
                 DataRow d = f[0];
                 string nm = Convert.ToString(d["itm_name"]);
+                // A length typed as Feet + Inch is converted here (never trusted from the client), and the final quantity follows from it
+                if (it.sio_len_feet != null || it.sio_len_inch != null)
+                {
+                    EditUom feetUom;
+                    decimal feetLen, feetFinal;
+                    editUoms.TryGetValue(it.tum_id_cust.Value, out feetUom);
+                    string feetErr = SalesOrderEdit.FeetInchLength(it.sio_len_feet, it.sio_len_inch, feetUom, out feetLen);
+                    int feetSalesUom = d["itsv_uom_sales"] == DBNull.Value ? 0 : Convert.ToInt32(d["itsv_uom_sales"]);
+                    if (feetErr == null)
+                    {
+                        it.length = feetLen;
+                        feetErr = SalesOrderEdit.CalcFinal(editUoms, it.tum_id_cust.Value, feetSalesUom, it.no_piece ?? 0m, feetLen, it.width ?? 0m, out feetFinal);
+                        if (feetErr == null) it.si_qty = feetFinal;
+                    }
+                    if (feetErr != null)
+                        return JsonConvert.SerializeObject(Fail(nm + ": " + feetErr));
+                    it.sio_len_feet = it.sio_len_feet ?? 0m;
+                    it.sio_len_inch = it.sio_len_inch ?? 0m;
+                }
                 // The same item can be on several lines, so the stock is checked against their total
                 decimal orderedSoFar;
                 orderedByItem.TryGetValue(it.itbs_id.Value, out orderedSoFar);
@@ -424,7 +444,7 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                 if (p.Name.StartsWith("smo_")) p.SetValue(m, null, null);
             foreach (SalesOrderItem it in request.items)
                 foreach (System.Reflection.PropertyInfo p in typeof(SalesOrderItem).GetProperties())
-                    if (p.Name.StartsWith("sio_") && !p.Name.EndsWith("_cust_fraction") && !p.Name.StartsWith("sio_price_")) p.SetValue(it, null, null);
+                    if (p.Name.StartsWith("sio_") && !p.Name.EndsWith("_cust_fraction") && !p.Name.StartsWith("sio_price_") && !p.Name.StartsWith("sio_len_")) p.SetValue(it, null, null);
 
             JsonSerializerSettings js = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore };
             string orderJson = JsonConvert.SerializeObject(request, js);

@@ -155,6 +155,10 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
                     r["cust_qty"] = Dec(r["sio_no_piece"]).ToString("0.000");
                 decimal custLen = hasCustLen ? Dec(r["sio_length_cust_fraction"]) : 0, custWid = hasCustWid ? Dec(r["sio_width_cust_fraction"]) : 0;
                 r["cust_size"] = custLen > 0 ? custLen.ToString("0.000") : "";
+                // A length typed as Feet + Inch is shown as typed
+                if (items.Columns.Contains("sio_len_feet") && items.Columns.Contains("sio_len_inch")
+                    && (r["sio_len_feet"] != DBNull.Value || r["sio_len_inch"] != DBNull.Value))
+                    r["cust_size"] = Dec(r["sio_len_feet"]).ToString("0.######") + " ft " + Dec(r["sio_len_inch"]).ToString("0.######") + " in";
                 string cu;
                 if (hasCustUom && r["tum_id_cust"] != DBNull.Value && uomNames.TryGetValue(Convert.ToInt32(r["tum_id_cust"]), out cu))
                     r["cust_uom"] = cu;
