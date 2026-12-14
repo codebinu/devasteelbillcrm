@@ -629,7 +629,9 @@
                     if (String(u.tum_name).toUpperCase() === 'SQINCH') return;
                     $('<option></option>').val(u.tum_id).text(u.tum_name).prop('selected', String(u.tum_id) === String(item.uomId)).appendTo($puom);
                 });
-                $('<select class="form-control f-ptax"><option value="1" selected="selected">Inclusive</option><option value="0">Exclusive</option></select>').appendTo(td());
+                var $ptax = $('<select class="form-control f-ptax"><option value="1">Inclusive</option><option value="0">Exclusive</option></select>').appendTo(td());
+                // New lines start on the order's own price basis (a tax-inclusive branch prices include tax); the user can still change it.
+                $ptax.val(cfg.taxMethod != 0 && cfg.taxInclusive == 1 ? '1' : '0');
                 numInput('f-pe', '0.01', 2, num(item.price).toFixed(2)).appendTo(td('num'));
                 td().css('text-align', 'right').addClass('c-sprice');
                 td().css('text-align', 'right').addClass('c-iprice');

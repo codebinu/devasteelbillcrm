@@ -50,7 +50,8 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
 
             string sql = "select smo.smo_id,smo.smo_invoice_no,smo.cust_id,tc.cust_name,tc.cust_tax_reg_id,"
                 + "tc.cust_phone,tc.cust_phone1,tc.cust_address,tc.cust_email,tc.cust_city,"
-                + "tb.branch_name,smo.smo_total,smo.smo_discount_amount,smo.smo_tax_amount,smo.smo_tax_excluded_amt,smo.smo_netamount,smo.smo_roundoff,"
+                + "tb.branch_name,ifnull(smo.branch_tax_method,tb.branch_tax_method) as tax_method,ifnull(smo.branch_tax_inclusive,tb.branch_tax_inclusive) as tax_inclusive,"
+                + "smo.smo_total,smo.smo_discount_amount,smo.smo_tax_amount,smo.smo_tax_excluded_amt,smo.smo_netamount,smo.smo_roundoff,"
                 + "smo.smo_delivery_status,smo.smo_payment_type,smo.smo_order_type,"
                 + "DATE_FORMAT(smo.smo_date,'%d-%b-%Y %H:%i') as orderDate,concat(ifnull(ud.first_name,''),' ',ifnull(ud.last_name,'')) as seller_name,"
                 + "smo.smo_approved_id,smo.smo_processed_id,smo.smo_packed_id,smo.smo_delivered_id,smo.smo_cancelled_id,"
@@ -138,9 +139,12 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
             items.Columns.Add("cust_qty", typeof(string));
             items.Columns.Add("cust_size", typeof(string));
             items.Columns.Add("cust_uom", typeof(string));
+            items.Columns.Add("price_text", typeof(string));
+            items.Columns.Add("price_note", typeof(string));
             Dictionary<int, string> uomNames = new Dictionary<int, string>();
             foreach (DataRow ur in db.SelectQuery("select tum_id,tum_name from tbl_item_uom").Rows)
                 uomNames[Convert.ToInt32(ur["tum_id"])] = Convert.ToString(ur["tum_name"]);
+            int orderTaxMethod = (int)Dec(Order["tax_method"]), orderTaxInclusive = (int)Dec(Order["tax_inclusive"]);
             bool hasCustUom = items.Columns.Contains("tum_id_cust"), hasPiece = items.Columns.Contains("sio_no_piece");
             bool hasCustLen = items.Columns.Contains("sio_length_cust_fraction"), hasCustWid = items.Columns.Contains("sio_width_cust_fraction");
             foreach (DataRow r in items.Rows)
@@ -154,6 +158,10 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
                 string cu;
                 if (hasCustUom && r["tum_id_cust"] != DBNull.Value && uomNames.TryGetValue(Convert.ToInt32(r["tum_id_cust"]), out cu))
                     r["cust_uom"] = cu;
+                string priceText, priceNote;
+                SalesOrderPrice.LineUnitPrice(r, items, uomNames, orderTaxMethod, orderTaxInclusive, out priceText, out priceNote);
+                r["price_text"] = priceText;
+                r["price_note"] = priceNote;
                 ItemsQty += Dec(r["sio_finalqty"]);
                 ItemsTotal += Dec(r["sio_total"]);
                 ItemsDiscount += Dec(r["sio_discount_amount"]);

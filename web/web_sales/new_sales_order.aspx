@@ -528,7 +528,7 @@
             $("#itemSpec_TaxPerc").text(taxMethod == 0 ? 0 : it.tax);
             $("#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_Discount").val("");
             $("#itemSpec_PriceEntered").val(amt2(it.price));
-            $("#itemSpec_TaxOn").val("1");
+            $("#itemSpec_TaxOn").val(defaultTaxOn());
             $("#btnSpecAdd").html('<i class="fa fa-plus"></i> Add Item');
             fillUom(true);
             specApplySpecWidth();
@@ -539,7 +539,7 @@
             specItem = null; editIndex = -1;
             $("#itemSpec_Name,#itemSpec_Code,#itemSpec_Stock,#itemSpec_TaxPerc,#itemSpec_Hsn,#itemSpec_DefUom").text("");
             $("#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_Discount,#itemSpec_PriceEntered,#itemSpec_Price,#itemSpec_PriceIncl,#itemSpec_FinalQty,#itemSpec_Net,#itemSpec_Taxable,#itemSpec_TaxPct,#itemSpec_TaxAmt").val("");
-            $("#itemSpec_TaxOn").val("1");
+            $("#itemSpec_TaxOn").val(defaultTaxOn());
             $("#btnSpecAdd").html('<i class="fa fa-plus"></i> Add Item');
             fillUom();
             $("#itemSpec_FinalQtyErr,#itemSpec_LineErr,#itemSpec_PriceErr,#itemSpec_PriceEnteredUom,#itemSpec_SalesPriceUom,#itemSpec_InclPriceUom,#itemSpec_SqftPrice,#itemSpec_SqftPriceDisc").text("");
@@ -586,6 +586,8 @@
         // The Price field is always tax-exclusive; the server and the other order pages read the stored price in the branch's own form,
         // so a tax-inclusive branch gets the exclusive price grossed up (and divided back to the same exclusive value by lineAmounts / the server).
         function taxFactor(tax, cess) { return 1 + (tax / 100) * (1 + cess / 100); }
+        // "Tax on Price" starts on the warehouse's own price basis; the user can still change it per line.
+        function defaultTaxOn() { return taxMethod != 0 && taxInclusive == 1 ? "1" : "0"; }
         function round2(v) { return Math.round((v + Number.EPSILON) * 100) / 100; }
         function round6(v) { return Math.round((v + Number.EPSILON) * 1000000) / 1000000; }
         function storedPrice(exclPrice, tax, cess) {

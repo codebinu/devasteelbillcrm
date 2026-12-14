@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Globalization;
 
 // Price entry of a sales order line (new_sales_order.aspx, edit_sales_order.aspx).
 // The user enters a price per "Price UOM", either tax-inclusive or tax-exclusive. It is converted to the tax-exclusive price per
@@ -36,6 +39,44 @@ public static class SalesOrderPrice
         decimal excl = taxInclusive ? Entered(entered) / TaxFactor(tax, cess) : Entered(entered);
         salesExcl = Math.Round(excl * salesUomFactor / priceUomFactor, SalesPriceDecimals, MidpointRounding.AwayFromZero);
         return null;
+    }
+
+    // The unit price of a saved line as a reader should see it: the price as it was entered (its UOM and tax mode) when the line kept it,
+    // otherwise sio_price in the line's UOM with the order's tax mode. The stored sio_price has 2 decimals while the line amounts use the
+    // exact price, so the entered price is the one that multiplies out to the line amount.
+    public static void LineUnitPrice(DataRow r, DataTable cols, Dictionary<int, string> uomNames, int taxMethod, int orderInclusive, out string amount, out string note)
+    {
+        bool kept = cols.Columns.Contains("sio_price_entered") && cols.Columns.Contains("sio_price_tum_id") && cols.Columns.Contains("sio_price_tax_inclusive")
+            && r["sio_price_entered"] != DBNull.Value && r["sio_price_tum_id"] != DBNull.Value && r["sio_price_tax_inclusive"] != DBNull.Value;
+        decimal value;
+        int uomId;
+        bool inclusive;
+        if (kept)
+        {
+            value = Num(r["sio_price_entered"]);
+            uomId = (int)Num(r["sio_price_tum_id"]);
+            inclusive = Num(r["sio_price_tax_inclusive"]) == 1m;
+        }
+        else
+        {
+            value = Num(r["sio_price"]);
+            uomId = cols.Columns.Contains("tum_id") ? (int)Num(r["tum_id"]) : 0;
+            inclusive = taxMethod != 0 && orderInclusive == 1;
+        }
+        amount = value.ToString("0.00", CultureInfo.InvariantCulture);
+        string uom;
+        var parts = new List<string>();
+        if (taxMethod != 0)
+            parts.Add(inclusive ? "incl. tax" : "excl. tax");
+        if (uomNames.TryGetValue(uomId, out uom) && uom != "")
+            parts.Add("per " + uom);
+        note = string.Join(", ", parts);
+    }
+
+    static decimal Num(object o)
+    {
+        decimal d;
+        return o == null || o == DBNull.Value || !decimal.TryParse(Convert.ToString(o, CultureInfo.InvariantCulture), NumberStyles.Any, CultureInfo.InvariantCulture, out d) ? 0m : d;
     }
 
     // The price as the order pages store and read it (sio_price): exclusive, or inclusive for a branch whose prices include tax.

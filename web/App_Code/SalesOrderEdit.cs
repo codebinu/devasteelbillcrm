@@ -115,6 +115,19 @@ public static class SalesOrderEdit
     static bool Same(decimal a, decimal b) { return Math.Abs(a - b) <= Tolerance; }
     static decimal Rnd(decimal v, int acc) { return Math.Round(v, acc, MidpointRounding.AwayFromZero); }
 
+    // The tax mode an order was saved with (branch_tax_method / branch_tax_inclusive). The branch's current setting only fills in for orders without it,
+    // so changing the branch later does not change how the saved prices are read (invoicing reads the same saved values).
+    public static int OrderFlag(DataRow order, string column, int branchValue)
+    {
+        return order.Table.Columns.Contains(column) && order[column] != DBNull.Value ? I(order[column]) : branchValue;
+    }
+
+    // sio_finalqty is always in the item's sales UOM; the UOM saved on the line is only a fallback when the item has none (older lines could hold the customer's UOM).
+    public static int SalesUomOf(int storedUom, int itemSalesUom)
+    {
+        return itemSalesUom > 0 ? itemSalesUom : storedUom;
+    }
+
     public static bool IsEditableStatus(int status)
     {
         return SalesOrderStatus.IsUnapproved(status) || status == SalesOrderStatus.OnHold
@@ -400,8 +413,8 @@ public static class SalesOrderEdit
             int allowZero = I(db.SelectScalarForTransaction("select ss_allow_zero_stock_order from tbl_system_settings"));
             DataTable br = db.SelectQueryForTransaction("select branch_tax_method,branch_tax_inclusive,branch_state_id from tbl_branch where branch_id=@b",
                 new MySqlParameter[] { new MySqlParameter("@b", I(m["branch_id"])) });
-            int taxMethod = br.Rows.Count > 0 ? I(br.Rows[0]["branch_tax_method"]) : 0;
-            int inclusive = br.Rows.Count > 0 ? I(br.Rows[0]["branch_tax_inclusive"]) : 0;
+            int taxMethod = OrderFlag(m, "branch_tax_method", br.Rows.Count > 0 ? I(br.Rows[0]["branch_tax_method"]) : 0);
+            int inclusive = OrderFlag(m, "branch_tax_inclusive", br.Rows.Count > 0 ? I(br.Rows[0]["branch_tax_inclusive"]) : 0);
             Dictionary<int, EditUom> uoms = LoadUoms(db, true);
 
             decimal sTotal = 0, sDisc = 0, sNet = 0, sTaxable = 0, sTax = 0;
@@ -429,7 +442,9 @@ public static class SalesOrderEdit
                         noteUpdates[sioId] = newNote;
                 }
                 string name = Convert.ToString(r["itm_name"]);
-                int target = I(r["tum_id"]);
+                int target = SalesUomOf(I(r["tum_id"]), I(Scalar(db, true, "select itsv_uom_sales from tbl_item_master where itm_id=@im", new MySqlParameter("@im", I(r["itm_id"])))));
+                // Same correction as the edit page applies on load, so a line is only seen as changed when the user changed it.
+                if (target != I(r["tum_id"])) r["tum_id"] = target;
 
                 decimal total = D(r["sio_total"]), disc = D(r["sio_discount_amount"]), tax = D(r["sio_tax_amount"]), net = D(r["sio_net_amount"]);
                 decimal taxable = lines.Columns.Contains("sio_tax_excluded_total") ? D(r["sio_tax_excluded_total"]) : net - tax;
@@ -497,6 +512,7 @@ public static class SalesOrderEdit
 
                     var set = new SetList(lines);
                     set.Add("sio_no_piece", qty);
+                    set.Add("tum_id", target);
                     set.Add("sio_length", ToSalesLinear(len, cu, sales, false) ?? Unset(r, lines, "sio_length"));
                     set.Add("sio_width", ToSalesLinear(wid, cu, sales, true) ?? Unset(r, lines, "sio_width"));
                     set.Add("tum_id_cust", s.tumIdCust);

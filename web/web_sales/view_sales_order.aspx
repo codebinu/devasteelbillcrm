@@ -2487,7 +2487,7 @@
                                                                     <td><%# Enc(Eval("cust_uom")) %></td>
                                                                     <td style="text-align: right;"><%# Num(Eval("sio_finalqty")) %></td>
                                                                     <td><%# Enc(Eval("uom")) %></td>
-                                                                    <td style="text-align: right;"><%# Money(Eval("sio_price")) %></td>
+                                                                    <td style="text-align: right;"><%# Enc(Eval("price_text")) %><div class="text-muted" style="font-size: 11px;"><%# Enc(Eval("price_note")) %></div></td>
                                                                     <td style="text-align: right;"><%# Money(Eval("sio_discount_amount")) %> (<%# Pct(Eval("sio_discount_rate")) %>%)</td>
                                                                     <td style="text-align: right;"><%# Money(Eval("sio_tax_amount")) %> (<%# Pct(Eval("sio_item_tax")) %>%)</td>
                                                                     <td style="text-align: right;"><b><%# Money(Eval("sio_net_amount")) %></b></td>

@@ -63,7 +63,7 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
 
             string sql = "select smo.smo_id,smo.smo_invoice_no,smo.cust_id,smo.branch_id,tc.cust_name,tc.cust_tax_reg_id,"
                 + "tc.cust_phone,tc.cust_phone1,tc.cust_address,tc.cust_email,tc.cust_city,"
-                + "tb.branch_name,smo.smo_total,smo.smo_discount_amount,smo.smo_tax_amount,smo.smo_tax_excluded_amt,smo.smo_netamount,smo.smo_roundoff,"
+                + "tb.branch_name,smo.branch_tax_method,smo.branch_tax_inclusive,smo.smo_total,smo.smo_discount_amount,smo.smo_tax_amount,smo.smo_tax_excluded_amt,smo.smo_netamount,smo.smo_roundoff,"
                 + "smo.smo_delivery_status,smo.smo_payment_type,smo.smo_order_type,smo.smo_specialnote,"
                 + "DATE_FORMAT(smo.smo_date,'%d-%b-%Y %H:%i') as orderDate,concat(ifnull(ud.first_name,''),' ',ifnull(ud.last_name,'')) as seller_name "
                 + "from tbl_sales_master_order smo inner join tbl_customer tc on tc.cust_id=smo.cust_id "
@@ -117,6 +117,9 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
                 TaxMethod = Convert.ToInt32(br.Rows[0]["branch_tax_method"]);
                 TaxInclusive = Convert.ToInt32(br.Rows[0]["branch_tax_inclusive"]);
             }
+            // The order's own tax mode wins over the branch's current setting (see SalesOrderEdit.OrderFlag).
+            TaxMethod = SalesOrderEdit.OrderFlag(Order, "branch_tax_method", TaxMethod);
+            TaxInclusive = SalesOrderEdit.OrderFlag(Order, "branch_tax_inclusive", TaxInclusive);
 
             uomTable = db.SelectQuery("select tum_id,tum_name,tum_type_id,tum_convertion_fac from tbl_item_uom");
             UomJson = Script(JsonConvert.SerializeObject(uomTable));
@@ -125,6 +128,7 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
             Items = db.SelectQuery("select sio.*,"
                 + "(select tis.itm_code from tbl_itembranch_stock tis where tis.itbs_id=sio.itbs_id limit 1) as itm_code,"
                 + "(select m.itsv_printing_name from tbl_item_master m where m.itm_id=sio.itm_id limit 1) as itm_print_name,"
+                + "(select m.itsv_uom_sales from tbl_item_master m where m.itm_id=sio.itm_id limit 1) as item_sales_uom,"
                 + "(select u.tum_name from tbl_item_uom u where u.tum_id=sio.tum_id limit 1) as uom "
                 + "from tbl_sales_items_order sio where sio.smo_id=@id order by sio.row_no",
                 new MySqlParameter[] { new MySqlParameter("@id", smoId) });
@@ -139,6 +143,14 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
             foreach (DataRow r in Items.Rows)
             {
                 r["sl"] = (sl++).ToString();
+                // The final quantity is in the item's sales UOM; show and edit the line in that UOM (Save writes it back when the line changes).
+                int lineUom = SalesOrderEdit.SalesUomOf(Convert.ToInt32(Dec(r["tum_id"])), Convert.ToInt32(Dec(r["item_sales_uom"])));
+                if (lineUom != Convert.ToInt32(Dec(r["tum_id"])))
+                {
+                    r["tum_id"] = lineUom;
+                    foreach (DataRow u in uomTable.Rows)
+                        if (Convert.ToInt32(u["tum_id"]) == lineUom) r["uom"] = Convert.ToString(u["tum_name"]);
+                }
                 EditLineBase b = SalesOrderEdit.BaseOf(r, Items, uoms);
                 r["edit_qty"] = b.Qty > 0 ? Num(b.Qty) : "";
                 r["edit_length"] = b.Length > 0 ? Num(b.Length) : "";

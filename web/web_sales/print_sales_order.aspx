@@ -108,7 +108,7 @@
                     <td><%= n %></td>
                     <td><%= Enc(l["print_item"]) %><% if (Enc(l["itm_code"]) != "") { %><span class="code"><%= Enc(l["itm_code"]) %></span><% } %></td>
                     <td class="num"><%= Qty(l["sio_finalqty"]) %> <%= Enc(l["uom"]) %></td>
-                    <td class="num"><%= Money(l["sio_price"]) %></td>
+                    <td class="num"><%= Enc(l["price_text"]) %><% if (Enc(l["price_note"]) != "") { %><span class="code"><%= Enc(l["price_note"]) %></span><% } %></td>
                     <td class="num"><%= Money(l["sio_discount_amount"]) %> (<%= Pct(l["sio_discount_rate"]) %>%)</td>
                     <td class="num"><%= Money(l["sio_tax_amount"]) %> (<%= Pct(l["sio_item_tax"]) %>%)</td>
                     <td class="num"><b><%= Money(l["sio_net_amount"]) %></b></td>

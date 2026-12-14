@@ -113,6 +113,7 @@ public static class SalesOrderSync
                 };
 
             decimal sTotal = 0, sDisc = 0, sNet = 0, sTaxable = 0, sTax = 0;
+            Dictionary<int, EditUom> editUoms = SalesOrderEdit.LoadUoms(db, false);
             int row = 0;
             var orderedByItem = new Dictionary<int, decimal>();
             foreach (SalesOrderItem it in request.items)
@@ -122,6 +123,22 @@ public static class SalesOrderSync
                     return JsonConvert.SerializeObject(Fail("An item is not available in the selected warehouse."));
                 DataRow d = f[0];
                 string nm = Convert.ToString(d["itm_name"]);
+
+                // The final quantity must agree with the quantity, length, width and UOM the customer entered (the rule the edit page applies when the line
+                // is changed), otherwise editing the order on the web would silently change it. The app's own figure is only kept when those values cannot give one.
+                int itemSalesUom = d["itsv_uom_sales"] == DBNull.Value ? 0 : Convert.ToInt32(d["itsv_uom_sales"]);
+                decimal calcFinal;
+                if (itemSalesUom > 0 && SalesOrderEdit.CalcFinal(editUoms, it.tum_id_cust.Value, itemSalesUom, it.no_piece ?? 0m, it.length ?? 0m, it.width ?? 0m, out calcFinal) == null
+                    && Math.Abs(calcFinal - it.si_qty.Value) > 0.001m)
+                {
+                    try
+                    {
+                        new LogClass("salesordersync").write(new Exception("Final quantity of " + nm + " corrected from " + it.si_qty.Value + " to " + calcFinal
+                            + " (uom " + it.tum_id_cust.Value + ", qty " + it.no_piece + ", length " + it.length + ", width " + it.width + ")."));
+                    }
+                    catch (Exception) { /* a log problem must not stop the order from being saved */ }
+                    it.si_qty = calcFinal;
+                }
                 // The same item can be on several lines, so the stock is checked against their total
                 decimal orderedSoFar;
                 orderedByItem.TryGetValue(it.itbs_id.Value, out orderedSoFar);
@@ -176,6 +193,14 @@ public static class SalesOrderSync
                 it.itm_type = Convert.ToInt32(d["itm_type"]);
                 it.si_org_price = d["classPrice"] == DBNull.Value ? price : Convert.ToDecimal(d["classPrice"]);
                 it.si_price = Rnd(price, acc);
+                // Keep the price as the app sent it (per sales UOM, in the branch's tax mode) so the web edit page shows and recalculates it exactly,
+                // not from the 2-decimal stored price with whatever tax mode the branch has later. Only when it is exact at the 2 decimals of the entry.
+                if (Rnd(price, 2) == price)
+                {
+                    it.sio_price_entered = price;
+                    it.sio_price_tum_id = salesUom;
+                    it.sio_price_tax_inclusive = taxMethod != 0 && inclusive == 1 ? 1 : 0;
+                }
                 it.si_total = Rnd(real, acc);
                 it.si_discount_rate = rate;
                 it.si_discount_amount = Rnd(disc, acc);
@@ -234,7 +259,7 @@ public static class SalesOrderSync
                 if (p.Name.StartsWith("smo_")) p.SetValue(m, null, null);
             foreach (SalesOrderItem it in request.items)
                 foreach (System.Reflection.PropertyInfo p in typeof(SalesOrderItem).GetProperties())
-                    if (p.Name.StartsWith("sio_") && !p.Name.EndsWith("_cust_fraction")) p.SetValue(it, null, null);
+                    if (p.Name.StartsWith("sio_") && !p.Name.EndsWith("_cust_fraction") && !p.Name.StartsWith("sio_price_")) p.SetValue(it, null, null);
 
             JsonSerializerSettings js = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore };
             string orderJson = JsonConvert.SerializeObject(request, js);
