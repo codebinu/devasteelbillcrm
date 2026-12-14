@@ -399,7 +399,8 @@
                     $("#txtProcessDate").val(processDate);
                     $("#txtProcessTime").val(processTime);
                     $("#txtPreviousBalance").text(order_details.total_balance);
-                    $("#lblRoundoff").text(order_details.roundoff);
+                    $("#lblRoundoff").text((parseFloat(order_details.roundoff) || 0).toFixed(2));
+                    $("#lblLoadingCharge").text((parseFloat(order_details.loadingCharge) || 0).toFixed(2));
                     //  alert(order_details.total_balance);
                     $("#txtTotalBalanceAmount").val(order_details.total_balance);
                     $("#txtTotalAmt").text(order_details.total_amount);
@@ -2024,8 +2025,17 @@
 
 
                                                 <tr>
-                                                    <td colspan="5" style="text-align: right;"><b>Round Off Value: <label id="lblRoundoff" style="color:#900c0c"></label></b></td>
-                                                    <td colspan="7" style="text-align: right;"><b>Total</b></td>
+                                                    <td colspan="12" style="text-align: right;"><b>Loading Charge</b></td>
+                                                    <td><label id="lblLoadingCharge" style="color:#900c0c">0.00</label></td>
+                                                    <td colspan="2"></td>
+                                                </tr>
+                                                <tr>
+                                                    <td colspan="12" style="text-align: right;"><b>Round Off</b></td>
+                                                    <td><label id="lblRoundoff" style="color:#900c0c">0.00</label></td>
+                                                    <td colspan="2"></td>
+                                                </tr>
+                                                <tr>
+                                                    <td colspan="12" style="text-align: right;"><b>Total</b></td>
 
                                                     <td>
                                                         <label id="txtTotalAmt">0</label></td>

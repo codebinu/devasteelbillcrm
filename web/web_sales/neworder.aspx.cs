@@ -306,6 +306,10 @@ public partial class web_sales_neworder : System.Web.UI.Page
         decimal loadingCharge;
         if (!LoadingCharge.TryRead(neworder, out loadingCharge))
             return "FAILED";
+        decimal invoiceRoundOff;
+        bool roundOffSent;
+        if (!InvoiceRoundOff.TryRead(neworder, out invoiceRoundOff, out roundOffSent))
+            return "FAILED";
         bool completed;
         return SaveInvoice(new mySqlConnection(), neworder, null, out completed);
     }
@@ -335,7 +339,9 @@ public partial class web_sales_neworder : System.Web.UI.Page
         string message = "";
         bool ownsTransaction = link == null;
         decimal loadingCharge;
-        if (!LoadingCharge.TryRead(neworder, out loadingCharge))
+        decimal invoiceRoundOff;
+        bool roundOffSent;
+        if (!LoadingCharge.TryRead(neworder, out loadingCharge) || !InvoiceRoundOff.TryRead(neworder, out invoiceRoundOff, out roundOffSent))
         {
             if (!ownsTransaction)
                 db.RollBackTransaction();
@@ -737,8 +743,10 @@ public partial class web_sales_neworder : System.Web.UI.Page
                     //end for loop  
                 }
                 //Start Round off calculation Done by Deepika
-                var grandTotal = Convert.ToDecimal(sm_netamount) + loadingCharge;
+                var grandTotal = Convert.ToDecimal(sm_netamount) + loadingCharge + invoiceRoundOff;
                 sm_netamount = Convert.ToDouble(Math.Round(grandTotal, roundValue));
+                if (sm_netamount < 0)
+                    throw new InvalidOperationException("The net amount cannot be negative.");
                 //double roundOffVal = sm_netamount - Convert.ToDouble(grandTotal);
                 //end Round off calculation Done by Deepika
                 insert_to_sales_items = insert_to_sales_items.Remove(insert_to_sales_items.Trim().Length - 1);
@@ -791,7 +799,7 @@ public partial class web_sales_neworder : System.Web.UI.Page
 
                 // UPDATING SALES MASTER
                 //Start Round off calculation Done by Deepika
-                string update_salesmaster_qry = "UPDATE tbl_sales_master SET sm_total='" + sm_total + "',sm_discount_rate='" + sm_discount_rate + "',sm_discount_amount='" + sm_discount_amount + "',sm_netamount='" + sm_netamount + "',sm_loading_charge=" + LoadingCharge.Sql(loadingCharge) + ",sm_tax_excluded_amt='" + sm_tax_excluded_amt + "',sm_tax_amount='" + sm_tax_amount + "',sm_refno='" + sm_id + "',sm_roundoff=0 WHERE sm_id='" + sm_id + "'";
+                string update_salesmaster_qry = "UPDATE tbl_sales_master SET sm_total='" + sm_total + "',sm_discount_rate='" + sm_discount_rate + "',sm_discount_amount='" + sm_discount_amount + "',sm_netamount='" + sm_netamount + "',sm_loading_charge=" + LoadingCharge.Sql(loadingCharge) + ",sm_tax_excluded_amt='" + sm_tax_excluded_amt + "',sm_tax_amount='" + sm_tax_amount + "',sm_refno='" + sm_id + "',sm_roundoff=" + InvoiceRoundOff.Sql(invoiceRoundOff) + " WHERE sm_id='" + sm_id + "'";
                 bool update_sales_result = db.ExecuteQueryForTransaction(update_salesmaster_qry);
                 //end Round off calculation Done by Deepika
                 //inserts to transaction table

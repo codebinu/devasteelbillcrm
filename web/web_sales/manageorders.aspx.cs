@@ -56,7 +56,7 @@ public partial class web_sales_manageorders : System.Web.UI.Page
  + " as approver_name,cust_type,tsm.branch_tax_method,sm_invoice_no as invoiceNum,sum(dr)-sum(cr) as total_balance,sm_netamount-(sum(dr)-sum(cr))"
  + " as total_paid,(select sum(bill_bal) from (select (sum(dr)-sum(cr)) bill_bal from tbl_transactions where `action_type`=" + (int)Constants.ActionType.SALES + ""
  + " and `partner_id`=(select cust_id from tbl_sales_master where sm_id=" + billno + ") group by action_ref_id,action_type having"
- + " sum(dr)>sum(cr)) as bal_res ) as custBal,sm_roundoff as roundoff from tbl_sales_master tsm inner join tbl_customer tc on tc.cust_id=tsm.cust_id right join"
+ + " sum(dr)>sum(cr)) as bal_res ) as custBal,sm_roundoff as roundoff,sm_loading_charge as loadingCharge from tbl_sales_master tsm inner join tbl_customer tc on tc.cust_id=tsm.cust_id right join"
  + " tbl_transactions tr on (tr.action_ref_id=tsm.sm_id and tr.action_type=" + (int)Constants.ActionType.SALES + " ) left join tbl_user_details"
  + " tu on tu.user_id=tsm.sm_approved_id  INNER JOIN tbl_branch br ON br.branch_id= tsm.branch_id  where sm_id='" + billno + "' ";
         dtOrder = db.SelectQuery(previouspaidqry);

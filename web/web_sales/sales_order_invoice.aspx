@@ -244,7 +244,9 @@
                                         <tr><td>Sub Total</td><td class="amt" id="tSubTotal">0.00</td></tr>
                                         <tr><td>Discount</td><td class="amt" id="tDiscount">0.00</td></tr>
                                         <tr><td>Tax</td><td class="amt" id="tTax">0.00</td></tr>
+                                        <tr><td><strong>Total</strong></td><td class="amt" id="tTotal">0.00</td></tr>
                                         <tr><td><label for="loadingCharge" style="margin: 0; font-weight: normal;">Loading Charge</label></td><td class="amt"><input type="number" id="loadingCharge" class="form-control input-sm" min="0" step="0.01" value="0" style="text-align: right; font-weight: 600;" <%= Data.CanInvoice ? "" : "disabled=\"disabled\"" %> /></td></tr>
+                                        <tr><td><label for="roundOff" style="margin: 0; font-weight: normal;">Round Off</label></td><td class="amt"><input type="number" id="roundOff" class="form-control input-sm" step="0.01" value="0" style="text-align: right; font-weight: 600;" <%= Data.CanInvoice ? "" : "disabled=\"disabled\"" %> /></td></tr>
                                         <tr><td><strong>Grand Total</strong></td><td class="amt" id="tGrand" style="font-size: 16px;">0.00</td></tr>
                                         <tr><td>Paid</td><td class="amt" id="tPaid">0.00</td></tr>
                                         <tr><td>Balance</td><td class="amt" id="tBalance">0.00</td></tr>
@@ -351,11 +353,12 @@
                     sub += c.real; disc += c.disc; tax += c.tax; total += c.total;
                 });
                 var loading = Math.max(num($('#loadingCharge').val()), 0);
-                var grand = parseFloat((total + loading).toFixed(cfg.acc));
+                var grand = parseFloat((total + loading + num($('#roundOff').val())).toFixed(cfg.acc));
                 var paid = num($('#cashAmount').val()) + num($('#chequeAmount').val());
                 $('#tSubTotal').text(fmt(sub));
                 $('#tDiscount').text(fmt(disc));
                 $('#tTax').text(fmt(tax));
+                $('#tTotal').text(fmt(total));
                 $('#tGrand').text(fmt(grand));
                 $('#tPaid').text(fmt(paid));
                 $('#tBalance').text(fmt(grand - paid));
@@ -380,7 +383,7 @@
                     $(this).prop('checked', on).trigger('change');
                 });
             });
-            $('#cashAmount, #chequeAmount, #loadingCharge').on('input change', recalc);
+            $('#cashAmount, #chequeAmount, #loadingCharge, #roundOff').on('input change', recalc);
             $('#payMode').on('change', recalc);
 
             $('#btnSave').on('click', function () {
@@ -395,6 +398,10 @@
                 if (!/^\d{0,10}(\.\d{0,2})?$/.test($.trim($('#loadingCharge').val()))) {
                     showMessage('danger', 'Enter a valid loading charge (0 or more, up to 2 decimal places).'); return;
                 }
+                if (!/^-?\d{0,8}(\.\d{0,2})?$/.test($.trim($('#roundOff').val()))) {
+                    showMessage('danger', 'Enter a valid round off (up to 2 decimal places).'); return;
+                }
+                if (t.grand < 0) { showMessage('danger', 'The invoice amount cannot be negative.'); return; }
                 var lines = [];
                 $('#invoiceItems tr.inv-row').each(function () {
                     var row = $(this);
@@ -404,7 +411,7 @@
                     smoId: cfg.smoId, sessionId: cfg.token, paymentMode: parseInt($('#payMode').val(), 10),
                     cashAmount: num($('#cashAmount').val()), chequeAmount: num($('#chequeAmount').val()),
                     chequeNo: $('#chequeNo').val(), chequeDate: $('#chequeDate').val(), chequeBank: $('#chequeBank').val(),
-                    note: $('#invoiceNote').val(), shippingAddress: ShipAddress.get('#shipBox'), loadingCharge: num($('#loadingCharge').val()), lines: lines
+                    note: $('#invoiceNote').val(), shippingAddress: ShipAddress.get('#shipBox'), loadingCharge: num($('#loadingCharge').val()), roundOff: num($('#roundOff').val()), lines: lines
                 };
                 bootbox.confirm('Create this invoice? The reservations and batch stock of the invoiced items will be reduced.', function (ok) {
                     if (!ok || saving) return;

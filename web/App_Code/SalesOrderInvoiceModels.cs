@@ -27,6 +27,8 @@ public class SalesOrderInvoiceRequest
     public string shippingAddress { get; set; }
     // Loading charge of the invoice (0 by default); added to the invoice's net amount.
     public decimal loadingCharge { get; set; }
+    // Manual round off of the invoice (0 by default, may be negative); added to the invoice's net amount.
+    public decimal roundOff { get; set; }
     public List<SalesOrderInvoiceLineRequest> lines { get; set; }
 }
 

@@ -117,7 +117,6 @@ var new_class = 0;
           var systemSettings= <%=settings%>;
         var lastUpdatedDate="";
         var grandTotal = 0;
-        var roundOffValue=0;
         console.log(systemSettings);
         $(document).ready(function () {
             // Item remarks stay in the row and are saved with the bill.
@@ -370,8 +369,7 @@ var new_class = 0;
                     isInclusive = order_details.branch_tax_inclusive;
                     warehouse = order_details.branch_id;
                     custId = order_details.cust_id;
-                    roundOffValue=order_details.roundOff;
-                    $("#lblRoundOff").text(roundOffValue);
+                    $("#txtRoundOffValue").val(parseFloat(order_details.roundOff || 0).toFixed(2));
                     $("#txtLoadingCharge").val(parseFloat(order_details.sm_loading_charge || 0).toFixed(2));
                    // alert(order_details.processedDate);
                     var processDate = order_details.processedDate.split(' ')[0];
@@ -685,7 +683,6 @@ var new_class = 0;
             var result = confirm("Want to delete?");
             if (result) {
                 deletedArray.push(ctrl);
-                roundOffValue=0;
                 $(ctrl).closest('tr').remove();
                 var rowCount = parseInt($('#tblOrderItems tr').length);
                 if (rowCount <= 4) {
@@ -710,7 +707,6 @@ var new_class = 0;
 
         //Start:Modify Discount percentage,amount and Net Amount
         function modifyValues(thisRowId, valueType) {
-            roundOffValue=0;
             //start check number only
             $('.number-only').keyup(function (e) {
                 if (this.value != '-')
@@ -1021,6 +1017,12 @@ var new_class = 0;
             return isFinite(v) && v > 0 ? v : 0;
         }
 
+        // Manual round off of the invoice (may be negative): added to the grand total
+        function roundOffAmount() {
+            var v = parseFloat($("#txtRoundOffValue").val());
+            return isFinite(v) ? v : 0;
+        }
+
         //start function for calculating final amt
         function finalCalculation() {
             var rowCount = $('#tblOrderItems tr').length;
@@ -1146,9 +1148,9 @@ var new_class = 0;
             $('#tblOrderItems tr:eq(' + total_rowid + ') td:eq(10)').text(grand_Taxamount.toFixed(accuracyNum));
             $('#tblOrderItems tr:eq(' + total_rowid + ') td:eq(11)').text(grand_netBillamount.toFixed(accuracyNum));
            
-            if(roundOffValue!=0){
-                totalAddingRoundOff=grand_netBillamount+parseFloat(roundOffValue);
-            }else if(roundOffValue==0){
+            if(roundOffAmount()!=0){
+                totalAddingRoundOff=grand_netBillamount+roundOffAmount();
+            }else{
                 totalAddingRoundOff=grand_netBillamount;
             }
             totalAddingRoundOff += loadingCharge();
@@ -1420,7 +1422,6 @@ var new_class = 0;
             //console.log(trCurrent);
             var html = '';
             var rowCount = $('#tblOrderItems tr').length;
-            roundOffValue=0;
             // alert(rowCount);
             rowid = rowCount - 3;
             rowposition = rowCount - 2;
@@ -2000,6 +2001,7 @@ var new_class = 0;
                     processedTime:processTime,
                     lastUpdatedDate:lastUpdatedDate,
                     loading_charge: loadingCharge().toFixed(2),
+                    roundoff: roundOffAmount().toFixed(2),
                     roundOffVal: roundOffVal.toFixed(2)
                 }
                 //item_details: item_list
@@ -2729,12 +2731,15 @@ var new_class = 0;
                                                 <tr>
                                                     <td colspan="6" style="text-align: right;">
                                                         <label for="txtLoadingCharge" style="margin: 0 6px 0 0;">Loading Charge</label>
-                                                        <input type="number" id="txtLoadingCharge" class="textwidth" min="0" step="any" value="0" oninput="roundOffValue=0; finalCalculation();" style="width: 120px; text-align: right;" />
+                                                        <input type="number" id="txtLoadingCharge" class="textwidth" min="0" step="any" value="0" oninput="finalCalculation();" style="width: 120px; text-align: right;" />
                                                     </td>
                                                     <td></td>
 
                                                     <%--<td><b>Round</b></td>--%>
-                                                    <td colspan="3" style="cursor:pointer"><label style="color:#505258;cursor:">Round off Value: </label><label id="lblRoundOff" style="color:#900c0c"></label></td>
+                                                    <td colspan="3" style="text-align: right;">
+                                                        <label for="txtRoundOffValue" style="margin: 0 4px 0 0;">Round Off</label>
+                                                        <input type="number" id="txtRoundOffValue" class="textwidth" step="any" value="0" oninput="finalCalculation();" style="width: 100px; text-align: right;" />
+                                                    </td>
 
                                                     <td></td>
                                                     <td></td>
