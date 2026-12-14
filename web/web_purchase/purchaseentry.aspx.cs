@@ -93,6 +93,9 @@ public partial class web_purchase_purchaseentry : System.Web.UI.Page
             if (request == null || request.purchase_filters == null)
                 return JsonConvert.SerializeObject(new { status = false, message = "Invalid request." });
             PurchaseFilters h = request.purchase_filters;
+            string adjustmentError = PurchaseAdjustments.Validate(h);
+            if (adjustmentError != null)
+                return JsonConvert.SerializeObject(new { status = false, message = adjustmentError });
             if (string.IsNullOrWhiteSpace(h.vendorId) || string.IsNullOrWhiteSpace(h.purchasedate)
                 || string.IsNullOrWhiteSpace(h.warehouse) || string.IsNullOrWhiteSpace(h.userid))
                 return JsonConvert.SerializeObject(new { status = false, message = "Vendor, purchase date, warehouse and user are required." });

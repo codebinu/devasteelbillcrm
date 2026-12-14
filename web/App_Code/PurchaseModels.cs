@@ -26,6 +26,9 @@ public class PurchaseFilters
     public string branch_tax_method { get; set; }
     public string branch_tax_inclusive { get; set; }
     public string pm_sessionid { get; set; }
+    // Manual round off and carry forward amount (either may be negative; both are added to the net amount). null = 0.
+    public decimal? roundoff { get; set; }
+    public decimal? carry_forward_amt { get; set; }
     public PurchasePayment payment { get; set; }
 }
 

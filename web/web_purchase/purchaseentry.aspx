@@ -1393,10 +1393,23 @@ function fillItemSpecUom(uom_type) {
             $('#tblPurchaseItems tr:eq(' + total_rowid + ') td:eq(12)').text(grand_tax_amt.toFixed(2));//total tax amt
             $('#tblPurchaseItems tr:eq(' + total_rowid + ') td:eq(13)').text(grand_netamount.toFixed(2));       //Total Net Amount
 
-            $("#txtTotalGrossamount").text(grand_netamount.toFixed(2)); //Grand Total Amount
+            var grand_with_roundoff = grand_netamount + roundOffAmount() + carryForwardAmount();
+            $("#txtTotalGrossamount").text(grand_with_roundoff.toFixed(2)); //Grand Total Amount
             $("#txtPosPaidAmount").val(0.00);                       //Paid Amount
-            $("#txtPosBalanceAmount").val(grand_netamount.toFixed(2)); //Balance Amount
+            $("#txtPosBalanceAmount").val(grand_with_roundoff.toFixed(2)); //Balance Amount
             paymentMethod();
+        }
+
+        // Manual round off (may be negative); added to the grand total
+        function roundOffAmount() {
+            var v = parseFloat($("#txtRoundOff").val());
+            return isFinite(v) ? v : 0;
+        }
+
+        // Carry forward amount (may be negative); added to the grand total
+        function carryForwardAmount() {
+            var v = parseFloat($("#txtCarryForwardAmt").val());
+            return isFinite(v) ? v : 0;
         }
 
         //for disabling and enabling payment method textboxes
@@ -1825,6 +1838,22 @@ function fillItemSpecUom(uom_type) {
             filters.branch_tax_method = String(tax_type);
             filters.branch_tax_inclusive = String(isInclusive);
             filters.pm_sessionid = null;
+
+            var amountPattern = /^-?\d{0,8}(\.\d{0,2})?$/;
+            var roundOffText = $.trim($("#txtRoundOff").val());
+            var carryText = $.trim($("#txtCarryForwardAmt").val());
+            if (!amountPattern.test(roundOffText)) {
+                alert("Enter a valid Round Off (up to 2 decimal places)");
+                $("#txtRoundOff").focus();
+                return false;
+            }
+            if (!amountPattern.test(carryText)) {
+                alert("Enter a valid Carry Forward Amount (up to 2 decimal places)");
+                $("#txtCarryForwardAmt").focus();
+                return false;
+            }
+            filters.roundoff = num(roundOffText) || 0;
+            filters.carry_forward_amt = num(carryText) || 0;
 
             if (filters.warehouse == "0") {
                 alert("Choose a warehouse");
@@ -2780,12 +2809,16 @@ function fillItemSpecUom(uom_type) {
                                                     <td></td>
                                                 </tr>
                                                 <tr>
-                                                    <td colspan="6"></td>
+                                                    <td colspan="6" style="text-align: right;">
+                                                        <label for="txtRoundOff" style="margin: 0 4px 0 0;">Round Off</label>
+                                                        <input type="number" id="txtRoundOff" class="textwidth" step="any" value="0" oninput="finalCalculation(2);" style="width: 100px; text-align: right;" />
+                                                        <label for="txtCarryForwardAmt" style="margin: 0 4px 0 12px;">Carry Forward Amount</label>
+                                                        <input type="number" id="txtCarryForwardAmt" class="textwidth" step="any" value="0" oninput="finalCalculation(2);" style="width: 100px; text-align: right;" />
+                                                    </td>
                                                     <td></td>
                                                     <td></td>
                                                     <td></td>
                                                     <td></td>
-
                                                     <td></td>
                                                     <td></td>
                                                     <td></td>

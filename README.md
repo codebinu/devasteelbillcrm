@@ -179,6 +179,13 @@ A two-stage movement between two warehouses of the **same** state, independent o
 - **Transfers** ([`intra_stock_transfer_list.aspx`](web/web_sales/intra_stock_transfer_list.aspx)): one row per Intra Out with its Intra In number, date and user once received. Status: *Dispatched* (waiting for the target), *Pending receipt* (the same, seen by a user of the target warehouse) and *Completed*. Filters: search (Out / In number, item, batch), dispatch dates, status, my Intra Out / Intra In, source, target, user. Actions: Items (dispatched and received quantities), **Edit** (pending, source warehouse's users) and **Receive** (pending, target warehouse's users).
 - Stock dispatched and not yet received is in transit: it is in neither warehouse's `ibhb_qty`. The procedures do not touch `tbl_item_batch.itbh_currentqty`.
 
+### Purchase entry: Round Off and Carry Forward Amount
+
+[`purchaseentry.aspx`](web/web_purchase/purchaseentry.aspx) and [`editPurchase.aspx`](web/web_purchase/editPurchase.aspx) have two manual fields (default 0) under the item totals; both pages save through `sp_save_purchase_entry1.2` (JSON `$.roundoff` and `$.carry_forward_amt`, [`sp_save_purchase_entry1.2-roundoff-carryforward.sql`](sp_save_purchase_entry1.2-roundoff-carryforward.sql), run once before deploying).
+
+- **Round Off** (`tbl_purchase_master.pm_roundoff`) and **Carry Forward Amount** (`pm_carry_forward_amt`) can each be negative or positive and are both part of the net amount: `pm_netamount` = sum of the item net amounts + round off + carry forward amount, and that is the vendor ledger credit. Both are also stored in their own columns, so they stay editable. The procedure no longer rounds to a whole number by itself. Old purchases keep the round off they were saved with, so editing one shows it and keeps its net amount.
+- Both have at most 2 decimals and an absolute value of at most 99,999,999.99 (`PurchaseAdjustments.Validate`); the procedure also refuses a negative net amount.
+
 ### Purchase returns
 
 Goods sent back to a vendor against **one completed purchase** (`pm_status = 1`) of a warehouse. Menu: **Purchase > New Purchase Return / Purchase Returns**. Access follows the Sales Return permission that the old page used (`tbl_page_links` page 38); the user must own the warehouse (`tbl_user_branches`). All logic is in `web/App_Code/PurchaseReturn*.cs`; the pages' `[WebMethod]`s only forward to `PurchaseReturn.Api*`.

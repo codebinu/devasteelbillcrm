@@ -41,7 +41,6 @@
         var branchName="";
         var tax_type = 0;
         var isInclusive = 0;
-        var roundOffValue=0;
         var uomData = [];
         var specEditUid = null;
         var specRowSeq = 0;
@@ -494,8 +493,8 @@
                     $("#txtVendorAddress").text(vAddr || "-");
                     $("#txtEntryDate").val(entry_details.date);
                     $("#lblEntryDateTime").text(entry_details.date_time ? "(" + entry_details.date_time + ")" : "");
-                    roundOffValue=entry_details.roundOff;
-                    $("#lblRoundOff").text(roundOffValue);
+                    $("#txtRoundOff").val(parseFloat(entry_details.roundOff || 0).toFixed(2));
+                    $("#txtCarryForwardAmt").val(parseFloat(entry_details.carryForward || 0).toFixed(2));
                     branchId=entry_details.branch_id;
                     taxType=entry_details.branch_tax_method;
                     branchName=entry_details.branch_name;
@@ -986,7 +985,6 @@
         //changing each value in table
         function modifyValues(thisRowId, valueType) {
             //start check number only
-            roundOffValue=0;
             $('.number-only').keyup(function (e) {
                 if (this.value != '-')
                     while (isNaN(this.value))
@@ -1253,6 +1251,18 @@
         //end function for calculate taxAmount
 
         //calculations for total
+        // Manual round off (may be negative); added to the grand total
+        function roundOffAmount() {
+            var v = parseFloat($("#txtRoundOff").val());
+            return isFinite(v) ? v : 0;
+        }
+
+        // Carry forward amount (may be negative); added to the grand total
+        function carryForwardAmount() {
+            var v = parseFloat($("#txtCarryForwardAmt").val());
+            return isFinite(v) ? v : 0;
+        }
+
         function finalCalculation() {
             var $rows = $('#tblPurchaseItems tr.classtest');
             if ($rows.length === 0) {
@@ -1272,7 +1282,7 @@
             });
 
             var totalDiscRate = totalCost > 0 ? ((totalCost - totalTaxable) * 100 / totalCost) : 0;
-            var gross = totalNet + (parseFloat(roundOffValue) || 0);
+            var gross = totalNet + roundOffAmount() + carryForwardAmount();
 
             $("#txtTotalCost").text(totalCost.toFixed(2));
             $("#txtTotalDiscountRate").text(totalDiscRate.toFixed(2));
@@ -1620,6 +1630,21 @@
             filters.branch_tax_inclusive = String(isInclusive || 0);
             filters.pm_sessionid = null;
 
+            var amountPattern = /^-?\d{0,8}(\.\d{0,2})?$/;
+            var roundOffText = $.trim($("#txtRoundOff").val());
+            var carryText = $.trim($("#txtCarryForwardAmt").val());
+            if (!amountPattern.test(roundOffText)) {
+                alert("Enter a valid Round Off (up to 2 decimal places)");
+                $("#txtRoundOff").focus();
+                return false;
+            }
+            if (!amountPattern.test(carryText)) {
+                alert("Enter a valid Carry Forward Amount (up to 2 decimal places)");
+                $("#txtCarryForwardAmt").focus();
+                return false;
+            }
+            filters.roundoff = num(roundOffText) || 0;
+            filters.carry_forward_amt = num(carryText) || 0;
             if (!filters.vendorId) {
                 alert("Choose a vendor");
                 return false;
@@ -2597,11 +2622,17 @@
                                                     <td></td>
                                                 </tr>
                                              <tr>
-                                                    <td colspan="5"></td>
+                                                    <td colspan="5" style="text-align: right;">
+                                                        <label for="txtCarryForwardAmt" style="margin: 0 4px 0 0;">Carry Forward Amount</label>
+                                                        <input type="number" id="txtCarryForwardAmt" class="textwidth" step="any" value="0" oninput="finalCalculation();" style="width: 100px; text-align: right;" />
+                                                    </td>
                                                     <td></td>
                                                    
                                                     <%--<td><b>Round</b></td>--%>
-                                                    <td colspan="3" style="cursor:pointer"><label style="color:#505258;cursor:">Round off Value: </label><label id="lblRoundOff" style="color:#900c0c"></label></td>
+                                                    <td colspan="3" style="text-align: right;">
+                                                        <label for="txtRoundOff" style="margin: 0 4px 0 0;">Round Off</label>
+                                                        <input type="number" id="txtRoundOff" class="textwidth" step="any" value="0" oninput="finalCalculation();" style="width: 100px; text-align: right;" />
+                                                    </td>
 
                                                     <td></td>
                                                     <td></td>

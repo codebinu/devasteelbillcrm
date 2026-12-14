@@ -168,7 +168,8 @@
                         $("#txtBalance").css("color", "red");
                         $("#lblwalletamt").text(0);
                     }
-                    $("#lblRoundoff").text(entry_details.roundoff);
+                    $("#lblRoundoff").text((parseFloat(entry_details.roundoff) || 0).toFixed(2));
+                    $("#lblCarryForward").text((parseFloat(entry_details.carryforward) || 0).toFixed(2));
                     // showing order_items
                     $("#tbodyItems").html("");
                     // UOM quantities show 3 decimals, amounts 2.
@@ -872,8 +873,15 @@
 
 
                                                 <tr>
-                                                    <td colspan="7" style="text-align: right;"><b>Round Off Value: <label id="lblRoundoff" style="color:#900c0c"></label></b></td>
-                                                    <td colspan="7" style="text-align: right;"><b>Total</b></td>
+                                                    <td colspan="14" style="text-align: right;"><b>Round Off</b></td>
+                                                    <td><label id="lblRoundoff" style="color:#900c0c">0.00</label></td>
+                                                </tr>
+                                                <tr>
+                                                    <td colspan="14" style="text-align: right;"><b>Carry Forward Amount</b></td>
+                                                    <td><label id="lblCarryForward" style="color:#900c0c">0.00</label></td>
+                                                </tr>
+                                                <tr>
+                                                    <td colspan="14" style="text-align: right;"><b>Total</b></td>
 
                                                     <td>
                                                         <label id="txtTotalAmt">0</label></td>

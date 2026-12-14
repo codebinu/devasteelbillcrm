@@ -40,7 +40,7 @@ public partial class web_purchase_editPurchase : System.Web.UI.Page
         string previouspaidqry = "select tv.vn_name,tv.vn_address,tv.vn_city,tv.vn_state,tv.vn_phone1,tv.vn_phone2,tv.vn_email,tv.vn_gst,tv.vn_pan,pm.vn_id,vn_balance,branch_name,pm_invoice_no,concat(tu.first_name,' ',tu.last_name) as user,"
         +" pm_netamount as net_amount,sum(cr)-sum(dr) as pm_balance,pm_netamount-(sum(cr)-sum(dr)) as pm_paidamount,"
         +" pm_tax_amount as tax_amount,pm_ref_no,DATE_FORMAT(pm_date,'%Y-%m-%d') AS date,IF(TIME(pm_date)='00:00:00','',DATE_FORMAT(pm_date,'%d-%b-%Y %h:%i %p')) AS date_time,pm_note,"
-        + " pm_total,pm_discount_rate,pm_discount_amount,pm_roundoff as roundOff,pm.branch_id,pm.branch_tax_method,pm_tax_excluded_amt,pm.branch_tax_inclusive"
+        + " pm_total,pm_discount_rate,pm_discount_amount,pm_roundoff as roundOff,pm_carry_forward_amt as carryForward,pm.branch_id,pm.branch_tax_method,pm_tax_excluded_amt,pm.branch_tax_inclusive"
         +" from tbl_purchase_master pm inner join tbl_vendor tv on tv.vn_id=pm.vn_id"
         + " inner join tbl_user_details tu on tu.user_id=pm.pm_userid"
         +" inner join tbl_branch tb on tb.branch_id=pm.branch_id inner join tbl_transactions tr"
@@ -72,6 +72,9 @@ public partial class web_purchase_editPurchase : System.Web.UI.Page
                 return JsonConvert.SerializeObject(new { status = false, message = "Invalid request." });
 
             PurchaseFilters h = request.purchase_filters;
+            string adjustmentError = PurchaseAdjustments.Validate(h);
+            if (adjustmentError != null)
+                return JsonConvert.SerializeObject(new { status = false, message = adjustmentError });
             if (h.pm_id == null || h.pm_id <= 0)
                 return JsonConvert.SerializeObject(new { status = false, message = "Invalid purchase id." });
             if (string.IsNullOrWhiteSpace(h.vendorId) || string.IsNullOrWhiteSpace(h.purchasedate)
