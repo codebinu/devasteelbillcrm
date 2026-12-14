@@ -2343,6 +2343,9 @@
                                     <a href="edit_sales_order.aspx?smoId=<%= Enc(Order["smo_id"]) %>">
                                         <div class="btn btn-success btn-xs pull-right" style="margin-top: 5px; margin-left: 5px"><label style="color: #fff; margin-right: 5px; font-size: 14px;" class="fa fa-pencil"></label>Edit</div>
                                     </a>
+                                    <a href="javascript:void(0);" id="btnPrintOrder" role="button">
+                                        <div class="btn btn-info btn-xs pull-right" style="margin-top: 5px; margin-left: 5px"><label style="color: #fff; margin-right: 5px; font-size: 14px;" class="fa fa-print"></label>Print</div>
+                                    </a>
                                     <% } %>
                                     <a href="sales_order_list.aspx">
                                         <div class="btn btn-primary btn-xs pull-right" style="margin-top: 5px"><label style="color: #fff; margin-right: 5px; font-size: 14px;" class="fa fa-arrow-left"></label>Back to Sales Orders</div>
@@ -2836,6 +2839,36 @@
                             </div>
                         </div>
                     </div>
+                    <div class="modal fade" id="printModal" tabindex="-1" role="dialog" aria-labelledby="printModalTitle">
+                        <div class="modal-dialog" role="document">
+                            <div class="modal-content">
+                                <div class="modal-header">
+                                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                                    <h4 class="modal-title" id="printModalTitle"><i class="fa fa-print"></i> Print Sales Order</h4>
+                                </div>
+                                <div class="modal-body">
+                                    <div class="form-group">
+                                        <label>Print header</label>
+                                        <div>
+                                            <label class="radio-inline"><input type="radio" name="printTitle" value="quotation" /> Quotation</label>
+                                            <label class="radio-inline"><input type="radio" name="printTitle" value="order" checked="checked" /> Sales Order</label>
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Item name</label>
+                                        <div>
+                                            <label class="radio-inline"><input type="radio" name="printName" value="print" checked="checked" /> Print Name</label>
+                                            <label class="radio-inline"><input type="radio" name="printName" value="spec" /> Spec Name</label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                                    <button type="button" class="btn btn-primary" id="btnPrintGo" data-order-id="<%= Enc(Order["smo_id"]) %>"><i class="fa fa-print"></i> Print</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                     <% } %>
                 </div>
                 <footer>
@@ -2856,5 +2889,17 @@
     <script src="../js/bootstrap/icheck.min.js"></script>
     <script src="../js/bootstrap/custom.min.js"></script>
     <script src="../js/bootbox.min.js"></script>
+    <script type="text/javascript">
+        $(function () {
+            $("#btnPrintOrder").on("click", function () { $("#printModal").modal("show"); });
+            $("#btnPrintGo").on("click", function () {
+                var url = "print_sales_order.aspx?smoId=" + encodeURIComponent($(this).data("order-id"))
+                    + "&title=" + $("input[name=printTitle]:checked").val()
+                    + "&name=" + $("input[name=printName]:checked").val();
+                $("#printModal").modal("hide");
+                window.open(url, "_blank");
+            });
+        });
+    </script>
 </body>
 </html>
