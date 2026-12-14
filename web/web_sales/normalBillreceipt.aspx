@@ -102,6 +102,8 @@
                     Unloading();
                     // console.log(msg.d);
                     var obj = JSON.parse(msg.d);
+                    var docTitle = obj.order[0].is_transfer == 1 ? "Stock Transfer Invoice" : "Tax Invoice";
+                    $("#lblDocTitle").text(docTitle.toUpperCase());
                     // console.log(obj);
                     // setting order details
 
@@ -111,7 +113,7 @@
                         htm = "";
                         if (sl_no % 29 == 0 && sl_no != 0) {
                             htm += "<tr><td colspan='13' style='text-align:right; font-weight:bold;'></br></br>Continue...</br></br></td></tr>";
-                            htm += "<tr><td colspan='13' style='text-align:right; font-weight:bold;border-left:1px solid #fff;border-right:1px solid #fff;padding-top:30px;'><div style='width: 150px; margin: auto; font-weight: bold; font-size: 16px;'>Tax Invoice</div></td></tr>";
+                            htm += "<tr><td colspan='13' style='text-align:right; font-weight:bold;border-left:1px solid #fff;border-right:1px solid #fff;padding-top:30px;'><div style='width: 150px; margin: auto; font-weight: bold; font-size: 16px;'>" + docTitle + "</div></td></tr>";
                             htm += "<tr><td colspan='13' style='border-top:none;'><div style='width: 100%; border: 1px solid #73879c; border-left:none;border-right:none;border-bottom:none;border-top:none;'><div style='width: 50%; float: left;'><div style='width: 100%; float: left; padding: 10px; border-right: 1px solid #73879c; border-bottom: 1px solid #73879c;'><div style='font-weight: bold;'>" + obj.branch[0].branch_name + "</div><div>" + obj.branch[0].branch_address + "</div>";
                             htm += '<div>' + obj.branch[0].branch_country_name + '</div><div>Email:<span>' + obj.branch[0].branch_email + '</span></div></div>';
                             htm += '<div style="width: 100%; padding: 10px; border-right: 1px solid #73879c;">';
@@ -456,7 +458,7 @@
                         </tr>
 
                     </table>
-                    <div style="text-align:center; margin: auto; font-weight: bold; font-size: 18px;">TAX INVOICE</div>
+                    <div id="lblDocTitle" style="text-align:center; margin: auto; font-weight: bold; font-size: 18px;">TAX INVOICE</div>
                 </div>
                 <div style="width: 100%; border: 1px solid #73879c;">
                     <div style="width: 50%; float: left;">

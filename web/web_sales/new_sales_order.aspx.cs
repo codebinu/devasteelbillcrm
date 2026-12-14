@@ -92,7 +92,7 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
     public static string searchItems(string variable, int branchId, int custType, int allowZeroStockOrder)
     {
         mySqlConnection db = new mySqlConnection();
-        string sql = "SELECT tis.itbs_id,tis.itm_id,tis.itm_code,tis.itm_name,tis.itbs_stock,itm_mrp,tp.tp_tax_percentage,tp.tp_cess,tp.tp_tax_title,im.itsv_uom_sales,spw.itst_name,spw.itsv_name,"
+        string sql = "SELECT tis.itbs_id,tis.itm_id,tis.itm_code,tis.itm_name,im.itsv_printing_name,tis.itbs_stock,itm_mrp,tp.tp_tax_percentage,tp.tp_cess,tp.tp_tax_title,im.itsv_uom_sales,spw.itst_name,spw.itsv_name,"
             + "(select tip_price from tbl_item_pricelist tip where tip.tpm_id=@tpm and tip.itbs_id=tis.itbs_id limit 1) as classPrice "
             + "from tbl_itembranch_stock tis inner join tbl_tax_profile tp on tp.tp_tax_code=tis.tp_tax_code inner join tbl_item_master im on im.itm_id=tis.itm_id "
             + "left join tbl_item_master_spe_values spw on im.itsv_spec_width=spw.itsv_id "
@@ -114,6 +114,7 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                 itbs_id = Convert.ToInt32(r["itbs_id"]),
                 itm_id = Convert.ToInt32(r["itm_id"]),
                 itm_code = Convert.ToString(r["itm_code"]),
+                printName = r["itsv_printing_name"] == DBNull.Value ? "" : Convert.ToString(r["itsv_printing_name"]).Trim(),
                 hsn = Convert.ToString(r["tp_tax_title"]),
                 stock = r["itbs_stock"] == DBNull.Value ? 0 : Convert.ToDecimal(r["itbs_stock"]),
                 tax = r["tp_tax_percentage"] == DBNull.Value ? 0 : Convert.ToDecimal(r["tp_tax_percentage"]),

@@ -107,7 +107,7 @@
                     Unloading();
                     // console.log(msg.d);
                     var obj = JSON.parse(msg.d);
-                    docTitle = obj.challan ? "Delivery Challan" : "Tax Invoice";
+                    docTitle = obj.order[0].is_transfer == 1 ? "Stock Transfer Invoice" : (obj.challan ? "Delivery Challan" : "Tax Invoice");
                     $("#lblDocTitle").text(docTitle);
                     // console.log(obj);
                     // setting order details

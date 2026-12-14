@@ -224,7 +224,7 @@
                                                     data-taxamt="<%= Raw(r["sio_tax_amount"]) %>" data-net="<%= Raw(r["sio_net_amount"]) %>" data-taxable="<%= Enc(r["edit_taxable"]) %>">
                                                     <td class="c-sl"><%= Enc(r["sl"]) %></td>
                                                     <td><%= Enc(r["itm_code"]) %></td>
-                                                    <td><%= Enc(r["itm_name"]) %></td>
+                                                    <td<%= Convert.ToString(r["itm_print_name"]).Trim() != "" ? " title=\"Print Name: " + Enc(Convert.ToString(r["itm_print_name"]).Trim()) + "\"" : "" %>><%= Enc(r["itm_name"]) %></td>
                                                     <td class="num"><input type="number" min="0" step="0.001" data-dec="3" inputmode="decimal" class="form-control f-qty so-num" value="<%= Enc(r["edit_qty"]) %>" data-orig="<%= Enc(r["edit_qty_raw"]) %>"<%= ReadOnly %> /></td>
                                                     <td class="num"><input type="number" min="0" step="0.001" data-dec="3" inputmode="decimal" class="form-control f-len so-num" value="<%= Enc(r["edit_length"]) %>" data-orig="<%= Enc(r["edit_length_raw"]) %>"<%= ReadOnly %> /></td>
                                                     <td class="num"><input type="number" min="0" step="0.001" data-dec="3" inputmode="decimal" class="form-control f-wid so-num" value="<%= Enc(r["edit_width"]) %>" data-orig="<%= Enc(r["edit_width_raw"]) %>"<%= ReadOnly %> /></td>
@@ -613,7 +613,7 @@
                 }
                 td('c-sl');
                 td().text(item.code);
-                td().text(item.name);
+                td().text(item.name).attr('title', item.printName ? 'Print Name: ' + item.printName : null);
                 numInput('f-qty', '0.001', 3, '').appendTo(td('num'));
                 numInput('f-len', '0.001', 3, '').appendTo(td('num'));
                 numInput('f-wid', '0.001', 3, '').appendTo(td('num'));

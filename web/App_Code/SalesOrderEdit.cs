@@ -67,6 +67,7 @@ public sealed class SalesOrderEditItem
     public int itbsId;
     public string code;
     public string name;
+    public string printName;
     public decimal stock;
     public decimal tax;
     public decimal cess;
@@ -263,7 +264,7 @@ public static class SalesOrderEdit
         int allowZero = I(db.SelectScalar("select ss_allow_zero_stock_order from tbl_system_settings"));
         int priceClass = PriceClass(db, false, o.Rows[0]);
         string like = "%" + (term ?? "").Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
-        DataTable dt = db.SelectQuery("select tis.itbs_id,tis.itm_code,tis.itm_name,tis.itbs_stock,tis.itm_mrp,tp.tp_tax_percentage,        tp.tp_cess,im.itsv_uom_sales,spw.itst_name,spw.itsv_name,"
+        DataTable dt = db.SelectQuery("        select tis.itbs_id,tis.itm_code,tis.itm_name,im.itsv_printing_name,tis.itbs_stock,tis.itm_mrp,tp.tp_tax_percentage,        tp.tp_cess,im.itsv_uom_sales,spw.itst_name,spw.itsv_name,"
             + "(select tip_price from tbl_item_pricelist tip where tip.tpm_id=@tpm and tip.itbs_id=tis.itbs_id limit 1) as classPrice "
             + "from tbl_itembranch_stock tis inner join tbl_tax_profile tp on tp.tp_tax_code=tis.tp_tax_code inner join tbl_item_master im on im.itm_id=tis.itm_id "
                     + "left join tbl_item_master_spe_values spw on im.itsv_spec_width=spw.itsv_id "
@@ -274,6 +275,7 @@ public static class SalesOrderEdit
             list.Add(new SalesOrderEditItem
             {
                 itbsId = I(r["itbs_id"]), code = Convert.ToString(r["itm_code"]), name = Convert.ToString(r["itm_name"]),
+                                printName = Convert.ToString(r["itsv_printing_name"]).Trim(),
                 stock = D(r["itbs_stock"]), tax = D(r["tp_tax_percentage"]), cess = D(r["tp_cess"]), uomId = I(r["itsv_uom_sales"]),
                 price = r["classPrice"] != DBNull.Value ? D(r["classPrice"]) : D(r["itm_mrp"]),
                 specType = Convert.ToString(r["itst_name"]), specValue = Convert.ToString(r["itsv_name"])

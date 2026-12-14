@@ -105,7 +105,7 @@
             <!----End Logo Div Here--->
             <div style="width: 100%">
                 <div style="width: 100%;">
-                    <div style="width: 150px; margin: auto; font-weight: bold; font-size: 16px; text-align:center;">Tax Invoice</div>
+                    <div id="lblDocTitle" runat="server" style="margin: auto; font-weight: bold; font-size: 16px; text-align:center;">Tax Invoice</div>
                 </div>
                 <div style="width: 100%; border: 1px solid #73879c;">
                     <div style="width: 100%; float: left;">

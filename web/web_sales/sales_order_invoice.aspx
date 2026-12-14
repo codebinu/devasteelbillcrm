@@ -166,7 +166,7 @@
                                                 <tr class="inv-row<%= enabled ? "" : " row-disabled" %>" data-sio="<%= l.SioId %>" data-max="<%= Inv(l.MaxQty) %>" data-price="<%= Inv(l.Price) %>" data-rate="<%= Inv(l.DiscountRate) %>" data-tax="<%= Inv(l.TaxPercent) %>" data-cess="<%= Inv(l.CessPercent) %>">
                                                     <td><input type="checkbox" class="row-check" <%= enabled ? "" : "disabled=\"disabled\"" %> /></td>
                                                     <td><%= sl++ %></td>
-                                                    <td>
+                                                    <td<%= l.PrintName != "" ? " title=\"Print Name: " + Enc(l.PrintName) + "\"" : "" %>>
                                                         <%= Enc(l.Name) %>
                                                         <% if (l.Code != "") { %><span class="sub-note"><%= Enc(l.Code) %></span><% } %>
                                                         <% if (RowNote(l) != "") { %><span class="row-note"><%= Enc(RowNote(l)) %></span><% } %>

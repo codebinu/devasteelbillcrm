@@ -2477,7 +2477,7 @@
                                                                 <tr data-sio-id="<%# Eval("sio_id") %>">
                                                                     <td><%# Eval("sl") %></td>
                                                                     <td><%# Enc(Eval("itm_code")) %></td>
-                                                                    <td><%# Enc(Eval("itm_name")) %></td>
+                                                                    <td<%# Enc(Eval("itm_print_name")).Trim() != "" ? " title=\"Print Name: " + Enc(Eval("itm_print_name")).Trim() + "\"" : "" %>><%# Enc(Eval("itm_name")) %></td>
                                                                     <td style="text-align: right;"><%# Enc(Eval("cust_qty")) %></td>
                                                                     <td><%# Enc(Eval("cust_size")) %></td>
                                                                     <td><%# Enc(Eval("cust_uom")) %></td>

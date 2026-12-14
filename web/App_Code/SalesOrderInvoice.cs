@@ -126,7 +126,7 @@ public static partial class SalesOrderStock
         factors = new Dictionary<int, decimal[]>();
         DataTable dt = Sel(db, tx, "select sio.sio_id,sio.row_no,sio.itbs_id,sio.itm_id,sio.itm_name as sio_name,sio.tum_id,sio.sio_finalqty,sio.sio_org_price,sio.sio_price,sio.sio_discount_rate,sio.sio_item_note,"
             + "tis.branch_id as tis_branch,tis.itm_id as tis_itm,tis.itm_code,tp.tp_tax_percentage,tp.tp_cess,"
-            + "m.itm_name,m.itm_type,m.itsv_uom_purchase,m.itsv_uom_sales,"
+            + "m.itm_name,m.itsv_printing_name,m.itm_type,m.itsv_uom_purchase,m.itsv_uom_sales,"
             + "ifnull((select sum(si.si_qty) from tbl_sales_items si inner join tbl_sales_master sm on sm.sm_id=si.sm_id "
             + "where si.sio_id=sio.sio_id and sm.sm_refid=sio.smo_id and sm.sm_is_inter_stock_transfer_invoice=0 and " + SalesOrderStatus.ValidInvoiceSql + "),0) as invoiced,"
             + "ifnull((select sum(r.itbsr_qty) from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
@@ -147,6 +147,7 @@ public static partial class SalesOrderStock
                 ItmId = I(r["itm_id"]),
                 ItbsId = I(r["itbs_id"]),
                 Name = S(r["itm_name"]) != "" ? S(r["itm_name"]) : S(r["sio_name"]),
+                PrintName = S(r["itsv_printing_name"]).Trim(),
                 Code = S(r["itm_code"]),
                 Note = ItemRemark.Clean(S(r["sio_item_note"])),
                 IsProduct = I(r["itm_type"]) == 1,

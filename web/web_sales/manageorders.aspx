@@ -561,10 +561,11 @@
                         var remarkReadOnly = order_details.order_status == 4 || order_details.order_status == 5;
                         htmItemRow += '<tr data-si-id="' + item.si_id + '">';
                         htmItemRow += '<td>' + item.itm_code + '</td>';
+                        var pnTitle = $.trim(item.print_name || "") ? ' title="' + $('<div>').text("Print Name: " + $.trim(item.print_name)).html().replace(/"/g, "&quot;") + '"' : '';
                         if (item.si_itm_type == 4) {
-                            htmItemRow += '<td><strong>' + item.itm_name + '</strong>(<label class="blink_text">New Item</label>)'+ qhtm +'</td>';
+                            htmItemRow += '<td' + pnTitle + '><strong>' + item.itm_name + '</strong>(<label class="blink_text">New Item</label>)'+ qhtm +'</td>';
                         } else {
-                            htmItemRow += '<td><strong>' + item.itm_name + '</strong>'+ qhtm +'</td>';
+                            htmItemRow += '<td' + pnTitle + '><strong>' + item.itm_name + '</strong>'+ qhtm +'</td>';
                         }
                         htmItemRow += '<th class="ir-cell">' + ItemRemark.html(item.si_item_note, remarkReadOnly) + '</th>';
                         htmItemRow += '<td>' + item.si_org_price + '</td>';

@@ -52,7 +52,7 @@ public class SalesOrderInvoiceResult
 public class SalesOrderInvoiceLine
 {
     public int SioId, RowNo, ItmId, ItbsId;
-    public string Name, Code, Uom, Note;
+    public string Name, PrintName, Code, Uom, Note;
     public decimal Ordered, Invoiced, Remaining, Reserved;
     public decimal Price, OrgPrice, DiscountRate, TaxPercent, CessPercent;
     public decimal MaxQty, InvoiceableQty;

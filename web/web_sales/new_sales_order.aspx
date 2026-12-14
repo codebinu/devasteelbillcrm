@@ -663,7 +663,7 @@
             if (!allowZeroStockOrder && otherQty + f.qty > num(specItem.stock)) { $e.text("Quantity exceeds available stock (" + qty3(specItem.stock) + (otherQty > 0 ? ", " + qty3(otherQty) + " already on other lines of this item" : "") + ")."); return; }
             var uom = UomConversion.findUom(uomId);
             var line = {
-                itbs_id: specItem.itbs_id, itm_id: specItem.itm_id, code: specItem.itm_code, name: specItem.label,
+                itbs_id: specItem.itbs_id, itm_id: specItem.itm_id, code: specItem.itm_code, name: specItem.label, printName: specItem.printName,
                 stock: specItem.stock, tax: specItem.tax, cess: specItem.cess, defUomId: specItem.defUomId, orgPrice: specItem.price, hsn: specItem.hsn,
                 tum_id: parseInt(uomId), uomName: uom ? uom.tum_name : "",
                 no_piece: num(raw.qty), length: num(raw.len), width: num(raw.wid),
@@ -678,7 +678,7 @@
         }
         function editItem(i) {
             var l = soItems[i];
-            specItem = { id: l.itbs_id, label: l.name, itbs_id: l.itbs_id, itm_id: l.itm_id, itm_code: l.code, stock: l.stock, tax: l.tax, cess: l.cess, defUomId: l.defUomId, price: l.orgPrice, hsn: l.hsn };
+            specItem = { id: l.itbs_id, label: l.name, itbs_id: l.itbs_id, itm_id: l.itm_id, itm_code: l.code, printName: l.printName, stock: l.stock, tax: l.tax, cess: l.cess, defUomId: l.defUomId, price: l.orgPrice, hsn: l.hsn };
             editIndex = i;
             $("#itemSpec_Panel").show();
             var du = l.defUomId && UomConversion.findUom(l.defUomId);
@@ -711,7 +711,7 @@
                 t.total += a.total; t.disc += a.disc; t.tax += a.tax; t.net += a.net;
                 var dims = l.length ? qty3(l.length) : "";
                 var fu = l.defUomId && UomConversion.findUom(l.defUomId), finalUom = fu && fu.tum_name ? " " + esc(fu.tum_name) : "";
-                $b.append('<tr><td>' + (i + 1) + '</td><td>' + esc(l.code) + '</td><td>' + esc(l.name) + '</td><td>' + esc(l.uomName) + '</td>'
+                $b.append('<tr><td>' + (i + 1) + '</td><td>' + esc(l.code) + '</td><td' + (l.printName ? ' title="' + esc("Print Name: " + l.printName).replace(/"/g, "&quot;") + '"' : '') + '>' + esc(l.name) + '</td><td>' + esc(l.uomName) + '</td>'
                     +                     '<td class="text-right">' + qty3(l.no_piece) + '</td><td>' + esc(dims) + '</td>'
                                         + '<td class="text-right">' + qty3(l.finalQty) + finalUom + '</td><td class="text-right">' + amt2(l.price) + '</td>'
                     + '<td class="text-right">' + l.discount + '%</td>'

@@ -44,7 +44,7 @@ public partial class web_sales_manageorders : System.Web.UI.Page
         sb.Append("{");
         string selectvar2 = "";
         string qry = "";
-        selectvar2 = selectvar2 + " itm.itm_qty_per_carton,si.si_id,si.row_no, si.itm_code,si.si_item_note,";
+        selectvar2 = selectvar2 + " itm.itm_qty_per_carton,itm.itsv_printing_name as print_name,si.si_id,si.row_no, si.itm_code,si.si_item_note,";
         selectvar2 = selectvar2 + " si.itm_name , si.si_qty, si.si_org_price,si.si_price, si.si_discount_rate, si.si_discount_amount, si.si_net_amount,si.si_foc,(si.si_net_amount-si.si_tax_amount) as si_tax_excluded_total,si.si_tax_amount,si.si_total,si.si_itm_type  ";
         qry = "select " + selectvar2 + " from tbl_sales_items si INNER JOIN tbl_itembranch_stock itb ON itb.itbs_id=si.itbs_id INNER JOIN tbl_item_master itm ON itm.itm_id=itb.itm_id where si.sm_id='" + billno + "' and si.si_itm_type!=2 order by si.row_no";
         dtItems = db.SelectQuery(qry);
