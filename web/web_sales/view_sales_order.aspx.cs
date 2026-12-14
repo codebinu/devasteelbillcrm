@@ -18,6 +18,8 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
     protected bool RemarksReadOnly;
     // Saved shipping address of the order ("" when none)
     protected string ShipText = "";
+    // Customer Due Amount (delivered invoices past the credit period), see CustomerDue
+    protected decimal CustomerDueAmount;
 
     protected void Page_Load(object sender, EventArgs e)
     {
@@ -89,6 +91,7 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
             this.staffId = staffId;
             this.staffType = staffType;
             ShipText = ShippingAddress.ForOrder(db, smoId);
+            CustomerDueAmount = CustomerDue.For(db, Convert.ToInt32(Order["cust_id"]));
             int st = -1;
             if (int.TryParse(Convert.ToString(Order["smo_delivery_status"]), out st) && SalesOrderStatus.Name(st) != "")
             {

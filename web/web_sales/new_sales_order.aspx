@@ -338,9 +338,22 @@
                     add("Period", custHas(it.creditPeriod) ? it.creditPeriod + " Days" : "");
                     var bal = custHas(it.balance) ? it.balance : 0;
                     add("A/C Balance", amt2(bal), parseFloat(bal) > 0 ? "red" : "green");
+                    loadCustomerDue($d);
                     var $a = $("#divCustAddress").empty();
                     if (custHas(it.cust_address)) $a.append($("<small></small>").text("Address")).append($("<b></b>").text($.trim(it.cust_address))).show();
                     else $a.hide();
+                }
+                // Read-only Customer Due Amount, refreshed whenever a customer is selected
+                function loadCustomerDue($d) {
+                    var forCust = custId;
+                    var $b = $("<b></b>").text("...");
+                    $d.append($("<div class='so-cust-stat' id='statCustDue'></div>").append($("<small></small>").text("Customer Due")).append($b));
+                    ajaxCall("loadCustomerDue", { custId: forCust }, function (v) {
+                        if (forCust !== custId) return;
+                        $b.text(amt2(v)).css("color", parseFloat(v) > 0 ? "red" : "green");
+                    }, function () {
+                        if (forCust === custId) $b.text("N/A");
+                    });
                 }
                 function setCustomer(id, name, type, it) {
             if (soItems.length && String(type) !== String(custType)) { soItems = []; renderItems(); showMsg("info", "Customer price class changed - order items were cleared."); }

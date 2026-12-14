@@ -120,6 +120,7 @@
                                 <div class="x_content">
                                     <div class="info-row"><span class="k">Customer</span><span class="v"><%= Enc(Order["cust_name"]) %></span></div>
                                     <div class="info-row"><span class="k">Customer ID</span><span class="v"><%= Enc(Order["cust_id"]) %></span></div>
+                                    <div class="info-row"><span class="k">Customer Due Amount</span><span class="v" id="customerDueAmount" style="font-weight: bold; color: <%= CustomerDueAmount > 0 ? "red" : "green" %>;"><%= Money(CustomerDueAmount) %></span></div>
                                     <% if (Has("cust_phone")) { %><div class="info-row"><span class="k">Contact</span><span class="v"><%= Enc(Order["cust_phone"]) %></span></div><% } %>
                                     <% if (Has("cust_email")) { %><div class="info-row"><span class="k">Email</span><span class="v"><%= Enc(Order["cust_email"]) %></span></div><% } %>
                                     <% if (Has("cust_phone1")) { %><div class="info-row"><span class="k">Alt. Contact</span><span class="v"><%= Enc(Order["cust_phone1"]) %></span></div><% } %>

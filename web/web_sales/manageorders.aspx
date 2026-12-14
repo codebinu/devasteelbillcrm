@@ -426,6 +426,8 @@
                     var a = document.getElementById('hrefCustomer'); //or grab it by tagname etc
                     a.href = "../Web_Customer/managecustomers.aspx?cusId=" + order_details.cust_id;
                     $("#txtMemberName").text(order_details.cust_name);
+                    var customerDue = parseFloat(orderObj.customer_due) || 0;
+                    $("#lblCustomerDue").text(customerDue.toFixed(2)).css("color", customerDue > 0 ? "red" : "green");
                     // The shipping address of the bill is saved on its own; a cancelled or rejected bill is read-only.
                     ShipAddress.mount("#shipBox", {
                         address: orderObj.shipping_address,
@@ -1799,6 +1801,10 @@
                                             <b>Account Balance:</b>
                                             <span style="font-weight: bold;">:</span>
                                             <label id="lbloutstanding" style="color: #432727; font-weight: bold; font-size: 12px; color: red;">0</label>
+                                            <br />
+                                            <b>Customer Due Amount</b>
+                                            <span style="font-weight: bold;">:</span>
+                                            <label id="lblCustomerDue" style="font-weight: bold; font-size: 12px; color: green;">0.00</label>
                                         </div>
                                         <!-- /.col -->
 

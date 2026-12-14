@@ -27,6 +27,8 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
     // Saved shipping address; it stays editable on its own unless the order is cancelled.
     protected string ShipText = "";
     protected bool ShipReadOnly;
+    // Customer Due Amount (delivered invoices past the credit period), see CustomerDue
+    protected decimal CustomerDueAmount;
     DataTable uomTable;
 
     protected string Disabled { get { return CanEdit ? "" : " disabled=\"disabled\""; } }
@@ -96,6 +98,7 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
             }
             ShipReadOnly = SalesOrderStatus.IsCancelled(st);
             ShipText = ShippingAddress.ForOrder(db, smoId);
+            CustomerDueAmount = CustomerDue.For(db, Convert.ToInt32(Order["cust_id"]));
 
             if (staffType == "2")
                 EditHint = "You do not have permission to edit this sales order.";

@@ -65,6 +65,11 @@ public partial class web_sales_manageorders : System.Web.UI.Page
         int billId;
         sb.Append(",\"shipping_address\":");
         sb.Append(JsonConvert.SerializeObject(int.TryParse(billno, out billId) ? ShippingAddress.ForInvoice(db, billId) : ""));
+        // Customer Due Amount of the bill's customer (see CustomerDue)
+        int dueCustId;
+        decimal customerDue = dtOrder.Rows.Count > 0 && int.TryParse(Convert.ToString(dtOrder.Rows[0]["cust_id"]), out dueCustId) ? CustomerDue.For(db, dueCustId) : 0m;
+        sb.Append(",\"customer_due\":");
+        sb.Append(customerDue.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
         //fetching payment details
         //String paymentQry = "select sm_id as orderid,DATE_FORMAT(sm_date, '%d-%b-%Y %H:%i:%s') as date"
         //    + " ,IFNULL(sm_chq_amt,0) as chk_amt,IFNULL(sm_card_amt,0) as card_amt,IFNULL(sm_cash_amt,0) as cash_amt"

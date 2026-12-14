@@ -38,6 +38,16 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
         return ShippingAddress.LoadForCustomer(7, custId);
     }
 
+    // Customer Due Amount: outstanding of the customer's delivered invoices past their credit period (see CustomerDue)
+    [WebMethod]
+    public static string loadCustomerDue(int custId)
+    {
+        LoginAuthentication bill = new LoginAuthentication();
+        bill.userAuthentication();
+        bill.checkPageAcess(7);
+        return CustomerDue.For(new mySqlConnection(), custId).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     // Customer autocomplete (same source as neworder.aspx)
     [WebMethod(EnableSession = true)]
     public static string searchCustomers(string variable)
