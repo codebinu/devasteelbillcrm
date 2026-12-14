@@ -407,7 +407,7 @@
                     tr.append($('<td class="text-right"></td>').text(qty3(row.reserved)));
                     tr.append($('<td class="text-right"></td>').text(qty3(row.max)));
                     tr.append($('<td class="text-right"></td>').append($('<input type="number" class="form-control input-sm qty-input" min="0.001" step="0.001" />').attr('max', row.max).val(canMove ? qty3(row.max) : '').prop('disabled', true)));
-                    tr.append($('<td class="text-right"></td>').append($('<input type="number" class="form-control input-sm price-input" min="0" step="0.01" />').val(row.price).prop('disabled', true)));
+                    tr.append($('<td class="text-right"></td>').append($('<input type="number" class="form-control input-sm price-input" min="0" step="0.01" />').val(fmt(row.price)).prop('disabled', true)));
                     tr.append($('<td class="text-right"></td>').text(trim4(row.discountRate) + '%'));
                     tr.append($('<td class="text-right tax-cell"></td>').text(taxLabel(row)));
                     tr.append($('<td class="text-right line-total">0.00</td>'));
@@ -425,7 +425,7 @@
 
             function rowPrice(tr) {
                 var text = $.trim(tr.find('.price-input').val()), price = parseFloat(text);
-                return { valid: text !== '' && isFinite(price) && price >= 0, price: price };
+                return { valid: /^\d+(?:\.\d{1,2})?$/.test(text) && isFinite(price) && price >= 0, price: price };
             }
 
             // Returns the checked rows; a row is "invalid" when its quantity or price is wrong, or when the rows of one batch / item together exceed the stock.
@@ -523,6 +523,17 @@
 
             $('#transferItems').on('change', '.row-check', recalc);
             $('#transferItems').on('input change', '.qty-input, .price-input', recalc);
+            // The unit price takes plain non-negative amounts with at most 2 decimals: block e, +, - and cut anything typed or pasted beyond 2 decimals.
+            $('#transferItems').on('keydown', '.price-input', function (e) {
+                if (e.key === 'e' || e.key === 'E' || e.key === '+' || e.key === '-') { e.preventDefault(); }
+            }).on('paste', '.price-input', function (e) {
+                var t = (e.originalEvent.clipboardData || window.clipboardData).getData('text');
+                if (!/^\s*\d*\.?\d{0,2}\s*$/.test(t)) { e.preventDefault(); }
+            }).on('wheel', '.price-input', function () { $(this).blur(); })
+              .on('input', '.price-input', function () {
+                var v = this.value, i = v.indexOf('.');
+                if (i >= 0 && v.length - i - 1 > 2) { this.value = v.substring(0, i + 3); }
+            });
             $('#checkAll').on('change', function () {
                 $('#transferItems tr.tr-row .row-check:not(:disabled)').prop('checked', this.checked);
                 recalc();

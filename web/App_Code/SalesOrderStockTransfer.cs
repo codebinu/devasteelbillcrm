@@ -297,8 +297,8 @@ public static partial class SalesOrderStock
             throw new StockException("The same batch reservation is selected more than once.");
         if (rq.lines.Any(x => x.qty <= 0 || x.qty > 999999999m || Math.Round(x.qty, 3) != x.qty))
             throw new StockException("The transfer quantity must be greater than zero and have no more than three decimal places.");
-        if (rq.lines.Any(x => x.price.HasValue && (x.price.Value < 0m || x.price.Value > 999999999m)))
-            throw new StockException("The unit price must be zero or more.");
+        if (rq.lines.Any(x => x.price.HasValue && (x.price.Value < 0m || x.price.Value > 999999999m || Math.Round(x.price.Value, 2) != x.price.Value)))
+            throw new StockException("The unit price must be zero or more and have no more than two decimal places.");
     }
 
     // Re-reads the eligible rows of the source warehouse and matches every requested line against them, so a stale or tampered selection is rejected.
