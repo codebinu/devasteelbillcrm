@@ -371,6 +371,7 @@
             $("#txtTotalDiscountAmount").text("");
             $("#txtTotalNetAmount").text("");
             $("#txtTotalGrossamount").text("");
+            $("#txtLoadingCharge").val("0");
             $("#txtPosPaidAmount").val("0");
             $("#txtPosBalanceAmount").val("0");
             $("#customerNames").val("");
@@ -1479,6 +1480,12 @@
         }
         //end function for calculate taxAmount
 
+        // Loading charge of the bill: added to the grand total, never negative
+        function loadingCharge() {
+            var v = parseFloat($("#txtLoadingCharge").val());
+            return isFinite(v) && v > 0 ? v : 0;
+        }
+
         //start function for calculating final amt
         function finalCalculation() {
             var rowCount = $('#tblPosItems tr').length;
@@ -1602,10 +1609,11 @@
             $('#tblPosItems tr:eq(' + total_rowid + ') td:eq(10)').text(grand_netamount.toFixed(accuracyNum));       //Total Net Amount
             $('#tblPosItems tr:eq(' + total_rowid + ') td:eq(11)').text(grand_Taxamount.toFixed(accuracyNum));
             $('#tblPosItems tr:eq(' + total_rowid + ') td:eq(12)').text(grand_netBillamount.toFixed(accuracyNum));
-            $("#txtTotalGrossamount").text(grand_netBillamount.toFixed(accuracyNum)); //Grand Total Amount
+            var grand_withLoading = grand_netBillamount + loadingCharge();
+            $("#txtTotalGrossamount").text(grand_withLoading.toFixed(accuracyNum)); //Grand Total Amount
             $("#txtPosPaidAmount").val(0.00);
            // alert(grand_netBillamount);//Paid Amount
-            $("#txtPosBalanceAmount").val(grand_netBillamount.toFixed(accuracyNum)); //Balance Amount
+            $("#txtPosBalanceAmount").val(grand_withLoading.toFixed(accuracyNum)); //Balance Amount
             paymentMethod();
         }
         //end function for calculating final amt
@@ -2127,6 +2135,7 @@
                     sm_delivery_status: deliverstatus,
                     sm_specialnote: SpecialNote,
                     shipping_address: ShipAddress.get("#shipBox"),
+                    loading_charge: loadingCharge().toFixed(2),
                     sm_latitude: 0,
                     sm_longitude: 0,
                     sm_order_type: 1,
@@ -3024,7 +3033,10 @@
                                                     
                                                 </tr>
                                                 <tr>
-                                                    <td colspan="7"></td>
+                                                    <td colspan="7" style="text-align: right;">
+                                                        <label for="txtLoadingCharge" style="margin: 0 6px 0 0;">Loading Charge</label>
+                                                        <input type="number" id="txtLoadingCharge" class="textwidth" min="0" step="any" value="0" oninput="finalCalculation();" style="width: 120px; text-align: right;" />
+                                                    </td>
                                                     <td></td>
                                                     <td></td>
                                                     <%--<td><b>Round</b></td>--%>

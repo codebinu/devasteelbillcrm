@@ -57,7 +57,7 @@ public partial class web_sales_editorder : System.Web.UI.Page
         sb.Append("\"items\":");
         sb.Append(JsonConvert.SerializeObject(dtItems, Formatting.Indented));
         sb.Append(",");
-        string previouspaidqry = "select tsm.cust_id,tc.cust_name,tsm.branch_id,sm_netamount as total_amount,sm_refno,sm_delivery_status as order_status,DATE_FORMAT(sm_processed_date,'%d-%b-%Y') AS date,DATE_FORMAT(sm_processed_date,'%d-%m-%Y %h:%i %p') AS processedDate,sm_specialnote,cust_amount as outstanding_amt,concat(tu.first_name,\" \",tu.last_name) as approver_name,cust_type,sm_total,sm_discount_rate,sm_discount_amount,sm_tax_excluded_amt,sm_tax_amount,branch_tax_method,branch_tax_inclusive,sm_invoice_no as invoiceNum,DATE_FORMAT(sm_last_updated_date, '%Y-%m-%d %H:%i:%s') as lastUpdatedDate,sm_roundoff as roundOff from tbl_sales_master tsm inner join tbl_customer tc on tc.cust_id=tsm.cust_id left join tbl_user_details tu on tu.user_id=tsm.sm_approved_id  where sm_id='" + billno + "' ";
+        string previouspaidqry = "select tsm.cust_id,tc.cust_name,tsm.branch_id,sm_netamount as total_amount,sm_refno,sm_delivery_status as order_status,DATE_FORMAT(sm_processed_date,'%d-%b-%Y') AS date,DATE_FORMAT(sm_processed_date,'%d-%m-%Y %h:%i %p') AS processedDate,sm_specialnote,cust_amount as outstanding_amt,concat(tu.first_name,\" \",tu.last_name) as approver_name,cust_type,sm_total,sm_discount_rate,sm_discount_amount,sm_tax_excluded_amt,sm_tax_amount,branch_tax_method,branch_tax_inclusive,sm_invoice_no as invoiceNum,DATE_FORMAT(sm_last_updated_date, '%Y-%m-%d %H:%i:%s') as lastUpdatedDate,sm_roundoff as roundOff,sm_loading_charge from tbl_sales_master tsm inner join tbl_customer tc on tc.cust_id=tsm.cust_id left join tbl_user_details tu on tu.user_id=tsm.sm_approved_id  where sm_id='" + billno + "' ";
         dtOrder = db.SelectQuery(previouspaidqry);
         sb.Append("\"order\":");
         sb.Append(JsonConvert.SerializeObject(dtOrder, Formatting.Indented));
@@ -554,6 +554,10 @@ public partial class web_sales_editorder : System.Web.UI.Page
     {
         string result = "";
         mySqlConnection db = new mySqlConnection();
+        decimal loadingCharge;
+        if (!LoadingCharge.TryRead(editedorder, out loadingCharge))
+            return "FAILED";
+        bool loadingChargeSent = editedorder.ContainsKey("loading_charge");
         try
         {
             // removing old items // reducing stock
@@ -608,7 +612,7 @@ public partial class web_sales_editorder : System.Web.UI.Page
                 return "E";
             }
             //string branchQry = "select sm.branch_id,sm.cust_id,sm.total_balance,sm.sm_delivery_status,br.branch_tax_method,br.branch_tax_inclusive,br.branch_timezone from tbl_branch br join tbl_sales_master sm on sm.branch_id=br.branch_id where sm.sm_id='" + editedorder["sm_id"] + "' and sm.sm_parent='1'";
-            string branchQry = "select sm.branch_id,sm.cust_id,tc.cust_name,sm_invoice_no,sm.sm_netamount,sm.sm_delivery_status,br.branch_tax_method,br.branch_tax_inclusive,br.branch_timezone from tbl_branch br join tbl_sales_master sm on sm.branch_id=br.branch_id join tbl_customer tc on tc.cust_id=sm.cust_id where sm.sm_id='" + editedorder["sm_id"] + "'";
+            string branchQry = "select sm.branch_id,sm.cust_id,tc.cust_name,sm_invoice_no,            sm.sm_netamount,sm.sm_loading_charge,sm.sm_delivery_status,br.branch_tax_method,br.branch_tax_inclusive,br.branch_timezone from tbl_branch br join tbl_sales_master sm on sm.branch_id=br.branch_id join tbl_customer tc on tc.cust_id=sm.cust_id where sm.sm_id='" + editedorder["sm_id"] + "'";
             DataTable dt_branchDetail = db.SelectQueryForTransaction(branchQry);
             if (dt_branchDetail != null)
             {
@@ -617,6 +621,8 @@ public partial class web_sales_editorder : System.Web.UI.Page
                 branch_tax_inclusive = Convert.ToInt32(dt_branchDetail.Rows[0]["branch_tax_inclusive"]);
                 cust_id = Convert.ToString(dt_branchDetail.Rows[0]["cust_id"]);
                 old_netamount = Convert.ToDouble(dt_branchDetail.Rows[0]["sm_netamount"]);
+                if (!loadingChargeSent) // callers that do not send the field keep the stored loading charge
+                    loadingCharge = dt_branchDetail.Rows[0]["sm_loading_charge"] == DBNull.Value ? 0m : Convert.ToDecimal(dt_branchDetail.Rows[0]["sm_loading_charge"]);
                 oldorderstatus = Convert.ToString(dt_branchDetail.Rows[0]["sm_delivery_status"]);
                 branch_timezone = Convert.ToString(dt_branchDetail.Rows[0]["branch_timezone"]);
                 customer = Convert.ToString(dt_branchDetail.Rows[0]["cust_name"]);
@@ -943,7 +949,7 @@ public partial class web_sales_editorder : System.Web.UI.Page
             //end changed by deepika
 
             //Start Round off calculation Done by Deepika
-            var grandTotal = Convert.ToDecimal(sm_netamount);
+            var grandTotal = Convert.ToDecimal(sm_netamount) + loadingCharge;
             sm_netamount = Convert.ToDouble(Math.Round(grandTotal, 2));
             //double roundOffVal = sm_netamount - Convert.ToDouble(grandTotal);
             //end Round off calculation Done by Deepika
@@ -1038,7 +1044,7 @@ public partial class web_sales_editorder : System.Web.UI.Page
 
             // UPDATING SALES MASTER
 
-            string update_salesmaster_qry = "UPDATE tbl_sales_master SET sm_total='" + sm_total + "',sm_discount_rate='" + sm_discount_rate + "',sm_discount_amount='" + sm_discount_amount + "',sm_netamount='" + sm_netamount + "',sm_tax_excluded_amt='" + sm_tax_excluded_amt + "',sm_tax_amount='" + sm_tax_amount + "',	sm_specialnote='" + editedorder["specialNote"] + "',sm_processed_date='" + processedDateTime + "' ,sm_last_updated_date='" + editedorder["lastUpdatedDate"] + "',sm_roundoff=0 WHERE sm_id='" + editedorder["sm_id"] + "'";
+            string update_salesmaster_qry = "UPDATE tbl_sales_master SET sm_total='" + sm_total + "',sm_discount_rate='" + sm_discount_rate + "',sm_discount_amount='" + sm_discount_amount + "',sm_netamount='" + sm_netamount + "',sm_loading_charge=" + LoadingCharge.Sql(loadingCharge) + ",sm_tax_excluded_amt='" + sm_tax_excluded_amt + "',sm_tax_amount='" + sm_tax_amount + "',	sm_specialnote='" + editedorder["specialNote"] + "',sm_processed_date='" + processedDateTime + "' ,sm_last_updated_date='" + editedorder["lastUpdatedDate"] + "',sm_roundoff=0 WHERE sm_id='" + editedorder["sm_id"] + "'";
             bool update_sales_result = db.ExecuteQueryForTransaction(update_salesmaster_qry);
 
       

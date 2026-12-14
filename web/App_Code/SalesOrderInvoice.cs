@@ -333,6 +333,9 @@ public static partial class SalesOrderStock
             throw new StockException("Enter valid payment amounts.");
         if (ShippingAddress.TooLong(ShippingAddress.Clean(rq.shippingAddress)))
             throw new StockException("A shipping address can have at most " + ShippingAddress.MaxLength + " characters.");
+        decimal loading;
+        if (!LoadingCharge.TryParse(LoadingCharge.Sql(rq.loadingCharge), out loading) || rq.loadingCharge != loading)
+            throw new StockException("Enter a valid loading charge (0 or more, up to 2 decimal places).");
         if (rq.chequeAmount > 0)
         {
             DateTime d;
@@ -477,6 +480,7 @@ public static partial class SalesOrderStock
                 { "sm_delivery_status", "0" },
                 { "sm_specialnote", MySqlHelper.EscapeString(note) },
                 { "shipping_address", ShippingAddress.Clean(rq.shippingAddress) ?? "" },
+                { "loading_charge", LoadingCharge.Sql(rq.loadingCharge) },
                 { "sm_latitude", "0" },
                 { "sm_longitude", "0" },
                 { "sm_order_type", orderType },

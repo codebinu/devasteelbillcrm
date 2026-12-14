@@ -25,6 +25,8 @@ public class SalesOrderInvoiceRequest
     public string note { get; set; }
     // Shipping address of the invoice (empty: none). The page starts with the sales order's address.
     public string shippingAddress { get; set; }
+    // Loading charge of the invoice (0 by default); added to the invoice's net amount.
+    public decimal loadingCharge { get; set; }
     public List<SalesOrderInvoiceLineRequest> lines { get; set; }
 }
 

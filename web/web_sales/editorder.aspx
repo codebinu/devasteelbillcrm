@@ -372,6 +372,7 @@ var new_class = 0;
                     custId = order_details.cust_id;
                     roundOffValue=order_details.roundOff;
                     $("#lblRoundOff").text(roundOffValue);
+                    $("#txtLoadingCharge").val(parseFloat(order_details.sm_loading_charge || 0).toFixed(2));
                    // alert(order_details.processedDate);
                     var processDate = order_details.processedDate.split(' ')[0];
                     var processTime = order_details.processedDate.split(' ')[1] + " " + order_details.processedDate.split(' ')[2]; 
@@ -1014,6 +1015,12 @@ var new_class = 0;
 
         }
 
+        // Loading charge of the invoice: added to the grand total, never negative
+        function loadingCharge() {
+            var v = parseFloat($("#txtLoadingCharge").val());
+            return isFinite(v) && v > 0 ? v : 0;
+        }
+
         //start function for calculating final amt
         function finalCalculation() {
             var rowCount = $('#tblOrderItems tr').length;
@@ -1144,6 +1151,7 @@ var new_class = 0;
             }else if(roundOffValue==0){
                 totalAddingRoundOff=grand_netBillamount;
             }
+            totalAddingRoundOff += loadingCharge();
             $("#txtTotalGrossamount").text(totalAddingRoundOff.toFixed(accuracyNum)); //Grand Total Amount
             $("#txtPosPaidAmount").val(0.00);                       //Paid Amount
             $("#txtPosBalanceAmount").val(totalAddingRoundOff.toFixed(accuracyNum)); //Balance Amount
@@ -1991,6 +1999,7 @@ var new_class = 0;
                     processedDate:processDate,
                     processedTime:processTime,
                     lastUpdatedDate:lastUpdatedDate,
+                    loading_charge: loadingCharge().toFixed(2),
                     roundOffVal: roundOffVal.toFixed(2)
                 }
                 //item_details: item_list
@@ -2718,9 +2727,12 @@ var new_class = 0;
                                                     <td></td>--%>
                                                 </tr>
                                                 <tr>
-                                                    <td colspan="6"></td>
+                                                    <td colspan="6" style="text-align: right;">
+                                                        <label for="txtLoadingCharge" style="margin: 0 6px 0 0;">Loading Charge</label>
+                                                        <input type="number" id="txtLoadingCharge" class="textwidth" min="0" step="any" value="0" oninput="roundOffValue=0; finalCalculation();" style="width: 120px; text-align: right;" />
+                                                    </td>
                                                     <td></td>
-                                                   
+
                                                     <%--<td><b>Round</b></td>--%>
                                                     <td colspan="3" style="cursor:pointer"><label style="color:#505258;cursor:">Round off Value: </label><label id="lblRoundOff" style="color:#900c0c"></label></td>
 
