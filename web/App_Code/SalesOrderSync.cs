@@ -124,6 +124,29 @@ public static class SalesOrderSync
                 DataRow d = f[0];
                 string nm = Convert.ToString(d["itm_name"]);
 
+                // A length sent as Feet + Inch is converted here (never trusted from the client); the quantity correction below then follows from it.
+                // Values that do not convert are dropped (and logged) so the order still saves with the length the app sent.
+                if (it.sio_len_feet != null || it.sio_len_inch != null)
+                {
+                    EditUom feetUom;
+                    decimal feetLen;
+                    editUoms.TryGetValue(it.tum_id_cust.Value, out feetUom);
+                    string feetErr = SalesOrderEdit.FeetInchLength(it.sio_len_feet, it.sio_len_inch, feetUom, out feetLen);
+                    if (feetErr == null)
+                    {
+                        it.length = feetLen;
+                        it.sio_len_feet = it.sio_len_feet ?? 0m;
+                        it.sio_len_inch = it.sio_len_inch ?? 0m;
+                    }
+                    else
+                    {
+                        try { new LogClass("salesordersync").write(new Exception("Feet + Inch of " + nm + " ignored: " + feetErr)); }
+                        catch (Exception) { /* a log problem must not stop the order from being saved */ }
+                        it.sio_len_feet = null;
+                        it.sio_len_inch = null;
+                    }
+                }
+
                 // The final quantity must agree with the quantity, length, width and UOM the customer entered (the rule the edit page applies when the line
                 // is changed), otherwise editing the order on the web would silently change it. The app's own figure is only kept when those values cannot give one.
                 int itemSalesUom = d["itsv_uom_sales"] == DBNull.Value ? 0 : Convert.ToInt32(d["itsv_uom_sales"]);
@@ -259,7 +282,7 @@ public static class SalesOrderSync
                 if (p.Name.StartsWith("smo_")) p.SetValue(m, null, null);
             foreach (SalesOrderItem it in request.items)
                 foreach (System.Reflection.PropertyInfo p in typeof(SalesOrderItem).GetProperties())
-                    if (p.Name.StartsWith("sio_") && !p.Name.EndsWith("_cust_fraction") && !p.Name.StartsWith("sio_price_")) p.SetValue(it, null, null);
+                    if (p.Name.StartsWith("sio_") && !p.Name.EndsWith("_cust_fraction") && !p.Name.StartsWith("sio_price_") && !p.Name.StartsWith("sio_len_")) p.SetValue(it, null, null);
 
             JsonSerializerSettings js = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore };
             string orderJson = JsonConvert.SerializeObject(request, js);
