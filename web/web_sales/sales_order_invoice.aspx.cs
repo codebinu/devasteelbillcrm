@@ -1,6 +1,7 @@
 using commonfunction;
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Web;
 
 public partial class web_sales_sales_order_invoice : System.Web.UI.Page
@@ -79,6 +80,19 @@ public partial class web_sales_sales_order_invoice : System.Web.UI.Page
     protected string Inv(decimal d)
     {
         return d.ToString("0.########", CultureInfo.InvariantCulture);
+    }
+
+    // Warehouses (id, name, plain-text address) the invoice can be raised for, for the page script.
+    protected string WarehousesJson()
+    {
+        return Newtonsoft.Json.JsonConvert.SerializeObject(
+            Data.Warehouses.Select(w => new { id = w.Id, name = w.Name, address = w.Address }),
+            new Newtonsoft.Json.JsonSerializerSettings { StringEscapeHandling = Newtonsoft.Json.StringEscapeHandling.EscapeHtml });
+    }
+
+    protected string WarehouseNames(SalesOrderInvoiceLine l)
+    {
+        return string.Join(", ", l.WarehouseIds.Select(id => Data.Warehouses.Where(w => w.Id == id).Select(w => w.Name).FirstOrDefault() ?? ""));
     }
 
     protected string Money(decimal d)

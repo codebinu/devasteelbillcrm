@@ -141,6 +141,10 @@ public class SalesOrderItem
     public decimal? sio_length_cust_fraction { get; set; }
     public decimal? sio_width_cust_fraction { get; set; }
 
+    // The width in metres (sio_width_m); width above is in the linear unit of the line's UOM. Saved after the order procedure, so it is not part of the procedure's JSON.
+    [JsonIgnore]
+    public decimal? width_m { get; set; }
+
     // The length as typed in Feet + Inch (both null when it was typed as one number); the length itself is still kept in sio_length_cust_fraction.
     public decimal? sio_len_feet { get; set; }
     public decimal? sio_len_inch { get; set; }
@@ -215,4 +219,8 @@ public class SalesOrderItem
     // Optional item remark (tbl_sales_items_order.sio_item_note). Saved by the page method after the order procedure, so it is not part of the procedure's JSON.
     [JsonIgnore]
     public string item_note { get; set; }
+
+    // Optional Print Name of this line (tbl_sales_items_order.sio_print_name); empty = the item master's. Saved after the order procedure like item_note.
+    [JsonIgnore]
+    public string print_name { get; set; }
 }

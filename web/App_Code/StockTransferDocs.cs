@@ -23,6 +23,8 @@ public class StockTransferDocResult
 //  - Both lock the transfer header and store sm_id / pm_id on it in their own transaction, so a document cannot be created twice.
 //  - Lines are valued at the rate the transfer stored (batch cost) and taxed by the item tax profile of the warehouse: CGST + SGST for the same state, IGST otherwise
 //    (decided by the procedures from the customer / vendor and warehouse states). The rate is taken as tax-exclusive, so GST is added on top.
+//  - After the purchase entry is saved, the transferred quantity of every line that belongs to a sales order line is reserved again in the target warehouse
+//    (SalesOrderStock.ReserveTransferredStock), because saving the transfer released the reservation at the source.
 public static partial class StockTransferList
 {
     const string SalesProcedure = "sp_save_transfer_sales_doc1.0";
@@ -247,6 +249,17 @@ public static partial class StockTransferList
         });
     }
 
+    // The purchase is already saved, so a problem here is only reported (the user can reserve from the sales order).
+    static string ReserveForOrders(TransferInfo t, int staffId)
+    {
+        try { return SalesOrderStock.ReserveTransferredStock(t.Id, t.Target.BranchId, staffId); }
+        catch (Exception ex)
+        {
+            new LogClass("stocktransfererror").write(ex);
+            return "The items could not be reserved for their sales orders. Reserve them from the sales order.";
+        }
+    }
+
     // Purchase entry of the transfer: created in the target warehouse against the vendor account of the source warehouse.
     public static StockTransferDocResult CreatePurchase(int staffId, int stId)
     {
@@ -284,7 +297,9 @@ public static partial class StockTransferList
             int pmId = CallDocProcedure(PurchaseProcedure, filters, BuildItems(lines, false), t.Date, out message);
             if (pmId <= 0)
                 return Fail(message);
-            return new StockTransferDocResult { ok = true, id = pmId, message = "Purchase entry #" + pmId + " was created for interstock transfer #" + t.Id + " in " + t.Target.Name + "." };
+            string reserved = ReserveForOrders(t, staffId);
+            return new StockTransferDocResult { ok = true, id = pmId, message = "Purchase entry #" + pmId + " was created for interstock transfer #" + t.Id + " in " + t.Target.Name + "."
+                + (reserved == "" ? "" : " " + reserved) };
         });
     }
 }

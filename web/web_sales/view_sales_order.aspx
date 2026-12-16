@@ -10,6 +10,7 @@
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
     <script type="text/javascript" src="../js/item-remark.js"></script>
+    <script type="text/javascript" src="../js/print-name.js"></script>
     <script type="text/javascript" src="../js/shipping-address.js"></script>
 
     <link href="../css/bootstrap/bootstrap.min.css" rel="stylesheet" />
@@ -401,6 +402,24 @@
                             done(d && d.ok ? null : ((d && d.message) || 'Unable to save the remark. Please try again.'));
                         },
                         error: function () { done('Unable to save the remark. Please try again.'); }
+                    });
+                }
+            });
+            // The Print Name of a line is saved on its own (only that column), so it can be changed on the view page too.
+            PrintName.attach({
+                title: function ($b) { return ItemRemark.nameOf($b.closest('tr').children('td').eq(2)); },
+                save: function ($b, custom, done) {
+                    $.ajax({
+                        type: 'POST',
+                        url: 'view_sales_order.aspx/SavePrintName',
+                        data: JSON.stringify({ smoId: parseInt($('#tabReserved').attr('data-order-id'), 10), sioId: parseInt($b.closest('tr').attr('data-sio-id'), 10), printName: custom }),
+                        contentType: 'application/json; charset=utf-8',
+                        dataType: 'json',
+                        success: function (response) {
+                            var d = response.d;
+                            done(d && d.ok ? null : ((d && d.message) || 'Unable to save the Print Name. Please try again.'));
+                        },
+                        error: function () { done('Unable to save the Print Name. Please try again.'); }
                     });
                 }
             });
@@ -2294,6 +2313,71 @@
                 });
             });
 
+            // Inter Stock Transfer tab: transfers saved through New Transfer, with the order's items of each transfer, loaded one page at a time.
+            var stLoaded = false, stBusy = false;
+            function stLine(l) {
+                var li = $('<div></div>').text(l.name + (l.batchNo ? ' (batch ' + l.batchNo + ')' : '') + ' \u00d7 ' + itQty(l.qty) + (l.uom ? ' ' + l.uom : ''));
+                if (l.code) li.append($('<span class="sub-note"></span>').text(l.code));
+                return li;
+            }
+            function stRender(d) {
+                var body = $('#stList tbody').empty();
+                if (!d.rows.length) {
+                    body.append($('<tr></tr>').append($('<td colspan="7" class="text-center text-muted"></td>').text('No inter stock transfers have been made for this sales order.')));
+                }
+                $.each(d.rows, function (i, t) {
+                    var items = $('<td></td>');
+                    $.each(t.lines, function (j, l) { items.append(stLine(l)); });
+                    var transfer = $('<td></td>').append($('<strong></strong>').text('#' + t.stId)).append($('<span class="sub-note"></span>').text(t.date));
+                    if (t.user) transfer.append($('<span class="sub-note"></span>').text('By ' + t.user));
+                    var status = $('<td></td>').append($('<span class="status"></span>').addClass(t.statusCss).text(t.statusText));
+                    var action = $('<td class="it-actions"></td>').append($('<a class="btn btn-primary btn-xs"></a>').attr('href', 'stock_transfer_details.aspx?stId=' + t.stId).html('<i class="fa fa-eye"></i> View'));
+                    body.append($('<tr></tr>').append(transfer).append($('<td></td>').text(t.source)).append($('<td></td>').text(t.target)).append(items)
+                        .append($('<td class="text-right"></td>').text(itQty(t.totalQty))).append(status).append(action));
+                });
+                var from = d.total === 0 ? 0 : (d.page - 1) * d.pageSize + 1, to = Math.min(d.total, d.page * d.pageSize);
+                $('#stCount').text(d.total === 0 ? '0 transfer(s)' : 'Showing ' + from + '-' + to + ' of ' + d.total + ' transfer(s)');
+                var pager = $('#stPager').empty();
+                if (d.pages > 1) {
+                    var item = function (label, page, disabled, active) {
+                        var a = $('<a href="#"></a>').text(label).attr('data-page', page);
+                        pager.append($('<li></li>').toggleClass('disabled', !!disabled).toggleClass('active', !!active).append(a));
+                    };
+                    item('\u00ab', d.page - 1, d.page <= 1);
+                    var first = Math.max(1, Math.min(d.page - 2, d.pages - 4)), last = Math.min(d.pages, first + 4);
+                    for (var p = first; p <= last; p++) item(String(p), p, false, p === d.page);
+                    item('\u00bb', d.page + 1, d.page >= d.pages);
+                }
+                $('#stLoading').hide();
+                $('#stContent').show();
+            }
+            function stLoad(page) {
+                if (stBusy) return;
+                stBusy = true;
+                $('#stBox').css('opacity', 0.6);
+                $.ajax({
+                    type: 'POST',
+                    url: 'view_sales_order.aspx/LoadStockTransferPage',
+                    data: JSON.stringify({ smoId: parseInt($('#tabInterstock').attr('data-order-id'), 10), page: page }),
+                    contentType: 'application/json; charset=utf-8',
+                    dataType: 'json',
+                    success: function (response) {
+                        var d = response.d;
+                        if (!d || !d.ok) { $('#stLoading').text(d && d.message ? d.message : 'Unable to load the inter stock transfers.').show(); $('#stContent').hide(); return; }
+                        stLoaded = true;
+                        stRender(d);
+                    },
+                    error: function () { $('#stLoading').text('Unable to load the inter stock transfers. Please try again.').show(); $('#stContent').hide(); },
+                    complete: function () { stBusy = false; $('#stBox').css('opacity', 1); }
+                });
+            }
+            $('#stPager').on('click', 'a', function (e) {
+                e.preventDefault();
+                if ($(this).parent().is('.disabled, .active')) return;
+                stLoad(parseInt($(this).attr('data-page'), 10));
+            });
+            $('#soTabs a[href="#tabInterstock"]').on('click', function () { if (!stLoaded) { $('#stLoading').text('Loading inter stock transfers...'); stLoad(1); } });
+
             if (location.hash === '#tabReserved' || location.hash === '#tabProduction' || location.hash === '#tabInvoices' || location.hash === '#tabInterstock') {
                 $('#soTabs a[href="' + location.hash + '"]').trigger('click');
             }
@@ -2450,7 +2534,7 @@
                                             <li><a href="#tabReserved">Reserved Items</a></li>
                                             <li><a href="#tabProduction">Production Details</a></li>
                                             <li><a href="#tabInvoices">Invoices</a></li>
-                                            <li><a href="#tabInterstock">Interstock Transfer Invoices</a></li>
+                                            <li><a href="#tabInterstock">Inter Stock Transfers</a></li>
                                             <li><a href="#tabNotes">Notes / Remarks</a></li>
                                         </ul>
                                     </div>
@@ -2481,7 +2565,7 @@
                                                                 <tr data-sio-id="<%# Eval("sio_id") %>">
                                                                     <td><%# Eval("sl") %></td>
                                                                     <td><%# Enc(Eval("itm_code")) %></td>
-                                                                    <td<%# Enc(Eval("itm_print_name")).Trim() != "" ? " title=\"Print Name: " + Enc(Eval("itm_print_name")).Trim() + "\"" : "" %>><%# Enc(Eval("itm_name")) %></td>
+                                                                    <td<%# PrintName.TitleAttr(Eval("pn_saved"), Eval("itm_print_name")) %>><%# Enc(Eval("itm_name")) %><%# PrintName.Slot(Eval("pn_saved"), Eval("itm_print_name"), RemarksReadOnly) %></td>
                                                                     <td style="text-align: right;"><%# Enc(Eval("cust_qty")) %></td>
                                                                     <td><%# Enc(Eval("cust_size")) %></td>
                                                                     <td><%# Enc(Eval("cust_uom")) %></td>
@@ -2610,6 +2694,7 @@
                                                         <tr>
                                                             <th>Invoice No</th>
                                                             <th>Invoice Date</th>
+                                                            <th>Warehouse</th>
                                                             <th>Customer</th>
                                                             <th class="text-right">Items</th>
                                                             <th class="text-right">Invoice Amount</th>
@@ -2623,6 +2708,7 @@
                                                         <tr>
                                                             <td>#<%= inv.SmId %><% if (inv.InvoiceNo != "") { %> (<%= Enc(inv.InvoiceNo) %>)<% } %></td>
                                                             <td><%= Enc(inv.Date) %></td>
+                                                            <td><%= Enc(inv.Warehouse) %></td>
                                                             <td><%= Enc(inv.Customer) %></td>
                                                             <td class="text-right"><%= inv.ItemCount %></td>
                                                             <td class="text-right"><%= Money(inv.Amount) %></td>
@@ -2641,25 +2727,48 @@
                                             <div id="transferResult"></div>
                                             <div style="margin-bottom: 10px; overflow: hidden;">
                                                 <% if (CanCreateTransfer) { %>
-                                                <a href="sales_order_interstock_transfer.aspx?smoId=<%= Enc(Order["smo_id"]) %>" class="btn btn-success pull-right"><i class="fa fa-plus"></i> Create New Transfer</a>
+                                                <a href="new_stock_transfer.aspx?smoId=<%= Enc(Order["smo_id"]) %>" class="btn btn-success pull-right"><i class="fa fa-plus"></i> Create New Transfer</a>
                                                 <% } else { %>
                                                 <span class="btn btn-success pull-right disabled" title="<%= Enc(TransferHint) %>"><i class="fa fa-plus"></i> Create New Transfer</span>
                                                 <% } %>
-                                                <% if (Transfers.Count > 0) { %>
-                                                <div class="it-toolbar">
-                                                    <div class="input-group input-group-sm" style="width: 280px;">
-                                                        <span class="input-group-addon"><i class="fa fa-search"></i></span>
-                                                        <input type="text" id="transferSearch" class="form-control" placeholder="Search invoice, purchase, warehouse, customer..." autocomplete="off" />
-                                                        <span class="input-group-btn"><button type="button" id="transferSearchClear" class="btn btn-default" title="Clear search" style="display: none;"><i class="fa fa-times"></i></button></span>
-                                                    </div>
-                                                    <span id="transferCount" class="text-muted"></span>
-                                                </div>
-                                                <% } %>
                                                 <% if (TransferHint != "") { %><span class="text-muted" style="line-height: 34px; margin-left: 8px;"><%= Enc(TransferHint) %></span><% } %>
                                             </div>
-                                            <% if (Transfers.Count == 0) { %>
-                                            <div class="tab-empty">No interstock transfers have been made for this sales order.</div>
-                                            <% } else { %>
+                                            <div id="stBox">
+                                                <div id="stLoading" class="tab-empty">Open this tab to load the inter stock transfers.</div>
+                                                <div id="stContent" style="display: none;">
+                                                    <div style="overflow-x: auto;">
+                                                        <table class="table table-striped jambo_table table-bordered" id="stList">
+                                                            <thead style="background-color: #f1eeee; color: #525252">
+                                                                <tr>
+                                                                    <th>Transfer</th>
+                                                                    <th>Source Warehouse</th>
+                                                                    <th>Destination Warehouse</th>
+                                                                    <th>Items</th>
+                                                                    <th class="text-right">Quantity</th>
+                                                                    <th>Status</th>
+                                                                    <th>Action</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody></tbody>
+                                                        </table>
+                                                    </div>
+                                                    <div class="it-toolbar" style="justify-content: space-between;">
+                                                        <span id="stCount" class="text-muted"></span>
+                                                        <ul class="pagination pagination-sm" id="stPager" style="margin: 0;"></ul>
+                                                    </div>
+                                                    <p class="text-muted" style="font-size: 11px;">Each transfer lists only the items moved for this sales order. Status: "Transferred" = stock moved; "Invoiced" = transfer invoice created; "Completed" = purchase entry created and the stock reserved for this order in the destination warehouse.</p>
+                                                </div>
+                                            </div>
+                                            <% if (Transfers.Count > 0) { %>
+                                            <h5 style="font-weight: bold; margin-top: 20px;">Earlier Invoice-based Transfers</h5>
+                                            <div class="it-toolbar" style="margin-bottom: 10px;">
+                                                <div class="input-group input-group-sm" style="width: 280px;">
+                                                    <span class="input-group-addon"><i class="fa fa-search"></i></span>
+                                                    <input type="text" id="transferSearch" class="form-control" placeholder="Search invoice, purchase, warehouse, customer..." autocomplete="off" />
+                                                    <span class="input-group-btn"><button type="button" id="transferSearchClear" class="btn btn-default" title="Clear search" style="display: none;"><i class="fa fa-times"></i></button></span>
+                                                </div>
+                                                <span id="transferCount" class="text-muted"></span>
+                                            </div>
                                             <div style="overflow-x: auto;">
                                                 <table class="table table-striped jambo_table table-bordered" id="transferList">
                                                     <thead style="background-color: #f1eeee; color: #525252">

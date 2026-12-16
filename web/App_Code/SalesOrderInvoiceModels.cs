@@ -46,6 +46,8 @@ public class SalesOrderInvoiceResult
     public string message;
     public int invoiceId;
     public int taxMethod;
+    // Warehouse the invoice was raised for (the one the stock was dispatched from)
+    public int branchId;
 }
 
 // One sales order line as shown on sales_order_invoice.aspx. Quantities are in the order line's UOM, the same unit as tbl_sales_items.si_qty.
@@ -53,11 +55,22 @@ public class SalesOrderInvoiceLine
 {
     public int SioId, RowNo, ItmId, ItbsId;
     public string Name, PrintName, Code, Uom, Note;
+    // The Print Name saved on the order line (null = the item master's); copied to the invoice line
+    public string CustomPrintName;
     public decimal Ordered, Invoiced, Remaining, Reserved;
     public decimal Price, OrgPrice, DiscountRate, TaxPercent, CessPercent;
     public decimal MaxQty, InvoiceableQty;
     public bool IsProduct;
     public string Issue;
+    // Warehouses that hold this line's reservations (the stock that is dispatched); the invoice is raised for that warehouse.
+    public List<int> WarehouseIds = new List<int>();
+}
+
+// A warehouse an invoice can be raised for: its name and (plain text) address are what the invoice shows.
+public class SalesOrderInvoiceWarehouse
+{
+    public int Id;
+    public string Name, Address;
 }
 
 public class SalesOrderInvoiceHeader
@@ -73,6 +86,8 @@ public class SalesOrderInvoicePage
 {
     public SalesOrderInvoiceHeader Header;
     public List<SalesOrderInvoiceLine> Lines = new List<SalesOrderInvoiceLine>();
+    // The order's warehouse and every warehouse holding reserved stock of the order
+    public List<SalesOrderInvoiceWarehouse> Warehouses = new List<SalesOrderInvoiceWarehouse>();
     public string Message;
     public bool CanInvoice;
 }
@@ -80,6 +95,6 @@ public class SalesOrderInvoicePage
 public class SalesOrderInvoiceRow
 {
     public int SmId, ItemCount, Status, TaxMethod;
-    public string InvoiceNo, Date, Customer, StatusText, StatusCss, PaymentText, PaymentCss;
+    public string InvoiceNo, Date, Customer, StatusText, StatusCss, PaymentText, PaymentCss, Warehouse;
     public decimal Amount, Paid;
 }

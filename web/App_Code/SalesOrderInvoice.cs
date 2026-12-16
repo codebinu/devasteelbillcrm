@@ -38,6 +38,7 @@ public static partial class SalesOrderStock
     sealed class InvoiceLineStock
     {
         public SalesOrderInvoiceLine Line;
+        public int ItbsId; // stock row of the item in the invoice's warehouse
         public decimal Qty;
         public decimal NeedBatch;
         public string Note;
@@ -124,7 +125,7 @@ public static partial class SalesOrderStock
     {
         Snapshot uoms = LoadUomSnapshot(db, tx);
         factors = new Dictionary<int, decimal[]>();
-        DataTable dt = Sel(db, tx, "select sio.sio_id,sio.row_no,sio.itbs_id,sio.itm_id,sio.itm_name as sio_name,sio.tum_id,sio.sio_finalqty,sio.sio_org_price,sio.sio_price,sio.sio_discount_rate,sio.sio_item_note,"
+        DataTable dt = Sel(db, tx, "select sio.sio_id,sio.row_no,sio.itbs_id,sio.itm_id,sio.itm_name as sio_name,sio.tum_id,sio.sio_finalqty,sio.sio_org_price,sio.sio_price,sio.sio_discount_rate,sio.sio_item_note,sio.sio_print_name,"
             + "tis.branch_id as tis_branch,tis.itm_id as tis_itm,tis.itm_code,tp.tp_tax_percentage,tp.tp_cess,"
             + "m.itm_name,m.itsv_printing_name,m.itm_type,m.itsv_uom_purchase,m.itsv_uom_sales,"
             + "ifnull((select sum(si.si_qty) from tbl_sales_items si inner join tbl_sales_master sm on sm.sm_id=si.sm_id "
@@ -147,7 +148,8 @@ public static partial class SalesOrderStock
                 ItmId = I(r["itm_id"]),
                 ItbsId = I(r["itbs_id"]),
                 Name = S(r["itm_name"]) != "" ? S(r["itm_name"]) : S(r["sio_name"]),
-                PrintName = S(r["itsv_printing_name"]).Trim(),
+                CustomPrintName = PrintName.Clean(S(r["sio_print_name"])),
+                PrintName = PrintName.Effective(r["sio_print_name"], r["itsv_printing_name"]),
                 Code = S(r["itm_code"]),
                 Note = ItemRemark.Clean(S(r["sio_item_note"])),
                 IsProduct = I(r["itm_type"]) == 1,
@@ -187,7 +189,42 @@ public static partial class SalesOrderStock
                 l.MaxQty = 0;
             lines.Add(l);
         }
+
+        // The warehouse of a reservation is reserve.branch_id (else the batch's own): that is where the stock being invoiced is held.
+        foreach (DataRow r in Sel(db, tx, "select r.sio_id,ifnull(nullif(r.branch_id,0),b.branch_id) as wh "
+            + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
+            + "inner join tbl_itembranch_stock bs on bs.itbs_id=b.itbs_id "
+            + "inner join tbl_sales_items_order sio on sio.sio_id=r.sio_id and sio.itm_id=bs.itm_id "
+            + "where sio.smo_id=@o and r.itbsr_qty>0 group by r.sio_id,wh order by wh", new MySqlParameter("@o", smoId)).Rows)
+        {
+            SalesOrderInvoiceLine line = lines.FirstOrDefault(x => x.SioId == I(r["sio_id"]));
+            if (line != null && I(r["wh"]) > 0)
+                line.WarehouseIds.Add(I(r["wh"]));
+        }
         return lines;
+    }
+
+    // Name and address of the warehouses (address as plain text with its line breaks kept).
+    static List<SalesOrderInvoiceWarehouse> ReadInvoiceWarehouses(mySqlConnection db, bool tx, IEnumerable<int> ids)
+    {
+        var ps = new List<MySqlParameter>();
+        string inList = InList("w", ids.Distinct(), ps);
+        var list = new List<SalesOrderInvoiceWarehouse>();
+        foreach (DataRow r in Sel(db, tx, "select branch_id,branch_name,branch_address from tbl_branch where branch_id in (" + inList + ") order by branch_name", ps.ToArray()).Rows)
+            list.Add(new SalesOrderInvoiceWarehouse { Id = I(r["branch_id"]), Name = S(r["branch_name"]), Address = PlainText(S(r["branch_address"])) });
+        return list;
+    }
+
+    // The warehouse an invoice is raised for: the one holding the stock that is dispatched, whatever warehouse the order was taken in.
+    // 0 when no selected line holds reserved stock (services and the like): the order's warehouse is kept.
+    // Stock held in more than one warehouse cannot go on one invoice, so it is refused here instead of picking one of them.
+    static int DispatchWarehouse(mySqlConnection db, bool tx, IEnumerable<int> warehouseIds)
+    {
+        List<int> ids = warehouseIds.Where(x => x > 0).Distinct().ToList();
+        if (ids.Count <= 1)
+            return ids.Count == 0 ? 0 : ids[0];
+        string names = string.Join(", ", ReadInvoiceWarehouses(db, tx, ids).Select(w => w.Name));
+        throw new StockException("The stock of the selected items is held in more than one warehouse (" + names + "). Invoice the items of each warehouse separately.");
     }
 
     public static SalesOrderInvoicePage LoadInvoicePage(int smoId, int staffId, string staffType)
@@ -238,6 +275,7 @@ public static partial class SalesOrderStock
             page.Header = h;
             Dictionary<int, decimal[]> factors;
             page.Lines = ReadInvoiceLines(db, false, smoId, h.BranchId, out factors);
+            page.Warehouses = ReadInvoiceWarehouses(db, false, page.Lines.SelectMany(x => x.WarehouseIds).Concat(new[] { h.BranchId }));
             bool anyRemaining = page.Lines.Any(x => x.InvoiceableQty > 0);
             page.CanInvoice = IsOpenStatus(status) && anyRemaining;
             if (!IsOpenStatus(status))
@@ -258,12 +296,11 @@ public static partial class SalesOrderStock
         var db = new mySqlConnection();
         try
         {
-            DataTable dt = db.SelectQuery("select sm.sm_id,sm.sm_invoice_no,DATE_FORMAT(sm.sm_date,'%d-%b-%Y %H:%i') as invoiceDate,tc.cust_name,sm.sm_netamount,sm.sm_delivery_status,sm.branch_tax_method,"
+            DataTable dt = db.SelectQuery("select sm.sm_id,sm.sm_invoice_no,DATE_FORMAT(sm.sm_date,'%d-%b-%Y %H:%i') as invoiceDate,tc.cust_name,sm.sm_netamount,sm.sm_delivery_status,sm.branch_tax_method,tb.branch_name,"
                 + "(select count(*) from tbl_sales_items si where si.sm_id=sm.sm_id) as item_count,"
                 + "(select ifnull(sum(tr.cr),0) from tbl_transactions tr where tr.action_ref_id=sm.sm_id and tr.action_type=@a and tr.partner_type=@p) as paid "
-                + "from tbl_sales_master sm inner join tbl_customer tc on tc.cust_id=sm.cust_id "
-                + "where sm.sm_is_inter_stock_transfer_invoice=0 and sm.sm_refid=@o order by sm.sm_id desc",
-                new MySqlParameter[] { new MySqlParameter("@o", smoId), new MySqlParameter("@a", SalesActionType), new MySqlParameter("@p", (int)Constants.PartnerType.CUSTOMER) });
+                + "from tbl_sales_master sm inner join tbl_customer tc on tc.cust_id=sm.cust_id left join tbl_branch tb on tb.branch_id=sm.branch_id "
+                + "where sm.sm_is_inter_stock_transfer_invoice=0 and sm.sm_refid=@o order by sm.sm_id desc",                new MySqlParameter[] { new MySqlParameter("@o", smoId), new MySqlParameter("@a", SalesActionType), new MySqlParameter("@p", (int)Constants.PartnerType.CUSTOMER) });
             foreach (DataRow r in dt.Rows)
             {
                 var row = new SalesOrderInvoiceRow
@@ -271,6 +308,7 @@ public static partial class SalesOrderStock
                     SmId = I(r["sm_id"]),
                     InvoiceNo = S(r["sm_invoice_no"]),
                     Date = S(r["invoiceDate"]),
+                    Warehouse = S(r["branch_name"]),
                     Customer = S(r["cust_name"]),
                     Amount = D(r["sm_netamount"]),
                     Status = I(r["sm_delivery_status"]),
@@ -428,6 +466,24 @@ public static partial class SalesOrderStock
             var link = new SalesOrderInvoiceLink { SmoId = rq.smoId };
             var items = new List<Dictionary<string, string>>();
             AllocateInvoiceStock(db, picked, factors);
+
+            // The invoice belongs to the warehouse that holds the stock being dispatched, not to the warehouse the order was taken in.
+            int invoiceBranchId = DispatchWarehouse(db, true, picked.SelectMany(p => p.Allocs).SelectMany(a => a.Takes).Select(t => t.Key.BranchId));
+            if (invoiceBranchId == 0)
+                invoiceBranchId = branchId;
+            foreach (InvoiceLineStock p in picked)
+            {
+                p.ItbsId = p.Line.ItbsId;
+                if (invoiceBranchId == branchId)
+                    continue;
+                // The order line points at the order warehouse's stock row of the item; the invoice needs the dispatch warehouse's row.
+                string row = db.SelectScalarForTransaction("select itbs_id from tbl_itembranch_stock where itm_id=@i and branch_id=@b order by itbs_id limit 1",
+                    new MySqlParameter[] { new MySqlParameter("@i", p.Line.ItmId), new MySqlParameter("@b", invoiceBranchId) });
+                int itbsId;
+                if (!int.TryParse(row, out itbsId) || itbsId <= 0)
+                    throw new StockException(p.Line.Name + ": this item is not stocked in the warehouse the stock is dispatched from. No changes were made.");
+                p.ItbsId = itbsId;
+            }
             foreach (InvoiceLineStock p in picked)
             {
                 // A product line taken from several batches becomes one invoice row per batch.
@@ -439,7 +495,7 @@ public static partial class SalesOrderStock
                     link.SioIds.Add(p.Line.SioId);
                     items.Add(new Dictionary<string, string>
                     {
-                        { "itbs_id", p.Line.ItbsId.ToString(CultureInfo.InvariantCulture) },
+                        { "itbs_id", p.ItbsId.ToString(CultureInfo.InvariantCulture) },
                         { "si_org_price", Inv(p.Line.OrgPrice) },
                         { "si_price", Inv(p.Line.Price) },
                         { "si_qty", part.Qty.ToString(CultureInfo.InvariantCulture) },
@@ -448,7 +504,8 @@ public static partial class SalesOrderStock
                         { "si_approval_status", "0" },
                         { "si_itm_type", "0" },
                         { "itbh_id", part.BatchId.ToString(CultureInfo.InvariantCulture) },
-                        { "si_item_note", p.Note }
+                        { "si_item_note", p.Note },
+                        { "si_print_name", p.Line.CustomPrintName }
                     });
                 }
             }
@@ -478,7 +535,7 @@ public static partial class SalesOrderStock
                 { "sm_card_bank", "" },
                 { "branch_tax_method", I(so.Rows[0]["branch_tax_method"]).ToString(CultureInfo.InvariantCulture) },
                 { "branch_tax_inclusive", I(so.Rows[0]["branch_tax_inclusive"]).ToString(CultureInfo.InvariantCulture) },
-                { "branch", branchId.ToString(CultureInfo.InvariantCulture) },
+                { "branch", invoiceBranchId.ToString(CultureInfo.InvariantCulture) },
                 { "sm_userid", staffId.ToString(CultureInfo.InvariantCulture) },
                 { "cust_id", I(so.Rows[0]["cust_id"]).ToString(CultureInfo.InvariantCulture) },
                 { "sm_delivery_status", "0" },
@@ -518,6 +575,7 @@ public static partial class SalesOrderStock
             result.ok = true;
             result.invoiceId = smId;
             result.taxMethod = I(so.Rows[0]["branch_tax_method"]);
+            result.branchId = invoiceBranchId;
             result.message = "Invoice #" + smId + " created.";
         }
         catch (StockException ex)

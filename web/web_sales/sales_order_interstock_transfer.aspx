@@ -5,7 +5,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head id="Head1" runat="server">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <title>Interstock Transfer | Invoice Me</title>
+    <title>Interstock Transfer (deprecated) | Invoice Me</title>
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
@@ -92,6 +92,12 @@
                 </div>
 
                 <div class="right_col" role="main">
+                    <%-- DEPRECATED: not in use. The Inter Stock Transfer tab of view_sales_order.aspx now opens new_stock_transfer.aspx?smoId=. Kept for reference and rollback only. --%>
+                    <div class="alert alert-warning">
+                        <strong>This page is deprecated and no longer used.</strong>
+                        Inter stock transfers for a sales order are now made on the
+                        <a href="new_stock_transfer.aspx<%= SmoId > 0 ? "?smoId=" + SmoId : "" %>">New Transfer</a> page.
+                    </div>
                     <% if (ErrorMessage != "") { %>
                     <div class="x_panel">
                         <div class="x_content" style="text-align: center; padding: 30px 0;">

@@ -657,7 +657,7 @@ public partial class web_sales_editorder : System.Web.UI.Page
             DataTable linkedRows = null;
             if (linked)
             {
-                linkedRows = db.SelectQueryForTransaction("select si_id,itbs_id,si_qty,si_foc,sio_id,itbh_id,itm_batchno from tbl_sales_items where sm_id='" + editedorder["sm_id"] + "' order by row_no,si_id");
+                linkedRows = db.SelectQueryForTransaction("select si_id,itbs_id,si_qty,si_foc,sio_id,itbh_id,itm_batchno,si_print_name from tbl_sales_items where sm_id='" + editedorder["sm_id"] + "' order by row_no,si_id");
                 bool same = linkedRows.Rows.Count == order_data.Count;
                 for (int k = 0; same && k < linkedRows.Rows.Count; k++)
                 {
@@ -947,9 +947,9 @@ public partial class web_sales_editorder : System.Web.UI.Page
                     throw new InvalidOperationException("The invoice rows could not be matched to the sales order lines.");
                 for (int k = 0; k < newRows.Rows.Count; k++)
                 {
-                    db.ExecuteQueryForTransaction("update tbl_sales_items set sio_id=@sio,itbh_id=@b,itm_batchno=@n where si_id=@id",
+                    db.ExecuteQueryForTransaction("update tbl_sales_items set sio_id=@sio,itbh_id=@b,itm_batchno=@n,si_print_name=@pn where si_id=@id",
                         new MySqlParameter[] { new MySqlParameter("@sio", linkedRows.Rows[k]["sio_id"]), new MySqlParameter("@b", linkedRows.Rows[k]["itbh_id"]),
-                            new MySqlParameter("@n", linkedRows.Rows[k]["itm_batchno"]), new MySqlParameter("@id", newRows.Rows[k]["si_id"]) });
+                            new MySqlParameter("@n", linkedRows.Rows[k]["itm_batchno"]), new MySqlParameter("@pn", linkedRows.Rows[k]["si_print_name"]), new MySqlParameter("@id", newRows.Rows[k]["si_id"]) });
                 }
             }
             //end changed by deepika

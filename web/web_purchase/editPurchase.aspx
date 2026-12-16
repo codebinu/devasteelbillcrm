@@ -11,7 +11,7 @@
 
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
     <script src="../js/pagination.js" type="text/javascript"></script>
-    <script src="../js/uom-conversion.js" type="text/javascript"></script>
+    <script src="../js/uom-conversion.js?v=widthm1" type="text/javascript"></script>
     <link rel="stylesheet" href="../mobiscroll/css/jquery.mobile-1.1.0.min.css" />
     <script src="../mobiscroll/js/mobiscroll-2.0rc3.full.min.js" type="text/javascript"></script>
     <link href="../mobiscroll/css/mobiscroll-2.0rc3.full.min.css" rel="stylesheet" type="text/css" />
@@ -106,20 +106,6 @@
             $("#itemSpec_FinalQtyUom").text(name ? " (" + name + ")" : "");
         }
 
-        var SPEC_UNIT_METRES = { MM: 0.001, CM: 0.01, MT: 1, FT: 0.3048, Inch: 0.0254 };
-
-        // Unit of an Item Master width such as 1.10M, 8 FEET, 12' or 50"; no unit means metres, unknown units return null.
-        function specUnitKey(u) {
-            var s = $.trim(u).toUpperCase();
-            if (s === "") return "MT";
-            if (s === "MM") return "MM";
-            if (s === "CM") return "CM";
-            if (/^(M|MT|MTR|MTRS|METER|METERS|METRE|METRES)$/.test(s)) return "MT";
-            if (/^(FT|FEET|FOOT|')$/.test(s)) return "FT";
-            if (/^(IN|INCH|INCHES|")$/.test(s)) return "Inch";
-            return null;
-        }
-
         // Linear unit of an area UOM name (SQMT -> MT, SQFT -> FT, SQINCH -> Inch); "" if the name isn't recognised.
         function specLinearUnit(areaName) {
             var s = $.trim(areaName).toUpperCase().replace(/^SQ\.?\s*/, "").replace(/[\s.]/g, "");
@@ -129,11 +115,10 @@
             return "";
         }
 
-        // Keeps only the number from Item Master widths like 1.20M, 12' or 50"; the unit is remembered so Width can follow the selected UOM.
+        // The Width is always metres: the Item Master width (e.g. 1.10M) is read as metres and never re-expressed for the selected UOM.
         function specWidthFromItem(item) {
             if (!item || $.trim(item.itst_name).toLowerCase() !== "width") return null;
-            var wm = String(item.itsv_name || "").match(/(\d+(?:\.\d+)?|\.\d+)\s*([A-Za-z'"]*)/);
-            return wm ? { text: wm[1], unit: specUnitKey(wm[2]) } : null;
+            return UomConversion.masterWidthToMetres(item.itsv_name);
         }
 
         // Rows loaded from the grid don't carry the spec width, so fetch it for the item being edited.
@@ -171,18 +156,10 @@
             });
         }
 
-        // Re-expresses the item's spec width in the linear unit of the selected area UOM (e.g. 1.10M -> 3.609 for SQFT).
+        // Fills Width with the item's Item Master width in metres.
         function specApplySpecWidth() {
-            var sw = specItem && specItem.specWidth;
-            if (!sw) return;
-            var uomId = $("#itemSpec_Uom").val(), val = sw.text;
-            if (sw.unit && uomId && uomId != "-1" && UomConversion.getRequirements(uomId).width) {
-                var tu = specLinearUnit($("#itemSpec_Uom option:selected").text());
-                if (tu && tu !== sw.unit) {
-                    val = (parseFloat(sw.text) * SPEC_UNIT_METRES[sw.unit] / SPEC_UNIT_METRES[tu]).toFixed(3);
-                }
-            }
-            $("#itemSpec_Width").val(val);
+            var m = specItem && specItem.specWidth;
+            if (m) $("#itemSpec_Width").val(m);
         }
 
         // Length is entered in the selected UOM's linear unit (Length UOM itself; area UOMs use MT/FT/Inch); returns metres or null.
@@ -250,7 +227,7 @@
             var suffix = linear ? " (" + linear + ")" : "";
             $("label[for='itemSpec_Qty']").text(r.finalFromKg ? "No Of Pieces *" : "No Of Pieces");
             $("label[for='itemSpec_Length']").text("Length/Unit" + suffix + (r.lengthRequired ? " *" : ""));
-            $("label[for='itemSpec_Width']").text("Width/Unit" + suffix);
+            $("label[for='itemSpec_Width']").text("Width (m)");
             var mkg = specMeterKg();
             $("label[for='itemSpec_TotalKg']").text("Total KG" + (r.kgRequired ? " *" : "") + (mkg ? " (Meter KG: " + mkg + ")" : ""));
         }
@@ -301,7 +278,7 @@
                 targetUomId: specItem ? specItem.defUomId : null,
                 quantity: $("#itemSpec_Qty").val(),
                 length: $("#itemSpec_Length").val(),
-                width: $("#itemSpec_Width").val(),
+                widthMetres: $("#itemSpec_Width").val(),
                 totalKg: $("#itemSpec_TotalKg").val()
             });
             if (r.error || r.value === null) {
@@ -556,7 +533,7 @@
                             defUomName: defaultUomName,
                             Qty: qty,
                             Length: item.itbh_length || "",
-                            Width: item.itbh_width || "",
+                            Width: item.itbh_width_m > 0 ? item.itbh_width_m : (UomConversion.widthToMetres(item.itbh_width, selectedUomId) || ""),
                             TotalKg: item.itbh_kg || "",
                             FinalQty: finalQty,
                             Price: item.pi_price,
@@ -753,7 +730,7 @@
             $("#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_TotalKg,#itemSpec_FinalQty,#itemSpec_Discount,#itemSpec_CostWith,#itemSpec_CostWithout,#itemSpec_VendorBatch,#itemSpec_NetCost").val("");
             if (specItem) { specItem.specWidth = specWidthFromItem(item); specItem.widthRaw = specWidthRaw(item); }
             specShowItemInfo();
-            if (specItem && specItem.specWidth) $("#itemSpec_Width").val(specItem.specWidth.text);
+            if (specItem && specItem.specWidth) $("#itemSpec_Width").val(specItem.specWidth);
             var pp = parseFloat(item.itbs_purchase_price);
             $("#itemSpec_Price").val(isNaN(pp) ? "" : specRoundTo(pp, 2));
             specRecalcFinal();
@@ -860,7 +837,7 @@
             return Math.round((x + Number.EPSILON) * f) / f;
         }
         function specNormalize(d) {
-            $.each(specUomFields, function (i, k) { d[k] = specRoundTo(d[k], 3); });
+            $.each(specUomFields, function (i, k) { d[k] = specRoundTo(d[k], k === "Width" ? 6 : 3); });
             $.each(specAmountFields, function (i, k) { d[k] = specRoundTo(d[k], 2); });
             return d;
         }
@@ -972,7 +949,7 @@
             specResetForm();
         });
         $(document).on("input", ".itemspec-decimal, .itemspec-amount", function () {
-            var dp = $(this).hasClass("itemspec-amount") ? 2 : 3;
+            var dp = $(this).hasClass("itemspec-amount") ? 2 : (this.id === "itemSpec_Width" ? 6 : 3);
             var v = this.value.replace(/[^0-9.]/g, "");
             var p = v.indexOf(".");
             if (p >= 0) v = v.substring(0, p + 1) + v.substring(p + 1).replace(/\./g, "").substring(0, dp);
@@ -980,7 +957,7 @@
         });
         $(document).on("input", ".itemspec-calc", itemSpecCalc);
         $(document).on("input", "#itemSpec_Qty,#itemSpec_Length,#itemSpec_Width,#itemSpec_TotalKg", function () { specRecalcFinal(); itemSpecCalc(); });
-        $(document).on("change", "#itemSpec_Uom", function () { specApplySpecWidth(); specRecalcFinal(); itemSpecCalc(); });
+        $(document).on("change", "#itemSpec_Uom", function () { if (!$("#itemSpec_Width").val()) specApplySpecWidth(); specRecalcFinal(); itemSpecCalc(); });
 
         //changing each value in table
         function modifyValues(thisRowId, valueType) {
@@ -1702,7 +1679,8 @@
                     tum_id: (uom === null || uom < 0) ? null : uom,
                     itbh_no_piece: num(d.Qty),
                     itbh_length: num(d.Length),
-                    itbh_width: num(d.Width),
+                    itbh_width: UomConversion.widthToUnit(d.Width, uom),
+                    width_m: num(d.Width) > 0 ? num(d.Width) : null,
                     itbh_kg: num(d.TotalKg),
                     itbh_kgmeter: null,
                     itbh_sqmt: null,

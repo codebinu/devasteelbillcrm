@@ -94,6 +94,8 @@
                     <th>UOM</th>
                     <th class="num"><%= Doc.isReceipt ? "Qty Dispatched" : "Quantity" %></th>
                     <% if (Doc.isReceipt) { %><th class="num">Qty Received</th><% } %>
+                                        <th class="num">Rate</th>
+                                        <th class="num">Amount</th>
                 </tr>
             </thead>
             <tbody>
@@ -105,9 +107,17 @@
                     <td><%= Enc(l.uom) %></td>
                     <td class="num"><%= Qty(l.qty) %></td>
                     <% if (Doc.isReceipt) { %><td class="num"><%= Qty(l.receivedQty) %></td><% } %>
+                                        <td class="num"><%= Money(l.rate) %></td>
+                                        <td class="num"><%= Money(l.amount) %></td>
                 </tr>
                 <% } %>
             </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td colspan="<%= Doc.isReceipt ? 7 : 6 %>" class="num"><b>Total</b></td>
+                                        <td class="num"><b><%= Money(Doc.totalAmount) %></b></td>
+                                    </tr>
+                                </tfoot>
         </table>
 
         <div class="note">Total item lines: <b><%= Doc.lines.Count %></b></div>

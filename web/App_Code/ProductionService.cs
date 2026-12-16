@@ -208,8 +208,11 @@ public static class ProductionService
             cmd.ExecuteNonQuery();
             object res = cmd.Parameters["p_result"].Value;
             object id = cmd.Parameters["p_itpm_id"].Value;
-            return Parse(res == null || res == DBNull.Value ? null : Convert.ToString(res),
+            ProductionEntryResult outcome = Parse(res == null || res == DBNull.Value ? null : Convert.ToString(res),
                 id == null || id == DBNull.Value ? 0 : Convert.ToInt32(id), r.ReservationId);
+            if (outcome.Success)
+                WidthMeters.StampProducedBatch(new mySqlConnection(), false, outcome.OutputBatchId, r.SioId);
+            return outcome;
         }
     }
 

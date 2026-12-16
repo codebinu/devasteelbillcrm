@@ -118,7 +118,7 @@
             var invoice = kind == "invoice";
             bootbox.confirm(invoice
                 ? "Create the invoice for interstock transfer #" + StId + "? It is issued to the target warehouse's customer account with GST added to the transfer rate (IGST for an inter-state transfer, no tax for an intra-state one). No stock is moved."
-                : "Create the purchase entry for interstock transfer #" + StId + " in the target warehouse? It is booked against the source warehouse's vendor account. No stock is moved.",
+                : "Create the purchase entry for interstock transfer #" + StId + " in the target warehouse? It is booked against the source warehouse's vendor account. No stock is moved; items transferred for sales orders are reserved for them in the target warehouse.",
                 function (yes) {
                     if (!yes) return;
                     $("#divDocs button").prop("disabled", true);
@@ -291,7 +291,7 @@
                             <div class="x_content">
                                 <div id="divDocMessage"></div>
                                 <div class="st-wh-row" id="divDocs"></div>
-                                <div class="tb-note">The transfer has already moved the stock. The invoice and the purchase entry are records of it and do not change any stock.</div>
+                                <div class="tb-note">The transfer has already moved the stock. The invoice and the purchase entry are records of it and do not change any stock; creating the purchase entry reserves the items of sales order lines for those orders in the target warehouse.</div>
                             </div>
                         </div>
 

@@ -10,8 +10,9 @@
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
-    <script src="../js/uom-conversion.js?v=feetinch1" type="text/javascript"></script>
+    <script src="../js/uom-conversion.js?v=widthm1" type="text/javascript"></script>
     <script src="../js/item-remark.js" type="text/javascript"></script>
+    <script src="../js/print-name.js" type="text/javascript"></script>
     <script src="../js/shipping-address.js" type="text/javascript"></script>
     <script src="../js/pagination.js" type="text/javascript"></script>
     <!-- Bootstrap -->
@@ -134,6 +135,11 @@
                 title: function ($b) { var l = soItems[$b.closest("tr").index()]; return l ? l.name : ""; },
                 save: function ($b, text, done) { var l = soItems[$b.closest("tr").index()]; if (l) l.note = text; done(null); }
             });
+            // The Print Name of a row is kept in the page and saved with the order; the item master is not changed.
+            PrintName.attach({
+                title: function ($b) { var l = soItems[$b.closest("tr").index()]; return l ? l.name : ""; },
+                save: function ($b, custom, done) { var l = soItems[$b.closest("tr").index()]; if (l) l.customPrint = custom; done(null); }
+            });
             ItemRemark.card({
                 table: "#tblSoItems",
                 line: function ($tr) { return $tr.children("td").eq(0).text(); },
@@ -160,7 +166,7 @@
             });
             $(document).on("input", "#itemSpec_Qty,#itemSpec_Length,#itemSpec_Feet,#itemSpec_Inch,#itemSpec_Width,#itemSpec_PriceEntered,#itemSpec_Discount", function () { specRecalc(); });
             $(document).on("change", "#itemSpec_PriceUom,#itemSpec_TaxOn,#itemSpec_FtIn", function () { specRecalc(); });
-            $(document).on("change", "#itemSpec_Uom", function () { specApplySpecWidth(); specRecalc(); });
+            $(document).on("change", "#itemSpec_Uom", function () { if (!$("#itemSpec_Width").val()) specApplySpecWidth(); specRecalc(); });
             renderItems();
         });
 
@@ -476,18 +482,6 @@
                 modalState($tb, 4, 'Could not select the item. Please try again.', true);
             });
         }
-        var SPEC_UNIT_METRES = { MM: 0.001, CM: 0.01, MT: 1, FT: 0.3048, Inch: 0.0254 };
-        // Unit of an Item Master width such as 1.10M, 8 FEET, 12' or 50"; no unit means metres, unknown units return null.
-        function specUnitKey(u) {
-            var s = $.trim(u).toUpperCase();
-            if (s === "") return "MT";
-            if (s === "MM") return "MM";
-            if (s === "CM") return "CM";
-            if (/^(M|MT|MTR|MTRS|METER|METERS|METRE|METRES)$/.test(s)) return "MT";
-            if (/^(FT|FEET|FOOT|')$/.test(s)) return "FT";
-            if (/^(IN|INCH|INCHES|")$/.test(s)) return "Inch";
-            return null;
-        }
         // Linear unit of an area UOM name (SQMT -> MT, SQFT -> FT, SQINCH -> Inch); "" if the name isn't recognised.
         function specLinearUnit(areaName) {
             var s = $.trim(areaName).toUpperCase().replace(/^SQ\.?\s*/, "").replace(/[\s.]/g, "");
@@ -496,24 +490,14 @@
             if (/^(IN|INCH|INCHES)$/.test(s)) return "Inch";
             return "";
         }
-        // Keeps only the number from widths like 1.20M, 12' or 50"; the unit is remembered so Width can follow the selected UOM.
+        // The Width is always metres. The item's Item Master width (e.g. 1.10M) is read as metres and never re-expressed for the selected UOM.
         function specWidthFromItem(item) {
             if (!item || $.trim(item.itst_name).toLowerCase() !== "width") return null;
-            var wm = String(item.itsv_name || "").match(/(\d+(?:\.\d+)?|\.\d+)\s*([A-Za-z'"]*)/);
-            return wm ? { text: wm[1], unit: specUnitKey(wm[2]) } : null;
+            return UomConversion.masterWidthToMetres(item.itsv_name);
         }
-        // Re-expresses the item's spec width in the linear unit of the selected area UOM (e.g. 1.10M -> 3.609 for SQFT).
         function specApplySpecWidth() {
-            var sw = specItem && specItem.specWidth;
-            if (!sw) return;
-            var uomId = $("#itemSpec_Uom").val(), val = sw.text;
-            if (sw.unit && uomId && uomId != "-1" && UomConversion.getRequirements(uomId).width) {
-                var tu = specLinearUnit($("#itemSpec_Uom option:selected").text());
-                if (tu && tu !== sw.unit) {
-                    val = (parseFloat(sw.text) * SPEC_UNIT_METRES[sw.unit] / SPEC_UNIT_METRES[tu]).toFixed(3);
-                }
-            }
-            $("#itemSpec_Width").val(val);
+            var m = specItem && specItem.specWidth;
+            if (m) $("#itemSpec_Width").val(m);
         }
         function selectItem(it) {
             specItem = it; editIndex = -1;
@@ -570,7 +554,7 @@
         // returns {qty, error}
         function calcFinal(o) {
             if (!o.uomId || o.uomId == "-1") return { qty: 0, error: "" };
-            var r = UomConversion.calculateFinalQuantity({ uomId: o.uomId, targetUomId: o.defUomId, quantity: o.quantity, length: o.length, width: o.width });
+            var r = UomConversion.calculateFinalQuantity({ uomId: o.uomId, targetUomId: o.defUomId, quantity: o.quantity, length: o.length, widthMetres: o.width });
             if (r.error || r.value === null) return { qty: 0, error: r.error || "" };
             return { qty: r.value, error: "" };
         }
@@ -703,7 +687,8 @@
                 no_piece: num(raw.qty), length: num(raw.len), width: num(raw.wid), ft: L.on ? L.ft : null, inch: L.on ? L.inch : null,
                 finalQty: f.qty, price: pc.excl, discount: d,
                 priceEntered: $("#itemSpec_PriceEntered").val(), priceUomId: $("#itemSpec_PriceUom").val(), taxOn: $("#itemSpec_TaxOn").val(),
-                note: editIndex >= 0 ? (soItems[editIndex].note || "") : ""
+                note: editIndex >= 0 ? (soItems[editIndex].note || "") : "",
+                customPrint: editIndex >= 0 ? (soItems[editIndex].customPrint || "") : ""
             };
             if (editIndex >= 0) soItems[editIndex] = line; else soItems.push(line);
             clearSpec();
@@ -746,7 +731,7 @@
                 t.total += a.total; t.disc += a.disc; t.tax += a.tax; t.net += a.net;
                 var dims = l.ft != null ? num(l.ft) + " ft " + num(l.inch) + " in" : (l.length ? qty3(l.length) : "");
                 var fu = l.defUomId && UomConversion.findUom(l.defUomId), finalUom = fu && fu.tum_name ? " " + esc(fu.tum_name) : "";
-                $b.append('<tr><td>' + (i + 1) + '</td><td>' + esc(l.code) + '</td><td' + (l.printName ? ' title="' + esc("Print Name: " + l.printName).replace(/"/g, "&quot;") + '"' : '') + '>' + esc(l.name) + '</td><td>' + esc(l.uomName) + '</td>'
+                $b.append('<tr><td>' + (i + 1) + '</td><td>' + esc(l.code) + '</td><td' + (l.customPrint || l.printName ? ' title="' + esc("Print Name: " + (l.customPrint || l.printName)).replace(/"/g, "&quot;") + '"' : '') + '>' + esc(l.name) + PrintName.html(l.customPrint, l.printName, false) + '</td><td>' + esc(l.uomName) + '</td>'
                     +                     '<td class="text-right">' + qty3(l.no_piece) + '</td><td>' + esc(dims) + '</td>'
                                         + '<td class="text-right">' + qty3(l.finalQty) + finalUom + '</td><td class="text-right">' + amt2(l.price) + '</td>'
                     + '<td class="text-right">' + l.discount + '%</td>'
@@ -785,10 +770,12 @@
             var items = $.map(soItems, function (l, i) {
                 return {
                     row_no: i, itbs_id: l.itbs_id, itm_id: l.itm_id, itm_name: l.name, tum_id: l.defUomId, tum_id_cust: l.tum_id,
-                    no_piece: l.no_piece, length: l.length, width: l.width, sio_len_feet: l.ft != null ? l.ft : null, sio_len_inch: l.inch != null ? l.inch : null,
+                    no_piece: l.no_piece, length: l.length, width: UomConversion.widthToUnit(l.width, l.tum_id), width_m: l.width > 0 ? l.width : null,
+                    sio_len_feet: l.ft != null ? l.ft : null, sio_len_inch: l.inch != null ? l.inch : null,
                     si_qty: l.finalQty, si_price: storedPrice(l.price, num(l.tax), num(l.cess)), si_discount_rate: l.discount,
                     sio_price_entered: num(l.priceEntered), sio_price_tum_id: parseInt(l.priceUomId, 10), sio_price_tax_inclusive: parseInt(l.taxOn, 10),
-                    item_note: l.note || ""
+                    item_note: l.note || "",
+                    print_name: l.customPrint || ""
                 };
             });
             return {
@@ -966,7 +953,7 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Width">Width</label><input type="number" class="form-control so-num" id="itemSpec_Width" min="0" step="0.001" data-dec="3" inputmode="decimal" /></div>
+                                        <div class="col-sm-3 col-xs-6 form-group"><label for="itemSpec_Width">Width (m)</label><input type="number" class="form-control so-num" id="itemSpec_Width" min="0" step="0.001" data-dec="6" inputmode="decimal" /></div>
                                     </div>
                                     <div class="row">
                                         <div class="col-sm-3 col-xs-6 form-group"><label>Final Qty<span id="itemSpec_FinalQtyUom"></span></label><input type="number" class="form-control" id="itemSpec_FinalQty" readonly="readonly" tabindex="-1" /><small id="itemSpec_FinalQtyErr" class="so-err"></small></div>

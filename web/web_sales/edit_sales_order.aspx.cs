@@ -132,7 +132,7 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
                 + "(select u.tum_name from tbl_item_uom u where u.tum_id=sio.tum_id limit 1) as uom "
                 + "from tbl_sales_items_order sio where sio.smo_id=@id order by sio.row_no",
                 new MySqlParameter[] { new MySqlParameter("@id", smoId) });
-            string[] extra = { "sl", "edit_qty", "edit_length", "edit_width", "edit_qty_raw", "edit_length_raw", "edit_width_raw", "edit_uom", "edit_taxable",
+            string[] extra = { "sl", "edit_qty", "edit_length", "edit_width", "edit_qty_raw", "edit_length_raw", "edit_width_raw", "edit_width_unit", "edit_uom", "edit_taxable",
                 "edit_pe", "edit_pe_uom", "edit_pe_incl", "edit_pe_stored", "edit_ftin", "edit_ft", "edit_in" };
             foreach (string col in extra)
                 Items.Columns.Add(col, typeof(string));
@@ -154,10 +154,11 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
                 EditLineBase b = SalesOrderEdit.BaseOf(r, Items, uoms);
                 r["edit_qty"] = b.Qty > 0 ? Num(b.Qty) : "";
                 r["edit_length"] = b.Length > 0 ? Num(b.Length) : "";
-                r["edit_width"] = b.Width > 0 ? Num(b.Width) : "";
+                r["edit_width"] = b.WidthM > 0 ? NumM(b.WidthM) : "";
                 r["edit_qty_raw"] = b.Qty > 0 ? Raw(b.Qty) : "";
                 r["edit_length_raw"] = b.Length > 0 ? Raw(b.Length) : "";
-                r["edit_width_raw"] = b.Width > 0 ? Raw(b.Width) : "";
+                r["edit_width_raw"] = b.WidthM > 0 ? NumM(b.WidthM) : "";
+                r["edit_width_unit"] = b.Width > 0 ? Raw(b.Width) : "";
                 r["edit_uom"] = b.TumCust.ToString();
                 // A length typed as Feet + Inch reopens as Feet and Inch
                 r["edit_ftin"] = b.Feet.HasValue ? "1" : "";
@@ -293,6 +294,12 @@ public partial class web_sales_edit_sales_order : System.Web.UI.Page
     protected string Raw(object o)
     {
         return Dec(o).ToString("0.####");
+    }
+
+    // Width in metres (up to 6 decimals, the precision it is stored with)
+    protected string NumM(object o)
+    {
+        return Dec(o).ToString("0.######");
     }
 
     protected string NumCol(DataRow r, string col)

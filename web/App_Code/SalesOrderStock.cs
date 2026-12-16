@@ -1986,6 +1986,7 @@ public static partial class SalesOrderStock
                 new MySqlParameter("@c", unitCost), new MySqlParameter("@ct", totalCost), new MySqlParameter("@doc", itpmId),
                 new MySqlParameter("@t", now), new MySqlParameter("@u", staffId) });
         int batchId = int.Parse(id);
+        WidthMeters.StampProducedBatch(db, true, batchId, l.SioId);
         BatchBranchStock.Credit(db, batchId, qty);
         return batchId;
     }

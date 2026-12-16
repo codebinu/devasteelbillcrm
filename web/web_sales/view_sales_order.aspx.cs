@@ -141,6 +141,7 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
             items.Columns.Add("cust_uom", typeof(string));
             items.Columns.Add("price_text", typeof(string));
             items.Columns.Add("price_note", typeof(string));
+            items.Columns.Add("pn_saved", typeof(string));
             Dictionary<int, string> uomNames = new Dictionary<int, string>();
             foreach (DataRow ur in db.SelectQuery("select tum_id,tum_name from tbl_item_uom").Rows)
                 uomNames[Convert.ToInt32(ur["tum_id"])] = Convert.ToString(ur["tum_name"]);
@@ -150,6 +151,7 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
             foreach (DataRow r in items.Rows)
             {
                 r["sl"] = sl++;
+                r["pn_saved"] = PrintName.Clean(Convert.ToString(PrintName.SavedOf(r, "sio_print_name")));
                 // customer-entered values: pieces, length x width and the UOM those dimensions were typed in
                 if (hasPiece && r["sio_no_piece"] != DBNull.Value && Dec(r["sio_no_piece"]) > 0)
                     r["cust_qty"] = Dec(r["sio_no_piece"]).ToString("0.000");
@@ -231,6 +233,15 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
         string staffType;
         ValidateRemarkRequest(smoId, out staffId, out staffType);
         return ItemRemark.SaveOrderItem(staffId, staffType, smoId, sioId, remark);
+    }
+
+    [WebMethod]
+    public static PrintNameResult SavePrintName(int smoId, int sioId, string printName)
+    {
+        int staffId;
+        string staffType;
+        ValidateRemarkRequest(smoId, out staffId, out staffType);
+        return PrintName.SaveOrderItem(staffId, staffType, smoId, sioId, printName);
     }
 
     [WebMethod]
@@ -549,7 +560,8 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
     protected string TransferMessage = "";
     protected string TransferMessageCss = "alert alert-success";
 
-    // Inter-warehouse transfers of this order (sm_refid = smo_id and sm_is_inter_stock_transfer_invoice = 1), each with its purchase.
+    // Transfers saved through New Transfer are listed (paged) by LoadStockTransferPage; these are the earlier invoice-based transfers of this order
+    // (sm_refid = smo_id and sm_is_inter_stock_transfer_invoice = 1), each with its purchase.
     void LoadTransfers(int smoId)
     {
         try
@@ -582,6 +594,24 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
     protected static string TransferStatusCss(string status)
     {
         return status == "completed" ? "label label-success" : (status == "cancelled" ? "label label-danger" : "label label-warning");
+    }
+
+    [WebMethod]
+    public static OrderTransferPage LoadStockTransferPage(int smoId, int page)
+    {
+        try
+        {
+            return SalesOrderStock.LoadOrderStockTransfers(smoId, page);
+        }
+        catch (HttpException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            new LogClass("salesordererror").write(ex);
+            return new OrderTransferPage { ok = false, message = "Unable to load the inter stock transfers. Please try again." };
+        }
     }
 
     [WebMethod]

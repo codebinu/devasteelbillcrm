@@ -43,6 +43,11 @@ public partial class web_sales_intra_stock_print : System.Web.UI.Page
         return Enc(s).Replace("\n", "<br />");
     }
 
+    protected string Money(decimal v)
+    {
+        return v.ToString("N2", CultureInfo.InvariantCulture);
+    }
+
     protected string Qty(decimal v)
     {
         return v.ToString("0.###", CultureInfo.InvariantCulture);

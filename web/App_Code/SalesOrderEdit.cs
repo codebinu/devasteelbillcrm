@@ -22,6 +22,8 @@ public class SalesOrderEditLine
     public decimal qty;
     public decimal length;
     public decimal width;
+    // The width in metres as typed (Item Specification width is always metres). null when the client only sends width (in the UOM's linear unit).
+    public decimal? widthM;
     // Length typed as Feet + Inch (both null = typed as one number). When set, length is recalculated from them on the server.
     public decimal? lenFeet;
     public decimal? lenInch;
@@ -35,6 +37,8 @@ public class SalesOrderEditLine
     public decimal discountRate;
     // Optional item remark. null leaves the saved remark as it is; an empty text clears it.
     public string note;
+    // Optional Print Name of this line. null leaves the saved one as it is; an empty text goes back to the item master's Print Name.
+    public string printName;
 }
 
 // The price of a saved line as it was entered. Lines saved before the entry was kept (the columns are NULL) show sio_price
@@ -93,6 +97,8 @@ public sealed class EditLineBase
 {
     public int TumCust;
     public decimal Qty, Length, Width;
+    // Width in metres (the stored sio_width_m, else derived from Width); 0 when the UOM takes no width.
+    public decimal WidthM;
     // Feet + Inch the length was typed in; null when it was typed as one number.
     public decimal? Feet, Inch;
 }
@@ -207,6 +213,11 @@ public static class SalesOrderEdit
         uoms.TryGetValue(b.TumCust, out u);
         if (!NeedsLength(u)) b.Length = 0m;
         if (!NeedsWidth(u)) b.Width = 0m;
+        if (b.Width > 0m)
+        {
+            decimal stored = cols.Columns.Contains("sio_width_m") ? D(r["sio_width_m"]) : 0m;
+            b.WidthM = stored > 0m ? stored : WidthMeters.FromUnit(b.Width, u);
+        }
         if (NeedsLength(u) && cols.Columns.Contains("sio_len_feet") && cols.Columns.Contains("sio_len_inch")
             && (r["sio_len_feet"] != DBNull.Value || r["sio_len_inch"] != DBNull.Value))
         {
@@ -347,7 +358,7 @@ public static class SalesOrderEdit
             foreach (string c in new[] { "smo_delivery_status", "smo_netamount", "smo_roundoff", "smo_specialnote", "smo_payment_type", "smo_order_type" })
                 if (m.Columns.Contains(c)) sb.Append(c).Append('=').Append(Convert.ToString(m.Rows[0][c])).Append('|');
         foreach (DataRow r in l.Rows)
-            foreach (string c in new[] { "sio_id", "sio_finalqty", "sio_price", "sio_price_entered", "sio_price_tum_id", "sio_price_tax_inclusive", "sio_discount_rate", "sio_no_piece", "tum_id_cust", "sio_length_cust_fraction", "sio_width_cust_fraction", "sio_len_feet", "sio_len_inch", "sio_item_note" })
+            foreach (string c in new[] { "sio_id", "sio_finalqty", "sio_price", "sio_price_entered", "sio_price_tum_id", "sio_price_tax_inclusive", "sio_discount_rate", "sio_no_piece", "tum_id_cust", "sio_length_cust_fraction", "sio_width_cust_fraction", "sio_width_m", "sio_len_feet", "sio_len_inch", "sio_item_note", "sio_print_name" })
                 if (l.Columns.Contains(c)) sb.Append(c).Append('=').Append(Convert.ToString(r[c])).Append('|');
         using (var sha = SHA1.Create())
             return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()))).Replace("-", "");
@@ -455,6 +466,7 @@ public static class SalesOrderEdit
             bool anyLineChanged = false;
             var lineUpdates = new List<KeyValuePair<int, SetList>>();
             var noteUpdates = new Dictionary<int, string>();
+            var printUpdates = new Dictionary<int, string>();
             var removed = new List<int>();
 
             foreach (DataRow r in lines.Rows)
@@ -475,6 +487,16 @@ public static class SalesOrderEdit
                     if (newNote != ItemRemark.Clean(Convert.ToString(r["sio_item_note"])))
                         noteUpdates[sioId] = newNote;
                 }
+                if (s.printName != null && lines.Columns.Contains("sio_print_name"))
+                {
+                    string typed = PrintName.Clean(s.printName);
+                    if (PrintName.TooLong(typed))
+                        throw new EditException("A Print Name can have at most " + PrintName.MaxLength + " characters.");
+                    string master = Scalar(db, true, "select itsv_printing_name from tbl_item_master where itm_id=@pm", new MySqlParameter("@pm", I(r["itm_id"])));
+                    string newPrint = PrintName.Stored(typed, master);
+                    if (newPrint != PrintName.Clean(Convert.ToString(r["sio_print_name"])))
+                        printUpdates[sioId] = newPrint;
+                }
                 string name = Convert.ToString(r["itm_name"]);
                 int target = SalesUomOf(I(r["tum_id"]), I(Scalar(db, true, "select itsv_uom_sales from tbl_item_master where itm_id=@im", new MySqlParameter("@im", I(r["itm_id"])))));
                 // Same correction as the edit page applies on load, so a line is only seen as changed when the user changed it.
@@ -487,6 +509,8 @@ public static class SalesOrderEdit
                 EditUom cu;
                 uoms.TryGetValue(s.tumIdCust, out cu);
                 decimal qty = s.qty, len = NeedsLength(cu) ? s.length : 0m, wid = NeedsWidth(cu) ? s.width : 0m;
+                // Width in metres: as typed, else derived from the width in the UOM's unit (clients that only send that)
+                decimal widM = NeedsWidth(cu) ? (WidthMeters.ForLine(s.widthM, wid, cu) ?? 0m) : 0m;
                 decimal? feet = null, inch = null;
                 if (s.lenFeet.HasValue || s.lenInch.HasValue)
                 {
@@ -501,7 +525,9 @@ public static class SalesOrderEdit
                 bool priceChanged = useEntry
                     ? !Same(s.priceEntered, pe.Entered) || s.priceUomId != pe.UomId || s.priceTaxInclusive != pe.Inclusive
                     : !Same(s.price, D(r["sio_price"]));
-                bool changed = s.tumIdCust != b.TumCust || !Same(qty, b.Qty) || !Same(len, b.Length) || !Same(wid, b.Width)
+                // A client that sends the width in metres is compared in metres (what the user sees and typed); an older one in the UOM's unit.
+                bool widthChanged = s.widthM.HasValue ? !Same(widM, b.WidthM) : !Same(wid, b.Width);
+                bool changed = s.tumIdCust != b.TumCust || !Same(qty, b.Qty) || !Same(len, b.Length) || widthChanged
                     || feet.HasValue != b.Feet.HasValue || !Same(feet ?? 0m, b.Feet ?? 0m) || !Same(inch ?? 0m, b.Inch ?? 0m)
                     || priceChanged || !Same(s.discountRate, D(r["sio_discount_rate"]));
 
@@ -562,6 +588,7 @@ public static class SalesOrderEdit
                     set.Add("tum_id_cust", s.tumIdCust);
                     set.Add("sio_length_cust_fraction", len > 0 ? (object)len : DBNull.Value);
                     set.Add("sio_width_cust_fraction", wid > 0 ? (object)wid : DBNull.Value);
+                    set.Add("sio_width_m", widM > 0m ? (object)widM : DBNull.Value);
                     set.Add("sio_len_feet", feet.HasValue ? (object)feet.Value : DBNull.Value);
                     set.Add("sio_len_inch", inch.HasValue ? (object)inch.Value : DBNull.Value);
                     set.Add("sio_finalqty", final);
@@ -601,7 +628,7 @@ public static class SalesOrderEdit
                 var addedByItem = new Dictionary<int, decimal>();
                 foreach (SalesOrderEditLine s in added)
                 {
-                    DataTable it = db.SelectQueryForTransaction("select tis.itbs_id,tis.itm_id,tis.itm_name,tis.itbs_stock,tis.itm_commision,tp.tp_tax_percentage,tp.tp_cess,im.itm_type,im.itsv_uom_sales,"
+                    DataTable it = db.SelectQueryForTransaction("select tis.itbs_id,tis.itm_id,tis.itm_name,tis.itbs_stock,tis.itm_commision,tp.tp_tax_percentage,tp.tp_cess,im.itm_type,im.itsv_uom_sales,im.itsv_printing_name,"
                         + "(select tip_price from tbl_item_pricelist tip where tip.tpm_id=@tpm and tip.itbs_id=tis.itbs_id limit 1) as classPrice "
                         + "from tbl_itembranch_stock tis inner join tbl_tax_profile tp on tp.tp_tax_code=tis.tp_tax_code inner join tbl_item_master im on im.itm_id=tis.itm_id "
                         + "where tis.branch_id=@b and tis.itbs_id=@i and tis.itbs_available=1",
@@ -617,6 +644,8 @@ public static class SalesOrderEdit
                         throw new EditException(name + ": discount must be between 0 and 100.");
                     if (ItemRemark.TooLong(ItemRemark.Clean(s.note)))
                         throw new EditException("A remark can have at most " + ItemRemark.MaxLength + " characters.");
+                    if (PrintName.TooLong(PrintName.Clean(s.printName)))
+                        throw new EditException("A Print Name can have at most " + PrintName.MaxLength + " characters.");
                     int target = I(d["itsv_uom_sales"]);
                     if (target <= 0)
                         throw new EditException("Sales unit of measure is not configured for " + name + ".");
@@ -624,6 +653,7 @@ public static class SalesOrderEdit
                     uoms.TryGetValue(s.tumIdCust, out cu2);
                     uoms.TryGetValue(target, out sales);
                     decimal qty = s.qty, len = NeedsLength(cu2) ? s.length : 0m, wid = NeedsWidth(cu2) ? s.width : 0m;
+                    decimal widM2 = NeedsWidth(cu2) ? (WidthMeters.ForLine(s.widthM, wid, cu2) ?? 0m) : 0m;
                     decimal? feet = null, inch = null;
                     if (s.lenFeet.HasValue || s.lenInch.HasValue)
                     {
@@ -675,6 +705,7 @@ public static class SalesOrderEdit
                         { "tum_id_cust", s.tumIdCust },
                         { "sio_length_cust_fraction", len > 0 ? (object)len : DBNull.Value },
                         { "sio_width_cust_fraction", wid > 0 ? (object)wid : DBNull.Value },
+                        { "sio_width_m", widM2 > 0m ? (object)widM2 : DBNull.Value },
                         { "sio_len_feet", feet.HasValue ? (object)feet.Value : DBNull.Value },
                         { "sio_len_inch", inch.HasValue ? (object)inch.Value : DBNull.Value },
                         { "sio_finalqty", final },
@@ -692,7 +723,8 @@ public static class SalesOrderEdit
                         { "sio_item_utgst", 0m },
                         { "itm_commision", comm }, { "itm_commisionamt", Rnd((taxMethod == 0 ? netBase : netAmt) * comm / 100m, acc) },
                         { "sio_foc", 0 }, { "sio_approval_status", 0 }, { "sio_itm_type", 0 }, { "ofr_id", 0 }, { "ofritm_id", 0 },
-                        { "sio_item_note", ItemRemark.Clean(s.note) }
+                        { "sio_item_note", ItemRemark.Clean(s.note) },
+                        { "sio_print_name", PrintName.Stored(s.printName, d["itsv_printing_name"]) }
                     };
                     inserts.Add(v);
                     sTotal += total; sDisc += disc; sTax += tax; sNet += net; sTaxable += net - tax;
@@ -723,7 +755,7 @@ public static class SalesOrderEdit
                 head.Add("smo_roundoff", newRound);
                 head.Add("smo_discount_rate", (sTaxable + sDisc) == 0 ? 0m : Rnd(sDisc * 100m / (sTaxable + sDisc), acc));
             }
-            if (head.Sets.Count == 0 && lineUpdates.Count == 0 && noteUpdates.Count == 0)
+            if (head.Sets.Count == 0 && lineUpdates.Count == 0 && noteUpdates.Count == 0 && printUpdates.Count == 0)
             {
                 db.RollBackTransaction();
                 started = false;
@@ -743,6 +775,11 @@ public static class SalesOrderEdit
             foreach (var n in noteUpdates)
             {
                 db.ExecuteQueryForTransaction("update tbl_sales_items_order set sio_item_note=@n where sio_id=@sio and smo_id=@smo",
+                    new MySqlParameter[] { new MySqlParameter("@n", (object)n.Value ?? DBNull.Value), new MySqlParameter("@sio", n.Key), new MySqlParameter("@smo", req.smoId) });
+            }
+            foreach (var n in printUpdates)
+            {
+                db.ExecuteQueryForTransaction("update tbl_sales_items_order set sio_print_name=@n where sio_id=@sio and smo_id=@smo",
                     new MySqlParameter[] { new MySqlParameter("@n", (object)n.Value ?? DBNull.Value), new MySqlParameter("@sio", n.Key), new MySqlParameter("@smo", req.smoId) });
             }
             foreach (int sioId in removed)

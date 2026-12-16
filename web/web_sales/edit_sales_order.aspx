@@ -9,8 +9,9 @@
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
-    <script type="text/javascript" src="../js/uom-conversion.js?v=feetinch1"></script>
+    <script type="text/javascript" src="../js/uom-conversion.js?v=widthm1"></script>
     <script type="text/javascript" src="../js/item-remark.js"></script>
+    <script type="text/javascript" src="../js/print-name.js"></script>
     <script type="text/javascript" src="../js/shipping-address.js"></script>
 
     <link href="../css/bootstrap/bootstrap.min.css" rel="stylesheet" />
@@ -198,7 +199,7 @@
                                                     <th class="name-col">Item Name</th>
                                                     <th style="text-align: right;">Qty</th>
                                                     <th style="text-align: right;">Length</th>
-                                                    <th style="text-align: right;">Width</th>
+                                                    <th style="text-align: right;">Width (m)</th>
                                                     <th>UOM</th>
                                                     <th style="text-align: right;">Final Qty</th>
                                                     <th>Final UOM</th>
@@ -225,7 +226,7 @@
                                                     data-taxamt="<%= Raw(r["sio_tax_amount"]) %>" data-net="<%= Raw(r["sio_net_amount"]) %>" data-taxable="<%= Enc(r["edit_taxable"]) %>">
                                                     <td class="c-sl"><%= Enc(r["sl"]) %></td>
                                                     <td><%= Enc(r["itm_code"]) %></td>
-                                                    <td<%= Convert.ToString(r["itm_print_name"]).Trim() != "" ? " title=\"Print Name: " + Enc(Convert.ToString(r["itm_print_name"]).Trim()) + "\"" : "" %>><%= Enc(r["itm_name"]) %></td>
+                                                    <td<%= PrintName.TitleAttr(PrintName.SavedOf(r, "sio_print_name"), r["itm_print_name"]) %>><%= Enc(r["itm_name"]) %><%= PrintName.Slot(PrintName.SavedOf(r, "sio_print_name"), r["itm_print_name"], !CanEdit) %></td>
                                                     <td class="num"><input type="number" min="0" step="0.001" data-dec="3" inputmode="decimal" class="form-control f-qty so-num" value="<%= Enc(r["edit_qty"]) %>" data-orig="<%= Enc(r["edit_qty_raw"]) %>"<%= ReadOnly %> /></td>
                                                     <td class="num">
                                                         <label class="checkbox-inline f-ftin-wrap" style="display: none; margin: 0 0 2px; font-weight: normal; white-space: nowrap;"><input type="checkbox" class="f-ftin"<%= Convert.ToString(r["edit_ftin"]) == "1" ? " checked=\"checked\"" : "" %><%= Disabled %> /> ft + in</label>
@@ -235,7 +236,7 @@
                                                             <input type="number" min="0" max="11.999" step="0.001" data-dec="3" inputmode="decimal" class="form-control f-in so-num" placeholder="in" title="Inch (less than 12)" value="<%= Enc(r["edit_in"]) %>"<%= ReadOnly %> style="width: 64px; display: inline-block;" />
                                                         </div>
                                                     </td>
-                                                    <td class="num"><input type="number" min="0" step="0.001" data-dec="3" inputmode="decimal" class="form-control f-wid so-num" value="<%= Enc(r["edit_width"]) %>" data-orig="<%= Enc(r["edit_width_raw"]) %>"<%= ReadOnly %> /></td>
+                                                    <td class="num"><input type="number" min="0" step="0.001" data-dec="6" inputmode="decimal" class="form-control f-wid so-num" value="<%= Enc(r["edit_width"]) %>" data-orig="<%= Enc(r["edit_width_raw"]) %>" data-unit="<%= Enc(r["edit_width_unit"]) %>" data-uom0="<%= Enc(r["edit_uom"]) %>"<%= ReadOnly %> /></td>
                                                     <td><select class="form-control f-uom"<%= Disabled %>><%= UomOptions(r["tum_id"], r["edit_uom"]) %></select></td>
                                                     <td class="num"><span class="c-final"><%= Num(r["sio_finalqty"]) %></span><span class="row-err"></span><span class="row-note"></span></td>
                                                     <td><%= Enc(r["uom"]) %></td>
@@ -327,6 +328,8 @@
             UomConversion.init(<%= UomJson %>, <%= TypeJson %>);
             // Remarks are kept in the row and saved with the other changes of the order (read-only when the order cannot be edited).
             ItemRemark.attach({ title: function ($b) { return ItemRemark.nameOf($b.closest('tr').children('td').eq(2)); } });
+            // The Print Name of a line is kept in the row and saved with the other changes of the order.
+            PrintName.attach({ title: function ($b) { return ItemRemark.nameOf($b.closest('tr').children('td').eq(2)); } });
             ItemRemark.card({
                 table: '#itemsTable',
                 line: function ($tr) { return $tr.find('.c-sl').text(); },
@@ -431,12 +434,18 @@
                 var ftFeet = ftin ? fieldVal($tr.find('.f-ft')) : 0, ftInch = ftin ? fieldVal($tr.find('.f-in')) : 0;
                 var ftRes = ftin ? UomConversion.feetInchToLength(ftFeet, ftInch, uomId) : null;
                 var ftErr = ftRes && (ftRes.error || ftRes.value === null) ? (ftRes.error || '') : '';
+                // The Width field is metres. The width in the UOM's unit (what the quantity uses) is the saved one while the field and the UOM are untouched.
+                var widM = req.width ? fieldVal($wid) : 0, wid = 0;
+                if (widM > 0) {
+                    var untouched = $wid.val() === $wid[0].defaultValue && $wid.attr('data-unit') && String($wid.attr('data-uom0')) === String(uomId);
+                    wid = untouched ? num($wid.attr('data-unit')) : UomConversion.widthToUnit(widM, uomId);
+                }
                 var s = {
                     uom: parseInt(uomId, 10) || 0,
                     qty: fieldVal($tr.find('.f-qty')),
                     ftin: ftin, ft: ftFeet, inch: ftInch, ftErr: ftErr,
                     len: ftin ? (ftErr ? 0 : ftRes.value) : (req.length ? fieldVal($len) : 0),
-                    wid: req.width ? fieldVal($wid) : 0,
+                    wid: wid, widM: widM,
                     priceText: $.trim($tr.find('.f-pe').val()),
                     entered: fieldVal($tr.find('.f-pe')),
                     puom: parseInt($tr.find('.f-puom').val(), 10) || 0,
@@ -444,7 +453,7 @@
                     rate: num($tr.find('.f-rate').val())
                 };
                 s.psig = [s.entered, s.puom, s.ptax].join('|');
-                s.sig = [s.uom, s.qty, s.len, s.wid, s.ftin ? 1 : 0, s.ft, s.inch, s.psig, s.rate].join('|');
+                s.sig = [s.uom, s.qty, s.len, s.widM, s.ftin ? 1 : 0, s.ft, s.inch, s.psig, s.rate].join('|');
                 return s;
             }
 
@@ -512,9 +521,12 @@
 
             function dataRows() { return $('#itemsTable tbody tr[data-sio-id]'); }
             function rowNote($tr) { return $.trim(ItemRemark.noteOf($tr.find('.item-remark-btn'))); }
+            function rowPrint($tr) { return PrintName.customOf($tr.find('.print-name-btn')); }
             function notesChanged() {
                 var changed = false;
-                dataRows().each(function () { if (rowNote($(this)) !== ($(this).data('note0') || '')) changed = true; });
+                dataRows().each(function () {
+                    if (rowNote($(this)) !== ($(this).data('note0') || '') || rowPrint($(this)) !== ($(this).data('print0') || '')) changed = true;
+                });
                 return changed;
             }
 
@@ -559,7 +571,7 @@
 
             dataRows().each(function () {
                 var s0 = readRow($(this));
-                $(this).data('sig', s0.sig).data('psig', s0.psig).data('note0', rowNote($(this)));
+                $(this).data('sig', s0.sig).data('psig', s0.psig).data('note0', rowNote($(this))).data('print0', rowPrint($(this)));
             });
             renumber();
             recalcAll();
@@ -574,46 +586,20 @@
                 recalcAll();
             });
 
-            var SPEC_UNIT_METRES = { MM: 0.001, CM: 0.01, MT: 1, FT: 0.3048, Inch: 0.0254 };
-            // Unit of an Item Master width such as 1.10M, 8 FEET, 12' or 50"; no unit means metres, unknown units return null.
-            function specUnitKey(u) {
-                var s = $.trim(u).toUpperCase();
-                if (s === '') return 'MT';
-                if (s === 'MM') return 'MM';
-                if (s === 'CM') return 'CM';
-                if (/^(M|MT|MTR|MTRS|METER|METERS|METRE|METRES)$/.test(s)) return 'MT';
-                if (/^(FT|FEET|FOOT|')$/.test(s)) return 'FT';
-                if (/^(IN|INCH|INCHES|")$/.test(s)) return 'Inch';
-                return null;
-            }
-            // Linear unit of an area UOM name (SQMT -> MT, SQFT -> FT, SQINCH -> Inch); '' if the name isn't recognised.
-            function specLinearUnit(areaName) {
-                var s = $.trim(areaName).toUpperCase().replace(/^SQ\.?\s*/, '').replace(/[\s.]/g, '');
-                if (/^(M|MT|MTR|MTRS|METER|METERS|METRE|METRES)$/.test(s)) return 'MT';
-                if (/^(FT|FEET|FOOT)$/.test(s)) return 'FT';
-                if (/^(IN|INCH|INCHES)$/.test(s)) return 'Inch';
-                return '';
-            }
-            // Keeps only the number from widths like 1.20M, 12' or 50"; the unit is remembered so Width can follow the line's UOM.
+            // The Width is always metres: the item's Item Master width (e.g. 1.10M) is read as metres and never re-expressed for the line's UOM.
             function specWidthFromItem(item) {
                 if (!item || $.trim(item.specType).toLowerCase() !== 'width') return null;
-                var wm = String(item.specValue || '').match(/(\d+(?:\.\d+)?|\.\d+)\s*([A-Za-z'"]*)/);
-                return wm ? { text: wm[1], unit: specUnitKey(wm[2]) } : null;
+                return UomConversion.masterWidthToMetres(item.specValue);
             }
-            // Re-expresses the item's spec width in the linear unit of the line's selected area UOM (e.g. 1.10M -> 3.609 for SQFT).
             function applyRowSpecWidth($tr) {
-                var sw = $tr.data('specWidth');
-                if (!sw) return;
-                var uomId = $tr.find('.f-uom').val(), val = sw.text;
-                if (sw.unit && uomId && UomConversion.getRequirements(uomId).width) {
-                    var tu = specLinearUnit($tr.find('.f-uom option:selected').text());
-                    if (tu && tu !== sw.unit) {
-                        val = (parseFloat(sw.text) * SPEC_UNIT_METRES[sw.unit] / SPEC_UNIT_METRES[tu]).toFixed(3);
-                    }
-                }
-                $tr.find('.f-wid').val(val);
+                var m = $tr.data('specWidth');
+                if (m) $tr.find('.f-wid').val(m);
             }
-            $('#itemsTable').on('change', '.f-uom', function () { applyRowSpecWidth($(this).closest('tr')); recalcAll(); });
+            $('#itemsTable').on('change', '.f-uom', function () {
+                var $tr = $(this).closest('tr');
+                if (!$tr.find('.f-wid').val()) applyRowSpecWidth($tr);
+                recalcAll();
+            });
 
             // Adds a new line for a searched item; its values are entered like any other line and the server recalculates them on save.
             function addItem(item) {
@@ -633,7 +619,7 @@
                 }
                 td('c-sl');
                 td().text(item.code);
-                td().text(item.name).attr('title', item.printName ? 'Print Name: ' + item.printName : null);
+                td().text(item.name).attr('title', item.printName ? 'Print Name: ' + item.printName : null).append(PrintName.html('', item.printName, false));
                 numInput('f-qty', '0.001', 3, '').appendTo(td('num'));
                 var $lenTd = td('num');
                 $('<label class="checkbox-inline f-ftin-wrap" style="display: none; margin: 0 0 2px; font-weight: normal; white-space: nowrap;"><input type="checkbox" class="f-ftin" /> ft + in</label>').appendTo($lenTd);
@@ -641,7 +627,7 @@
                 var $ftBox = $('<div class="f-ftin-box" style="white-space: nowrap; display: none;"></div>').appendTo($lenTd);
                 numInput('f-ft', '1', 3, '').attr('placeholder', 'ft').attr('title', 'Feet').css({ width: '64px', display: 'inline-block' }).appendTo($ftBox);
                 numInput('f-in', '0.001', 3, '').attr('max', 11.999).attr('placeholder', 'in').attr('title', 'Inch (less than 12)').css({ width: '64px', display: 'inline-block' }).appendTo($ftBox);
-                numInput('f-wid', '0.001', 3, '').appendTo(td('num'));
+                numInput('f-wid', '0.001', 6, '').appendTo(td('num'));
                 var $uom = $('<select class="form-control f-uom"></select>').appendTo(td());
                 $.each(uoms, function (i, u) {
                     $('<option></option>').val(u.tum_id).text(u.tum_name).prop('selected', String(u.tum_id) === String(item.uomId)).appendTo($uom);
@@ -719,8 +705,8 @@
                     var $tr = $(this), s = readRow($tr), pc = priceCalc(s, $tr);
                     lines.push({
                         sioId: parseInt($tr.attr('data-sio-id'), 10) || 0, itbsId: parseInt($tr.attr('data-itbs-id'), 10) || 0,
-                        qty: s.qty, length: s.len, width: s.wid, lenFeet: s.ftin ? s.ft : null, lenInch: s.ftin ? s.inch : null, tumIdCust: s.uom, price: pc.error ? 0 : pc.price,
-                        priceEntered: s.entered, priceUomId: s.puom, priceTaxInclusive: s.ptax, discountRate: s.rate, note: rowNote($tr)
+                        qty: s.qty, length: s.len, width: s.wid, widthM: s.widM > 0 ? s.widM : null, lenFeet: s.ftin ? s.ft : null, lenInch: s.ftin ? s.inch : null, tumIdCust: s.uom, price: pc.error ? 0 : pc.price,
+                        priceEntered: s.entered, priceUomId: s.puom, priceTaxInclusive: s.ptax, discountRate: s.rate, note: rowNote($tr), printName: rowPrint($tr)
                     });
                 });
 

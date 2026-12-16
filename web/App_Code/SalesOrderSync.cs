@@ -208,6 +208,9 @@ public static class SalesOrderSync
                 it.sio_width_cust_fraction = custWid;
                 it.length = ToSalesLinear(custLen, custU, salesU, false);
                 it.width = ToSalesLinear(custWid, custU, salesU, true);
+                EditUom widthUom;
+                editUoms.TryGetValue(it.tum_id_cust.Value, out widthUom);
+                it.width_m = WidthMeters.ForLine(it.width_m, custWid ?? 0m, widthUom);
 
                 it.row_no = row++;
                 it.tum_id = salesUom;
@@ -308,7 +311,9 @@ public static class SalesOrderSync
                     elog.write(new Exception(resText));
                     return JsonConvert.SerializeObject(Fail(Convert.ToString(r["message"] ?? "Sales order could not be saved.")));
                 }
-                return JsonConvert.SerializeObject(new { status = true, message = "Sales order saved.", smo_id = (int)r["smo_id"], net_amount = sNet });
+                int newSmoId = (int)r["smo_id"];
+                WidthMeters.SaveOrderLines(db, newSmoId, request.items);
+                return JsonConvert.SerializeObject(new { status = true, message = "Sales order saved.", smo_id = newSmoId, net_amount = sNet });
             }
         }
         catch (Exception ex)

@@ -125,11 +125,34 @@
                     <div class="x_panel">
                         <div class="x_content" style="text-align: center; padding: 30px 0;">
                             <p style="color: red"><%= Enc(ErrorMessage) %></p>
+                            <% if (OrderId > 0) { %>
+                            <a href="view_sales_order.aspx?smoId=<%= OrderId %>#tabInterstock" class="btn btn-primary">Back to Sales Order</a>
+                            <% } else { %>
                             <a href="../dashboard.aspx" class="btn btn-primary">Back to Dashboard</a>
+                            <% } %>
                         </div>
                     </div>
                     <% } else { %>
                     <div id="transferMessage"></div>
+
+                    <% if (Order != null) { %>
+                    <div class="x_panel so-section">
+                        <div class="x_title">
+                            <h2><i class="fa fa-file-text-o"></i> Sales Order <%= Enc(Order.orderNo) %>
+                                <small><a href="view_sales_order.aspx?smoId=<%= OrderId %>#tabInterstock"><i class="fa fa-arrow-left"></i> Back to Sales Order</a></small></h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <div class="wh-stats">
+                                <div class="wh-stat"><small>Customer</small><b><%= Enc(Order.customer) %></b></div>
+                                <div class="wh-stat"><small>Order Date</small><b><%= Enc(Order.orderDate) %></b></div>
+                                <div class="wh-stat"><small>Status</small><b><%= Enc(Order.status) %></b></div>
+                                <div class="wh-stat"><small>Order Warehouse</small><b><%= Enc(Order.warehouse) %></b></div>
+                            </div>
+                            <p class="text-muted" style="margin: 8px 0 0 0; font-size: 12px;">Only the items reserved for this sales order are listed. The transfer is recorded against the order.</p>
+                        </div>
+                    </div>
+                    <% } %>
 
                     <div class="x_panel so-section">
                         <div class="x_title">
@@ -266,7 +289,7 @@
     <% if (ErrorMessage == "") { %>
     <script type="text/javascript">
         $(function () {
-            var cfg = { token: '<%= SessionToken %>', acc: <%= Accuracy %> };
+            var cfg = { token: '<%= SessionToken %>', acc: <%= Accuracy %>, orderId: <%= OrderId %>, sources: <%= SourceIdsJson %> };
             var page = 'new_stock_transfer.aspx/';
             var ctx = null, taxMethod = 0, taxInclusive = 0, rows = [], review = null, warehouses = {};
             (function () {
@@ -489,7 +512,7 @@
                 $('#itemsBusy').hide();
                 if (!s) return;
                 $('#itemsBusy').show();
-                call('getItems', { sourceBranchId: s }, function (r) {
+                call('getItems', { sourceBranchId: s, smoId: cfg.orderId }, function (r) {
                     if (my !== itemsSeq) return;
                     $('#itemsBusy').hide();
                     if (!r.ok) { resetItems('The items could not be loaded.'); showMessage('danger', r.message || 'The items could not be loaded.'); return; }
@@ -550,7 +573,7 @@
             }
 
             function buildRequest() {
-                return { sourceBranchId: sourceId(), targetBranchId: targetId(), sessionId: cfg.token, transferDate: $('#transferDate').val(), lines: requestLines() };
+                return { sourceBranchId: sourceId(), targetBranchId: targetId(), smoId: cfg.orderId, sessionId: cfg.token, transferDate: $('#transferDate').val(), lines: requestLines() };
             }
 
             function validateSelection() {
@@ -655,7 +678,7 @@
 
             $('#btnBack').on('click', function () {
                 if (saving) return;
-                if (finished) { location.href = 'new_stock_transfer.aspx'; return; }
+                if (finished) { location.href = cfg.orderId ? 'view_sales_order.aspx?smoId=' + cfg.orderId + '#tabInterstock' : 'new_stock_transfer.aspx'; return; }
                 review = null;
                 $('#transferMessage').empty();
                 $('#reviewPanel').hide();
@@ -679,7 +702,7 @@
                         if (r.ok) {
                             finished = true;
                             $('#btnSave').prop('disabled', true);
-                            $('#btnBack').html('<i class="fa fa-plus"></i> New Transfer');
+                            $('#btnBack').html(cfg.orderId ? '<i class="fa fa-arrow-left"></i> Back to Sales Order' : '<i class="fa fa-plus"></i> New Transfer');
                             showMessage('success', r.message || 'The interstock transfer was saved.');
                             return;
                         }
@@ -695,6 +718,8 @@
             });
 
             recalc();
+            // From a sales order the source is the warehouse holding its reservation; with a single one it is chosen for the user.
+            if (cfg.orderId && cfg.sources.length === 1) $('#sourceBranch').val(String(cfg.sources[0])).trigger('change');
         });
     </script>
     <% } %>

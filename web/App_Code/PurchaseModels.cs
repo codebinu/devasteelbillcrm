@@ -52,6 +52,9 @@ public class PurchaseItem
     public decimal? itbh_no_piece { get; set; }
     public decimal? itbh_length { get; set; }
     public decimal? itbh_width { get; set; }
+    // The width in metres (itbh_width_m); itbh_width above stays in the linear unit of tum_id. Saved after the purchase procedure, so it is not part of the procedure's JSON.
+    [JsonIgnore]
+    public decimal? width_m { get; set; }
     public decimal? itbh_kg { get; set; }
     public decimal? itbh_kgmeter { get; set; }
     public decimal? itbh_sqmt { get; set; }

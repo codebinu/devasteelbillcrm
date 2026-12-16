@@ -136,6 +136,16 @@ public static partial class SalesOrderStock
             result.transferCompleted = I(r["tr_done"]);
             result.transferCancelled = I(r["tr_cancelled"]);
             result.transferPending = Math.Max(0, result.transferTotal - result.transferCompleted - result.transferCancelled);
+            // Transfers saved through New Transfer count too; a failure here leaves the invoice-based counts as they are.
+            try
+            {
+                int newTotal, newDone;
+                CountOrderStockTransfers(db, smoId, out newTotal, out newDone);
+                result.transferTotal += newTotal;
+                result.transferCompleted += newDone;
+                result.transferPending += newTotal - newDone;
+            }
+            catch (Exception ex) { new LogClass("salesordererror").write(ex); }
 
             // Ordered, invoiced, delivered, reserved and produced quantities per order line. Each aggregate is a derived table restricted to this
             // order, so it is computed once for the order and an invoice line is counted once however many invoices exist.

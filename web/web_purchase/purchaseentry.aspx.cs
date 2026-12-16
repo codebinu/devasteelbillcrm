@@ -165,6 +165,7 @@ public partial class web_purchase_purchaseentry : System.Web.UI.Page
                             trans.Rollback();
                             return JsonConvert.SerializeObject(new { status = false, message = "Purchase could not be saved." });
                         }
+                        WidthMeters.SavePurchaseBatches(con, trans, purchaseId, request.purchase_items);
                         trans.Commit();
                         object resultObj = JsonConvert.DeserializeObject(resultText);
                         return JsonConvert.SerializeObject(new { status = true, message = "Purchase saved.", purchase_id = purchaseId, result = resultObj });

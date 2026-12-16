@@ -126,7 +126,9 @@
                                     <div class="info-row"><span class="k">Sales Order No</span><span class="v"><%= Enc(Data.Header.OrderNo) %></span></div>
                                     <div class="info-row"><span class="k">Sales Order Date</span><span class="v"><%= Enc(Data.Header.OrderDate) %></span></div>
                                     <div class="info-row"><span class="k">Status</span><span class="v"><% if (Data.Header.StatusText != "") { %><span class="status <%= Data.Header.StatusCss %>"><%= Data.Header.StatusText %></span><% } %></span></div>
-                                    <% if (Data.Header.BranchName != "") { %><div class="info-row"><span class="k">Warehouse</span><span class="v"><%= Enc(Data.Header.BranchName) %></span></div><% } %>
+                                    <% if (Data.Header.BranchName != "") { %><div class="info-row"><span class="k">Order Warehouse</span><span class="v"><%= Enc(Data.Header.BranchName) %></span></div><% } %>
+                                    <div class="info-row"><span class="k">Invoice Warehouse</span><span class="v" id="invWarehouse"></span></div>
+                                    <div class="info-row"><span class="k">Invoice Address</span><span class="v" id="invAddress" style="white-space: pre-line;"></span></div>
                                     <div class="info-row"><span class="k">Invoice Date</span><span class="v">Today (set when the invoice is saved)</span></div>
                                     <div class="info-row"><span class="k">Tax</span><span class="v"><%= Data.Header.TaxMethod == 0 ? "No tax" : (Data.Header.TaxMethod == 1 ? "VAT" : "GST") %><%= Data.Header.TaxMethod != 0 ? (Data.Header.TaxInclusive == 1 ? " (prices include tax)" : " (prices exclude tax)") : "" %></span></div>
                                 </div>
@@ -163,12 +165,13 @@
                                             </thead>
                                             <tbody>
                                                 <% int sl = 1; foreach (SalesOrderInvoiceLine l in Data.Lines) { bool enabled = Data.CanInvoice && l.MaxQty > 0; %>
-                                                <tr class="inv-row<%= enabled ? "" : " row-disabled" %>" data-sio="<%= l.SioId %>" data-max="<%= Inv(l.MaxQty) %>" data-price="<%= Inv(l.Price) %>" data-rate="<%= Inv(l.DiscountRate) %>" data-tax="<%= Inv(l.TaxPercent) %>" data-cess="<%= Inv(l.CessPercent) %>">
+                                                <tr class="inv-row<%= enabled ? "" : " row-disabled" %>" data-sio="<%= l.SioId %>" data-wh="<%= string.Join(",", l.WarehouseIds) %>" data-max="<%= Inv(l.MaxQty) %>" data-price="<%= Inv(l.Price) %>" data-rate="<%= Inv(l.DiscountRate) %>" data-tax="<%= Inv(l.TaxPercent) %>" data-cess="<%= Inv(l.CessPercent) %>">
                                                     <td><input type="checkbox" class="row-check" <%= enabled ? "" : "disabled=\"disabled\"" %> /></td>
                                                     <td><%= sl++ %></td>
                                                     <td<%= l.PrintName != "" ? " title=\"Print Name: " + Enc(l.PrintName) + "\"" : "" %>>
                                                         <%= Enc(l.Name) %>
                                                         <% if (l.Code != "") { %><span class="sub-note"><%= Enc(l.Code) %></span><% } %>
+                                                        <% if (l.IsProduct && l.WarehouseIds.Count > 0) { %><span class="sub-note">Stock at: <%= Enc(WarehouseNames(l)) %></span><% } %>
                                                         <% if (RowNote(l) != "") { %><span class="row-note"><%= Enc(RowNote(l)) %></span><% } %>
                                                     </td>
                                                     <td class="ir-col"><%= ItemRemark.Slot(l.Note, !enabled) %></td>
@@ -331,6 +334,33 @@
                 return { real: real, disc: disc, tax: taxAmt, total: net + taxAmt };
             }
 
+            var warehouses = <%= WarehousesJson() %>;
+            function warehouse(id) {
+                for (var i = 0; i < warehouses.length; i++) if (warehouses[i].id === id) return warehouses[i];
+                return null;
+            }
+            // The invoice is raised for the warehouse holding the selected items' stock (the server decides on save; this is the preview).
+            function showInvoiceWarehouse() {
+                var ids = [];
+                $('#invoiceItems tr.inv-row').each(function () {
+                    var row = $(this);
+                    if (!row.find('.row-check').is(':checked')) return;
+                    $.each($.grep(String(row.attr('data-wh') || '').split(','), Boolean), function (i, v) {
+                        var id = parseInt(v, 10);
+                        if ($.inArray(id, ids) < 0) ids.push(id);
+                    });
+                });
+                var name = '', address = '', warn = '';
+                if (ids.length > 1) {
+                    warn = 'The selected items are held in more than one warehouse (' + $.map(ids, function (id) { var w = warehouse(id); return w ? w.name : id; }).join(', ') + '). Invoice them separately.';
+                } else {
+                    var w = warehouse(ids.length === 1 ? ids[0] : <%= Data.Header.BranchId %>);
+                    if (w) { name = w.name; address = w.address; }
+                }
+                $('#invWarehouse').text(name).css('color', '');
+                $('#invAddress').text(warn || address).css('color', warn ? '#a94442' : '');
+            }
+
             function rowQty(row) {
                 var text = $.trim(row.find('.qty-input').val());
                 var max = parseFloat(row.attr('data-max'));
@@ -363,6 +393,7 @@
                 $('#tPaid').text(fmt(paid));
                 $('#tBalance').text(fmt(grand - paid));
                 $('#chequeDetails').toggle(num($('#chequeAmount').val()) > 0);
+                showInvoiceWarehouse();
                 return { selected: selected, invalid: invalid, grand: grand, paid: paid };
             }
 

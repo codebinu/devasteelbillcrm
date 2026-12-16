@@ -187,21 +187,37 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
         return Math.Round(value.Value * linear, 4, MidpointRounding.AwayFromZero);
     }
 
-    // The item remarks are written after the order procedure, by line (row_no; the same item can be on several lines). A failure here does not undo the saved order.
+    // The item remarks and Print Names are written after the order procedure, by line (row_no; the same item can be on several lines). A failure here does not undo the saved order.
     static void SaveItemNotes(mySqlConnection db, int smoId, List<SalesOrderItem> items)
     {
         foreach (SalesOrderItem it in items)
         {
             string note = ItemRemark.Clean(it.item_note);
-            if (note == null) continue;
-            try
+            if (note != null)
             {
-                db.ExecuteQuery("update tbl_sales_items_order set sio_item_note=@n where                 smo_id=@o and row_no=@r",
-                                    new MySqlParameter[] { new MySqlParameter("@n", note), new MySqlParameter("@o", smoId), new MySqlParameter("@r", it.row_no.Value) });
+                try
+                {
+                    db.ExecuteQuery("update tbl_sales_items_order set sio_item_note=@n where                 smo_id=@o and row_no=@r",
+                                        new MySqlParameter[] { new MySqlParameter("@n", note), new MySqlParameter("@o", smoId), new MySqlParameter("@r", it.row_no.Value) });
+                }
+                catch (Exception ex)
+                {
+                    new LogClass("salesordererror").write(ex);
+                }
             }
-            catch (Exception ex)
+            // Only a name that differs from the item master's is stored; the item master itself is never written.
+            string printName = PrintName.Clean(it.print_name) == null ? null : PrintName.Stored(it.print_name, PrintName.MasterOfStock(db, it.itbs_id.Value));
+            if (printName != null)
             {
-                new LogClass("salesordererror").write(ex);
+                try
+                {
+                    db.ExecuteQuery("update tbl_sales_items_order set sio_print_name=@n where smo_id=@o and row_no=@r",
+                        new MySqlParameter[] { new MySqlParameter("@n", printName), new MySqlParameter("@o", smoId), new MySqlParameter("@r", it.row_no.Value) });
+                }
+                catch (Exception ex)
+                {
+                    new LogClass("salesordererror").write(ex);
+                }
             }
         }
     }
@@ -241,6 +257,8 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                     return JsonConvert.SerializeObject(Fail("Discount must be between 0 and 100."));
                 if (ItemRemark.TooLong(ItemRemark.Clean(it.item_note)))
                     return JsonConvert.SerializeObject(Fail("A remark can have at most " + ItemRemark.MaxLength + " characters."));
+                if (PrintName.TooLong(PrintName.Clean(it.print_name)))
+                    return JsonConvert.SerializeObject(Fail("A Print Name can have at most " + PrintName.MaxLength + " characters."));
             }
             string shippingAddress = ShippingAddress.Clean(request.shipping_address);
             if (ShippingAddress.TooLong(shippingAddress))
@@ -374,6 +392,9 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                 it.sio_width_cust_fraction = custWid;
                 it.length = ToSalesLinear(custLen, custU, salesU, false);
                 it.width = ToSalesLinear(custWid, custU, salesU, true);
+                EditUom widthUom;
+                editUoms.TryGetValue(it.tum_id_cust.Value, out widthUom);
+                it.width_m = WidthMeters.ForLine(it.width_m, custWid ?? 0m, widthUom);
 
                 it.row_no = row++;
                 it.tum_id = salesUom;
@@ -472,6 +493,7 @@ public partial class web_sales_new_sales_order : System.Web.UI.Page
                 }
                 int newSmoId = (int)r["smo_id"];
                 SaveItemNotes(db, newSmoId, request.items);
+                WidthMeters.SaveOrderLines(db, newSmoId, request.items);
                 string warning = "";
                 try
                 {

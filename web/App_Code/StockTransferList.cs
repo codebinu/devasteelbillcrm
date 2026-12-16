@@ -23,7 +23,7 @@ public static partial class StockTransferList
     // tbl_stock_transfer_header.sm_id / pm_id (stock-transfer-documents.sql): the invoice and purchase created from the transfer, 0 = none.
     // Until that script has run, the pages keep working and report no documents.
     static bool docColumns;
-    static string DocCols()
+    internal static string DocCols()
     {
         if (!docColumns)
             docColumns = I(Q("select count(*) from information_schema.columns where table_schema=database() and table_name='tbl_stock_transfer_header' and column_name in ('sm_id','pm_id')").Rows[0][0]) == 2;

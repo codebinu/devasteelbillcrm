@@ -144,7 +144,8 @@ public static class StockTransferSaveGateway
     }
 
     // The procedure moves the stock but leaves reservations where they were. Release the transferred quantity from the source reservation: a reservation that is
-    // transferred in full is deleted, a partly transferred one keeps only the remainder. Nothing is reserved at the target.
+    // transferred in full is deleted, a partly transferred one keeps only the remainder. The target reservation is made when the purchase entry is created
+    // (SalesOrderStock.ReserveTransferredStock).
     // The transfer itself is already committed, so a failure here is logged and does not fail the save.
     static void ReleaseReservations(StockTransferDraft draft, int stId)
     {

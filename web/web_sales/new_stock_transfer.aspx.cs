@@ -13,6 +13,10 @@ public partial class web_sales_new_stock_transfer : System.Web.UI.Page
     protected string ErrorMessage = "";
     protected string SessionToken = "";
     protected int Accuracy = 2;
+    // Set when the page is opened from a sales order (?smoId=): the transfer is limited to the stock reserved for that order.
+    protected StockTransferOrder Order;
+    protected int OrderId;
+    protected string SourceIdsJson = "[]";
 
     protected void Page_Load(object sender, EventArgs e)
     {
@@ -29,7 +33,27 @@ public partial class web_sales_new_stock_transfer : System.Web.UI.Page
                 ErrorMessage = "Session expired. Please login again.";
                 return;
             }
+            string smo = Request.QueryString["smoId"];
+            if (!string.IsNullOrEmpty(smo))
+            {
+                int smoId;
+                if (!int.TryParse(smo, out smoId) || smoId <= 0)
+                {
+                    ErrorMessage = "Invalid sales order id.";
+                    return;
+                }
+                OrderId = smoId;
+                Order = SalesOrderStock.LoadStockTransferOrder(smoId);
+                if (!Order.ok)
+                {
+                    ErrorMessage = Order.message;
+                    return;
+                }
+                SourceIdsJson = JsonConvert.SerializeObject(Order.sourceBranchIds);
+            }
             Warehouses = SalesOrderStock.LoadStockTransferWarehouses();
+            if (Order != null)
+                Warehouses.sources = Warehouses.sources.FindAll(w => Order.sourceBranchIds.Contains(w.branchId));
             WarehousesJson = JsonConvert.SerializeObject(Warehouses.targets, new JsonSerializerSettings { StringEscapeHandling = StringEscapeHandling.EscapeHtml });
             int acc;
             if (int.TryParse(new mySqlConnection().SelectScalar("select ss_decimal_accuracy from tbl_system_settings"), out acc) && acc >= 0 && acc <= 6)
@@ -62,9 +86,9 @@ public partial class web_sales_new_stock_transfer : System.Web.UI.Page
     }
 
     [WebMethod]
-    public static string getItems(int sourceBranchId)
+    public static string getItems(int sourceBranchId, int smoId)
     {
-        return JsonConvert.SerializeObject(SalesOrderStock.LoadStockTransferRows(sourceBranchId));
+        return JsonConvert.SerializeObject(SalesOrderStock.LoadStockTransferRows(sourceBranchId, smoId));
     }
 
     [WebMethod]

@@ -6,8 +6,8 @@ using System.Linq;
 using System.Text.RegularExpressions;
 
 // Print documents of an Intra Stock Transfer (web_sales/intra_stock_print.aspx). Read-only; a user sees the documents of the transfers of their own warehouses.
-//  - Delivery Challan (Intra Out): what was dispatched, as it stands now (an edit before receipt is reflected). Available for every transfer. It carries no prices or tax.
-//  - Delivery Receipt (Intra In): what the receiving warehouse received against the challan. Available only once the transfer is received.
+//  - Delivery Challan (Intra Out): what was dispatched, as it stands now (an edit before receipt is reflected). Available for every transfer. It shows the rate and amount of each line (the transfer value, no tax).
+//  - Delivery Receipt (Intra In): what the receiving warehouse received against the challan, at the challan's rate. Available only once the transfer is received.
 public class IntraPartyInfo
 {
     public string name, state, regId, phone, email, address;
@@ -16,7 +16,7 @@ public class IntraPartyInfo
 public class IntraPrintLine
 {
     public string code, item, batch, uom;
-    public decimal qty, receivedQty;
+    public decimal qty, receivedQty, rate, amount;
 }
 
 public class IntraPrintDoc
@@ -24,6 +24,7 @@ public class IntraPrintDoc
     public bool isReceipt;
     public string title, number, challanNo, receiptNo, date, dispatchDate, receiptDate, dispatchedBy, receivedBy, status;
     public IntraPartyInfo from, to;
+    public decimal totalAmount;
     public List<IntraPrintLine> lines = new List<IntraPrintLine>();
 }
 
@@ -84,14 +85,21 @@ public static partial class IntraStockTransfer
             to = Party(r, "t")
         };
 
-        DataTable lt = Q("select im.itm_code,im.itm_name,bt.itbh_no,u.tum_name,oi.stioi_quantity,ii.stiii_quantity "
+        DataTable lt = Q("select im.itm_code,im.itm_name,bt.itbh_no,u.tum_name,oi.stioi_quantity,oi.stioi_rate,oi.stioi_amount,ii.stiii_quantity "
             + "from tbl_stock_transfer_intra_out_items oi left join tbl_item_master im on im.itm_id=oi.itm_id left join tbl_item_batch bt on bt.itbh_id=oi.itbh_id "
             + "left join tbl_item_uom u on u.tum_id=im.itsv_uom_purchase left join tbl_stock_transfer_intra_in_items ii on ii.stioi_id=oi.stioi_id and ii.stii_id=@in "
             + "where oi.stio_id=@id order by oi.stioi_id", P("@id", stioId), P("@in", stiiId));
-        doc.lines = lt.Rows.Cast<DataRow>().Select(x => new IntraPrintLine
+        // The rate is the one fixed on the dispatched line, so the Receipt always shows the Challan's rate; the amount follows the quantity the document shows.
+        doc.lines = lt.Rows.Cast<DataRow>().Select(x =>
         {
-            code = S(x["itm_code"]), item = S(x["itm_name"]), batch = S(x["itbh_no"]), uom = S(x["tum_name"]), qty = D(x["stioi_quantity"]), receivedQty = D(x["stiii_quantity"])
+            decimal qty = D(x["stioi_quantity"]), received = D(x["stiii_quantity"]), rate = D(x["stioi_rate"]);
+            return new IntraPrintLine
+            {
+                code = S(x["itm_code"]), item = S(x["itm_name"]), batch = S(x["itbh_no"]), uom = S(x["tum_name"]), qty = qty, receivedQty = received, rate = rate,
+                amount = !receipt || received == qty ? D(x["stioi_amount"]) : received * rate
+            };
         }).ToList();
+        doc.totalAmount = doc.lines.Sum(l => l.amount);
         return doc;
     }
 }

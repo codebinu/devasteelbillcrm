@@ -61,6 +61,8 @@ public class StockTransferRequest
 {
     public int sourceBranchId { get; set; }
     public int targetBranchId { get; set; }
+    // > 0 when the transfer is made from a sales order: only the items reserved for that order may be transferred.
+    public int smoId { get; set; }
     public string sessionId { get; set; }
     public string transferDate { get; set; }
     public List<StockTransferRequestLine> lines { get; set; }
@@ -202,11 +204,16 @@ public static partial class SalesOrderStock
         finally { Close(db); }
     }
 
-    // Every reserved batch row of the source warehouse that can be transferred, across all open sales orders the staff member may see.
-    static List<StockTransferRow> ReadStockTransferRows(mySqlConnection db, int staffId, string staffType, int sourceBranchId)
+    // Every reserved batch row of the source warehouse that can be transferred, across all open sales orders the staff member may see (only onlySmoId when it is > 0).
+    static List<StockTransferRow> ReadStockTransferRows(mySqlConnection db, int staffId, string staffType, int sourceBranchId, int onlySmoId = 0)
     {
         var ps = new List<MySqlParameter> { new MySqlParameter("@s", sourceBranchId) };
         string scope = OrderScope(staffId, staffType, ps);
+        if (onlySmoId > 0)
+        {
+            scope += " and smo.smo_id=@only";
+            ps.Add(new MySqlParameter("@only", onlySmoId));
+        }
         DataTable orders = db.SelectQuery("select smo.smo_id,smo.smo_invoice_no,smo.smo_delivery_status,DATE_FORMAT(smo.smo_date,'%d-%b-%Y %H:%i') as orderDate,tc.cust_name,tb.branch_name "
             + "from tbl_sales_master_order smo inner join tbl_customer tc on tc.cust_id=smo.cust_id left join tbl_branch tb on tb.branch_id=smo.branch_id "
             + "where smo.smo_id in (select sio.smo_id from tbl_sales_items_order sio inner join tbl_item_batchstock_reserve r on r.sio_id=sio.sio_id "
@@ -245,7 +252,7 @@ public static partial class SalesOrderStock
         return rows;
     }
 
-    public static StockTransferRowsResult LoadStockTransferRows(int sourceBranchId)
+    public static StockTransferRowsResult LoadStockTransferRows(int sourceBranchId, int smoId = 0)
     {
         var result = new StockTransferRowsResult();
         int staffId;
@@ -259,10 +266,11 @@ public static partial class SalesOrderStock
             StockTransferWarehouse source = LoadStockTransferWarehouse(db, sourceBranchId, staffId, true);
             result.taxMethod = source.taxMethod;
             result.taxInclusive = source.taxInclusive;
-            result.rows = ReadStockTransferRows(db, staffId, staffType, source.branchId);
+            result.rows = ReadStockTransferRows(db, staffId, staffType, source.branchId, smoId);
             result.ok = true;
             if (result.rows.Count == 0)
-                result.message = "No stock is reserved for open sales orders in " + source.name + ".";
+                result.message = smoId > 0 ? "No stock is reserved for sales order #" + smoId + " in " + source.name + "."
+                    : "No stock is reserved for open sales orders in " + source.name + ".";
         }
         catch (StockException ex) { result.message = ex.Message; }
         finally { Close(db); }
@@ -293,6 +301,8 @@ public static partial class SalesOrderStock
             throw new StockException("Select at least one item to transfer.");
         if (rq.lines.Any(x => x == null || x.smoId <= 0 || x.sioId <= 0 || x.itbhId <= 0))
             throw new StockException("Invalid item selected.");
+        if (rq.smoId > 0 && rq.lines.Any(x => x.smoId != rq.smoId))
+            throw new StockException("Only the items reserved for sales order #" + rq.smoId + " can be transferred here.");
         if (rq.lines.Select(x => x.sioId + ":" + x.itbhId).Distinct().Count() != rq.lines.Count)
             throw new StockException("The same batch reservation is selected more than once.");
         if (rq.lines.Any(x => x.qty <= 0 || x.qty > 999999999m || Math.Round(x.qty, 3) != x.qty))
@@ -306,7 +316,7 @@ public static partial class SalesOrderStock
     {
         ValidateStockTransferRequest(rq, needSession);
         StockTransferContext context = BuildStockTransferContext(db, rq.sourceBranchId, rq.targetBranchId, staffId);
-        List<StockTransferRow> available = ReadStockTransferRows(db, staffId, staffType, rq.sourceBranchId);
+        List<StockTransferRow> available = ReadStockTransferRows(db, staffId, staffType, rq.sourceBranchId, rq.smoId);
 
         var review = new StockTransferReview { context = context, transferDate = rq.transferDate };
         // yyyy-MM-dd strings compare in date order.

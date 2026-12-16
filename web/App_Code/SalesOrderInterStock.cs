@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Linq;
 using System.Web;
 
+// DEPRECATED (not in use): sales_order_interstock_transfer.aspx is replaced by New Transfer (new_stock_transfer.aspx?smoId=). Kept for reference and rollback.
 // Inter-warehouse stock transfer against a sales order (sales_order_interstock_transfer.aspx).
 //  - The source warehouse (tbl_branch) issues a sales invoice through sp_save_sales_entry1.2: branch_id = source warehouse, cust_id = the customer
 //    account mapped to the target warehouse (tbl_branch.cust_id), sm_is_inter_stock_transfer_invoice = 1. The procedure takes the stock, the batch and

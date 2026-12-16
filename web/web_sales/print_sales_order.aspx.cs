@@ -6,8 +6,8 @@ using System.Globalization;
 using System.Web;
 using MySql.Data.MySqlClient;
 
-// Printable sales order, either headed "Quotation" or "Sales Order". The item name is the item's Print Name
-// (tbl_item_master.itsv_printing_name) or the Spec Name stored on the order line (tbl_sales_items_order.itm_name).
+// Printable sales order, either headed "Quotation" or "Sales Order". The item name is the line's Print Name (tbl_sales_items_order.sio_print_name, else the
+// item's tbl_item_master.itsv_printing_name) or the Spec Name stored on the order line (tbl_sales_items_order.itm_name).
 public partial class web_sales_print_sales_order : System.Web.UI.Page
 {
     protected DataRow Order, Branch;
@@ -88,7 +88,7 @@ public partial class web_sales_print_sales_order : System.Web.UI.Page
                 uomNames[Convert.ToInt32(ur["tum_id"])] = Convert.ToString(ur["tum_name"]);
             foreach (DataRow r in Items.Rows)
             {
-                string pn = Convert.ToString(r["itm_print_name"]).Trim();
+                string pn = PrintName.Effective(PrintName.SavedOf(r, "sio_print_name"), r["itm_print_name"]);
                 r["print_item"] = UsePrintName && pn != "" ? pn : Convert.ToString(r["itm_name"]);
                 string priceText, priceNote;
                 SalesOrderPrice.LineUnitPrice(r, Items, uomNames, (int)Dec(Order["tax_method"]), (int)Dec(Order["tax_inclusive"]), out priceText, out priceNote);
