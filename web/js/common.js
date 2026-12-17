@@ -50,10 +50,10 @@ function loadMenu() {
     htm += '</ul>';
     htm += '</li>';
 
-	htm += '<li><a><i class="fa fa-shopping-cart"></i><label style="font-size:12px;">Sales & Invoices</label> <span class="fa fa-chevron-down"></span></a>';
+	htm += '<li><a><i class="fa fa-shopping-cart"></i><label style="font-size:12px;">Invoices & Returns</label> <span class="fa fa-chevron-down"></span></a>';
 	htm+='<ul class="nav child_menu">';
-	htm += '<li><a href="../web_sales/neworder.aspx"><label style="font-size:12px;">New Order</label></a></li>';
-	htm += '<li><a href="../web_sales/orders.aspx"><label style="font-size:12px;">Orders & Invoices</label></a></li>';
+	//htm += '<li><a href="../web_sales/neworder.aspx"><label style="font-size:12px;">New Order</label></a></li>';
+	htm += '<li><a href="../web_sales/orders.aspx"><label style="font-size:12px;">Invoices</label></a></li>';
 	htm += '<li><a href="../web_sales/salesreturn.aspx"><label style="font-size:12px;">New Sales Return</label></a></li>';
 	htm += '<li><a href="../web_sales/list_salesreturns.aspx"><label style="font-size:12px;">Sales Returns</label></a></li>';
 	htm += '<li><a href="../web_sales/collection_report.aspx"><label style="font-size:12px;">Collection Report</label></a></li>';
