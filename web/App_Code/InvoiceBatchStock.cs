@@ -28,7 +28,7 @@ public static class InvoiceBatchStock
     static List<BatchRow> Load(mySqlConnection db, int smId)
     {
         var rows = new List<BatchRow>();
-        DataTable dt = db.SelectQueryForTransaction("select st.itbh_id,max(st.itbs_id) as itbs_id,max(st.branch_id) as branch_id,max(b.itbh_no) as itbh_no,max(st.Cost) as cost,"
+        DataTable dt = db.SelectQueryForTransaction("select st.itbh_id,max(st.itbs_id) as itbs_id,max(st.branch_id) as branch_id,max(" + BatchLabel.Sql("b") + ") as itbh_no,max(st.Cost) as cost,"
             + "ifnull(sum(st.dr_qty),0) as dr,ifnull(sum(st.cr_qty),0) as cr,"
             + "ifnull(sum(case when st.narration like 'Sold %' then 0 else st.dr_qty end),0) as redr "
             + "from tbl_stock_transactions st inner join tbl_sales_master sm on sm.sm_id=st.action_ref_id "

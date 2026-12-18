@@ -70,7 +70,7 @@ public static partial class IntraStockTransfer
             // An Intra Out or Intra In number (with or without #), or text found on any of its lines.
             cond += " and (cast(h.stio_id as char)=@sx or cast(i.stii_id as char)=@sx or exists (select 1 from tbl_stock_transfer_intra_out_items si "
                 + "left join tbl_item_master im on im.itm_id=si.itm_id left join tbl_item_batch bt on bt.itbh_id=si.itbh_id where si.stio_id=h.stio_id and "
-                + "(im.itm_name like @s or im.itm_code like @s or bt.itbh_no like @s)))";
+                + "(im.itm_name like @s or im.itm_code like @s or bt.itbh_no like @s or bt.itbh_custbatchid like @s)))";
             ps.Add(P("@s", "%" + EscapeLike(v) + "%"));
             ps.Add(P("@sx", v.TrimStart('#')));
         }
@@ -188,7 +188,7 @@ public static partial class IntraStockTransfer
         bool received = I(r0["stii_id"]) > 0;
         bool canEdit = !received && I(r0["owns_source"]) > 0, canReceive = !received && I(r0["owns_target"]) > 0;
 
-        DataTable lt = Q("select oi.stioi_id,oi.itm_id,im.itm_code,im.itm_name,oi.itbh_id,bt.itbh_no,u.tum_name,oi.stioi_quantity,oi.stioi_rate,oi.stioi_amount,ii.stiii_quantity "
+        DataTable lt = Q("select oi.stioi_id,oi.itm_id,im.itm_code,im.itm_name,oi.itbh_id," + BatchLabel.Sql("bt") + " as itbh_no,u.tum_name,oi.stioi_quantity,oi.stioi_rate,oi.stioi_amount,ii.stiii_quantity "
             + "from tbl_stock_transfer_intra_out_items oi left join tbl_item_master im on im.itm_id=oi.itm_id left join tbl_item_batch bt on bt.itbh_id=oi.itbh_id "
             + "left join tbl_item_uom u on u.tum_id=im.itsv_uom_purchase "
             + "left join tbl_stock_transfer_intra_in_items ii on ii.stioi_id=oi.stioi_id and ii.stii_id=@in "

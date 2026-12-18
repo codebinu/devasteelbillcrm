@@ -360,7 +360,7 @@ public static partial class PurchaseReturn
     // ---------- purchases and their returnable lines ----------
     // One row per batch line of the purchase, as the procedure sees it. Free stock = stock of the batch in the warehouse - every active reservation of the batch in that warehouse
     // (a reservation without a warehouse belongs to the batch's own); the same rule as the Intra Stock Transfer. The ledger and batch totals are what the procedure checks too.
-    const string PurchaseLineSql = "select pi.pi_id,pi.itbs_id,pi.itbh_id,pi.itm_code,pi.itm_name,b.itbh_no,u.tum_name,pi.pi_qty,pi.pi_total,pi.pi_discount_rate,pi.pi_item_tax,pi.pi_item_cess,"
+    static readonly string PurchaseLineSql = "select pi.pi_id,pi.itbs_id,pi.itbh_id,pi.itm_code,pi.itm_name," + BatchLabel.Sql("b") + " as itbh_no,u.tum_name,pi.pi_qty,pi.pi_total,pi.pi_discount_rate,pi.pi_item_tax,pi.pi_item_cess,"
         + "pm.branch_tax_method,"
         + "ifnull((select sum(pr.pri_qty) from tbl_purchase_return_items pr where pr.pm_id=pi.pm_id and pr.itbs_id=pi.itbs_id and pr.itbh_id=pi.itbh_id),0) as returned,"
         + "ifnull(bb.ibhb_qty,0) as onhand,"

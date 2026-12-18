@@ -409,7 +409,7 @@ public static partial class SalesOrderStock
             foreach (DataRow r in rsv.Rows)
                 d.events.Add(new ProductionEvent { when = S(r["d"]).StartsWith("0000") ? "" : S(r["d"]), text = "Finished goods reserved for the sales order: " + Fmt(D(r["itbsr_qty"]) * f.Value) + " " + c.UomName, by = S(r["who"]) });
             DataTable its = db.SelectQueryForTransaction("select pi.itpi_id,pi.itpi_branch,pi.itpi_serial,pi.itbh_id,pi.itpi_inputoutput,pi.itpi_quantity,pi.itpi_cost,"
-                + "b.itbh_no,b.itm_id,m.itm_code,m.itm_name from tbl_item_pro_items pi left join tbl_item_batch b on b.itbh_id=pi.itbh_id "
+                + BatchLabel.Sql("b") + " as itbh_no,b.itm_id,m.itm_code,m.itm_name from tbl_item_pro_items pi left join tbl_item_batch b on b.itbh_id=pi.itbh_id "
                 + "left join tbl_item_master m on m.itm_id=b.itm_id where pi.itpm_id=@j order by pi.itpi_serial,pi.itpi_id",
                 new MySqlParameter[] { new MySqlParameter("@j", j.ItpmId) });
             foreach (DataRow r in its.Rows)
@@ -788,7 +788,7 @@ public static partial class SalesOrderStock
     {
         DataTable dt = db.SelectQueryForTransaction("select pm.itpm_id,pm.itpm_doc_no,date_format(pm.itpm_createddate,'%Y-%m-%d %H:%i') as created,"
             + "trim(concat_ws(' ',cu.first_name,cu.last_name)) as created_by,sio.sio_id,sio.itm_id,sio.itbs_id,sio.tum_id,sio.sio_finalqty,"
-            + "b.itbh_id,b.itbh_no,b.itbh_currentqty,b.branch_id,tb.branch_name,pi.itpi_quantity "
+            + "b.itbh_id," + BatchLabel.Sql("b") + " as itbh_no,b.itbh_currentqty,b.branch_id,tb.branch_name,pi.itpi_quantity "
             + "from tbl_sales_items_order sio "
             + "inner join tbl_item_batch b on b.itbh_custbatchid=concat('PRO-',b.itbh_created_doc_id,'-',sio.sio_id) "
             + "inner join tbl_item_pro_master pm on pm.itpm_id=b.itbh_created_doc_id "
@@ -831,7 +831,7 @@ public static partial class SalesOrderStock
         var map = new Dictionary<int, List<DataRow>>();
         var ps = new List<MySqlParameter>();
         string inList = InList("j", jobIds.Distinct().OrderBy(x => x), ps);
-        DataTable dt = db.SelectQueryForTransaction("select pi.itpm_id,pi.itpi_quantity,b.itbh_id,b.itbh_no,m.itm_code,m.itm_name,m.itsv_uom_purchase,m.itsv_uom_sales "
+        DataTable dt = db.SelectQueryForTransaction("select pi.itpm_id,pi.itpi_quantity,b.itbh_id," + BatchLabel.Sql("b") + " as itbh_no,m.itm_code,m.itm_name,m.itsv_uom_purchase,m.itsv_uom_sales "
             + "from tbl_item_pro_items pi inner join tbl_item_batch b on b.itbh_id=pi.itbh_id left join tbl_item_master m on m.itm_id=b.itm_id "
             + "where pi.itpi_inputoutput=1 and pi.itpm_id in (" + inList + ") order by pi.itpm_id,pi.itpi_serial", ps.ToArray());
         foreach (DataRow r in dt.Rows)

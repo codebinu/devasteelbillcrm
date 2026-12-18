@@ -341,7 +341,7 @@ public static partial class SalesOrderStock
         DataTable lines = db.SelectQuery("select sio.sio_id,sio.row_no,sio.itm_id,sio.itm_name as sio_name,sio.tum_id,sio.sio_finalqty,sio.sio_org_price,sio.sio_price,sio.sio_discount_rate,"
             + "m.itm_name,m.itm_type,m.itsv_uom_purchase,m.itsv_uom_sales from tbl_sales_items_order sio left join tbl_item_master m on m.itm_id=sio.itm_id "
             + "where sio.smo_id=@o order by sio.row_no,sio.sio_id", new MySqlParameter[] { new MySqlParameter("@o", smoId) });
-        DataTable stock = db.SelectQuery("select r.itbsr_id,r.sio_id,r.itbh_id,r.itbsr_qty,b.itbh_no,b.itbh_cost,b.itbh_currentqty,ifnull(bb.ibhb_qty,0) as ibhb_qty,tis.itbs_id,tis.itm_id,tis.itm_code,tis.itbs_stock,tp.tp_tax_percentage,tp.tp_cess,"
+        DataTable stock = db.SelectQuery("select r.itbsr_id,r.sio_id,r.itbh_id,r.itbsr_qty," + BatchLabel.Sql("b") + " as itbh_no,b.itbh_cost,b.itbh_currentqty,ifnull(bb.ibhb_qty,0) as ibhb_qty,tis.itbs_id,tis.itm_id,tis.itm_code,tis.itbs_stock,tp.tp_tax_percentage,tp.tp_cess,"
             + "cm.itm_name as comp_name,cm.itsv_uom_purchase as comp_purchase,cm.itsv_uom_sales as comp_sales "
             + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
             // The warehouse a reservation is held in is its own branch_id (the common stock transfer moves it to the target warehouse); 0 = the batch's warehouse.
@@ -865,7 +865,7 @@ public static partial class SalesOrderStock
             DataTable sm = db.SelectQuery("select sm_total,sm_discount_amount,sm_tax_amount,sm_netamount from tbl_sales_master where sm_id=@s", new MySqlParameter[] { new MySqlParameter("@s", smId) });
             if (sm.Rows.Count > 0)
                 result.salesTotals = new InterStockDetailTotals { total = D(sm.Rows[0]["sm_total"]), discount = D(sm.Rows[0]["sm_discount_amount"]), tax = D(sm.Rows[0]["sm_tax_amount"]), net = D(sm.Rows[0]["sm_netamount"]) };
-            foreach (DataRow r in db.SelectQuery("select si.itm_name,si.itm_code,b.itbh_no,si.si_qty+ifnull(si.si_foc,0) as qty,si.si_price,si.si_discount_rate,si.si_item_tax,si.si_item_cgst,si.si_item_sgst,si.si_item_igst,"
+            foreach (DataRow r in db.SelectQuery("select si.itm_name,si.itm_code," + BatchLabel.Sql("b") + " as itbh_no,si.si_qty+ifnull(si.si_foc,0) as qty,si.si_price,si.si_discount_rate,si.si_item_tax,si.si_item_cgst,si.si_item_sgst,si.si_item_igst,"
                 + "si.si_tax_amount,si.si_net_amount," + UomOfStockSql("si.itbs_id") + " as uom from tbl_sales_items si left join tbl_item_batch b on b.itbh_id=si.itbh_id where si.sm_id=@s order by si.row_no,si.si_id",
                 new MySqlParameter[] { new MySqlParameter("@s", smId) }).Rows)
                 result.salesItems.Add(new InterStockDetailItem
@@ -882,7 +882,7 @@ public static partial class SalesOrderStock
                 DataTable pm = db.SelectQuery("select pm_total,pm_discount_amount,pm_tax_amount,pm_netamount from tbl_purchase_master where pm_id=@p", pp);
                 if (pm.Rows.Count > 0)
                     result.purchaseTotals = new InterStockDetailTotals { total = D(pm.Rows[0]["pm_total"]), discount = D(pm.Rows[0]["pm_discount_amount"]), tax = D(pm.Rows[0]["pm_tax_amount"]), net = D(pm.Rows[0]["pm_netamount"]) };
-                foreach (DataRow r in db.SelectQuery("select pi.itm_name,pi.itm_code,b.itbh_no,pi.pi_qty,pi.pi_price,pi.pi_discount_rate,pi.pi_item_tax,pi.pi_item_cgst,pi.pi_item_sgst,pi.pi_item_igst,"
+                foreach (DataRow r in db.SelectQuery("select pi.itm_name,pi.itm_code," + BatchLabel.Sql("b") + " as itbh_no,pi.pi_qty,pi.pi_price,pi.pi_discount_rate,pi.pi_item_tax,pi.pi_item_cgst,pi.pi_item_sgst,pi.pi_item_igst,"
                     + "pi.pi_tax_amount,pi.pi_net_amount," + UomOfStockSql("pi.itbs_id") + " as uom from tbl_purchase_items pi left join tbl_item_batch b on b.itbh_id=pi.itbh_id where pi.pm_id=@p order by pi.row_no,pi.pi_id", pp).Rows)
                     result.purchaseItems.Add(new InterStockDetailItem
                     {

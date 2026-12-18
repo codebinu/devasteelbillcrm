@@ -68,7 +68,7 @@ public static partial class PurchaseReturn
             v = v.Trim();
             // A return number or id (with or without #), a purchase invoice, the vendor, or text found on any of its lines.
             cond += " and (cast(prm.prm_id as char)=@sx or prm.prm_invoice_no like @s or pm.pm_invoice_no like @s or v.vn_name like @s or exists (select 1 from tbl_purchase_return_items si "
-                + "left join tbl_item_batch bt on bt.itbh_id=si.itbh_id where si.prm_id=prm.prm_id and (si.itm_name like @s or si.itm_code like @s or bt.itbh_no like @s)))";
+                + "left join tbl_item_batch bt on bt.itbh_id=si.itbh_id where si.prm_id=prm.prm_id and (si.itm_name like @s or si.itm_code like @s or bt.itbh_no like @s or bt.itbh_custbatchid like @s)))";
             ps.Add(P("@s", "%" + EscapeLike(v) + "%"));
             ps.Add(P("@sx", v.TrimStart('#')));
         }
@@ -246,7 +246,7 @@ public static partial class PurchaseReturn
         DataRow r0 = h.Rows[0];
         int branchId = I(r0["branch_id"]), status = I(r0["prm_status"]);
 
-        DataTable lt = Q("select pri.pri_id,pri.itbs_id,pri.itbh_id,pri.pm_id,pri.itm_code,pri.itm_name,b.itbh_no,u.tum_name,pri.pi_price,pri.pi_discount_rate,pri.pri_qty,pri.pri_discount_amount,"
+        DataTable lt = Q("select pri.pri_id,pri.itbs_id,pri.itbh_id,pri.pm_id,pri.itm_code,pri.itm_name," + BatchLabel.Sql("b") + " as itbh_no,u.tum_name,pri.pi_price,pri.pi_discount_rate,pri.pri_qty,pri.pri_discount_amount,"
             + "pri.pri_tax_percentage,pri.pri_cess,pri.pri_tax_amount,pri.pri_total,pri.pri_type,"
             + "date_format(pri.pri_recieved_date," + DateFmt + ") as rdate,(select concat_ws(' ',u1.first_name,u1.last_name) from tbl_user_details u1 where u1.user_id=pri.pri_recieved_id) as rname,"
             + "date_format(pri.pri_approved_date," + DateFmt + ") as adate,(select concat_ws(' ',u2.first_name,u2.last_name) from tbl_user_details u2 where u2.user_id=pri.pri_approved_id) as aname "

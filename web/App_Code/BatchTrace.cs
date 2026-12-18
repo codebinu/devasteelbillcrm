@@ -495,7 +495,7 @@ public static class BatchTrace
         {
             var ps = new List<MySqlParameter>();
             string inIds = InList("m", itpmIds, ps);
-            DataTable pt = Q("select o.itpm_id,o.itpi_inputoutput as io,o.itpi_quantity as q,o.itbh_id,ob.itbh_no,ob.itbh_custbatchid as cb,ob.itbs_id,ob.branch_id,im.itm_name,im.itm_code "
+            DataTable pt = Q("select o.itpm_id,o.itpi_inputoutput as io,o.itpi_quantity as q,o.itbh_id," + BatchLabel.Sql("ob") + " as itbh_no,ob.itbh_custbatchid as cb,ob.itbs_id,ob.branch_id,im.itm_name,im.itm_code "
                 + "from tbl_item_pro_items o inner join tbl_item_batch ob on ob.itbh_id=o.itbh_id left join tbl_item_master im on im.itm_id=ob.itm_id "
                 + "where o.itpm_id in (" + inIds + ") order by o.itpm_id,o.itpi_serial", ps.ToArray());
             peers = pt.Rows.Cast<DataRow>().ToList();
@@ -543,7 +543,7 @@ public static class BatchTrace
             {
                 var bp = new List<MySqlParameter> { P("@itm", b.ItmId) };
                 string inPm = InList("q", destPurchases.Values.Select(p => I(p["pm_id"])).Distinct(), bp);
-                foreach (DataRow r in Q("select pi.pm_id,b2.itbh_id,b2.itbh_no from tbl_purchase_items pi inner join tbl_item_batch b2 on b2.itbh_id=pi.itbh_id "
+                foreach (DataRow r in Q("select pi.pm_id,b2.itbh_id," + BatchLabel.Sql("b2") + " as itbh_no from tbl_purchase_items pi inner join tbl_item_batch b2 on b2.itbh_id=pi.itbh_id "
                     + "where pi.pm_id in (" + inPm + ") and b2.itm_id=@itm order by pi.pm_id,pi.pi_id", bp.ToArray()).Rows)
                 {
                     int pm = I(r["pm_id"]);
@@ -558,7 +558,7 @@ public static class BatchTrace
         {
             var ps = new List<MySqlParameter> { P("@itm", b.ItmId), P("@self", batchId) };
             string inSm = InList("u", receivedFrom, ps);
-            foreach (DataRow r in Q("select x.sm_id,b2.itbh_id,b2.itbh_no from (select sm_id,itbh_id from tbl_sales_items where itbh_id>0 and sm_id in (" + inSm + ") "
+            foreach (DataRow r in Q("select x.sm_id,b2.itbh_id," + BatchLabel.Sql("b2") + " as itbh_no from (select sm_id,itbh_id from tbl_sales_items where itbh_id>0 and sm_id in (" + inSm + ") "
                 + "union select action_ref_id,itbh_id from tbl_stock_transactions where action_type=" + InvoiceAction + " and itbh_id>0 and action_ref_id in (" + inSm + ")) x "
                 + "inner join tbl_item_batch b2 on b2.itbh_id=x.itbh_id where b2.itm_id=@itm and b2.itbh_id<>@self order by x.sm_id,b2.itbh_id", ps.ToArray()).Rows)
             {

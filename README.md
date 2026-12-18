@@ -255,6 +255,10 @@ How a batch is linked (verified against the live schema and the workflows above)
 - **Current quantity:** `itbh_currentqty`, as everywhere else in the application (reservations do not reduce it; free stock is current minus reserved). It is never rebuilt from the other quantities.
 - **Other transactions:** `tbl_stock_transactions` rows for the batch that none of the records above explain.
 
+### Batch number display
+
+Wherever a batch number is shown (sales order reservation / production / transfer lists, invoice and stock ledger texts, returns, inter-stock and intra-stock transfers, purchase-return and sales-return screens and prints), the system number `itbh_no` is followed by the manually entered `itbh_custbatchid`, e.g. `B000123 (Manual: ABC-77)`. [`web/App_Code/BatchLabel.cs`](web/App_Code/BatchLabel.cs) builds it (`BatchLabel.Sql("b")` in a query, selected `as itbh_no`; `BatchLabel.Of` for values already read). The default `PUR-<id>-<row>` / `PRO-<id>-<line>` keys and a manual number equal to the system number are not repeated. The label is display-only: batches are always looked up by `itbh_id`. The batch search boxes of those lists also match the manual number.
+
 ## Stock View
 
 The **Stock View** menu item (above **Track Batch**) opens [`web/web_inventory/stock_view.aspx`](web/web_inventory/stock_view.aspx), an item-level (not batch-level) stock overview per warehouse or for all warehouses, with item details in [`stock_view_details.aspx`](web/web_inventory/stock_view_details.aspx) (`?itemId=&wh=`) and an Excel export of everything that matches the filters ([`stock_view_export.aspx`](web/web_inventory/stock_view_export.aspx)). All queries are in [`web/App_Code/StockView.cs`](web/App_Code/StockView.cs); nothing writes to the database. Access follows the **Stock Management** permission (`tbl_page_links` page 13), the page methods re-check it, and warehouses are limited to the user's `tbl_user_branches`. [`stock-view-indexes.sql`](stock-view-indexes.sql) holds optional indexes.

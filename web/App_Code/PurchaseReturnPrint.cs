@@ -80,7 +80,7 @@ public static partial class PurchaseReturn
             }
         };
 
-        DataTable lt = Q("select pri.itm_code,pri.itm_name,b.itbh_no,u.tum_name,pri.pri_qty,pri.pi_price,pri.pri_discount_amount,pri.pri_tax_percentage,pri.pri_cess,pri.pri_tax_amount,pri.pri_total,pri.pri_type "
+        DataTable lt = Q("select pri.itm_code,pri.itm_name," + BatchLabel.Sql("b") + " as itbh_no,u.tum_name,pri.pri_qty,pri.pi_price,pri.pri_discount_amount,pri.pri_tax_percentage,pri.pri_cess,pri.pri_tax_amount,pri.pri_total,pri.pri_type "
             + "from tbl_purchase_return_items pri left join tbl_item_batch b on b.itbh_id=pri.itbh_id left join tbl_itembranch_stock tis on tis.itbs_id=pri.itbs_id "
             + "left join tbl_item_master m on m.itm_id=tis.itm_id left join tbl_item_uom u on u.tum_id=m.itsv_uom_purchase where pri.prm_id=@id order by pri.row_no,pri.pri_id", P("@id", prmId));
         doc.lines = lt.Rows.Cast<DataRow>().Select(x =>

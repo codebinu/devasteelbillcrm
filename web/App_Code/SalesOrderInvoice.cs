@@ -632,7 +632,7 @@ public static partial class SalesOrderStock
         var ps = new List<MySqlParameter>();
         string inList = InList("s", products.Select(p => p.Line.SioId), ps);
         // The reservation's warehouse is reserve.branch_id (else the batch's own); the stock row is that warehouse's row of the item (a transferred batch is held in more than one).
-        DataTable rows = db.SelectQueryForTransaction("select r.itbsr_id,r.itbh_id,r.sio_id,r.itbsr_qty,r.itbrs_priority,tis.itbs_id,ifnull(nullif(r.branch_id,0),b.branch_id) as branch_id,b.itbh_no,b.itbh_cost,tis0.itm_id,"
+        DataTable rows = db.SelectQueryForTransaction("select r.itbsr_id,r.itbh_id,r.sio_id,r.itbsr_qty,r.itbrs_priority,tis.itbs_id,ifnull(nullif(r.branch_id,0),b.branch_id) as branch_id," + BatchLabel.Sql("b") + " as itbh_no,b.itbh_cost,tis0.itm_id,"
             + "date_format(b.itbh_createddate,'%Y-%m-%d %H:%i:%s') as created "
             + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
             + "inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "

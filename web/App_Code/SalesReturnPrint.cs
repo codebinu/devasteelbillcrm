@@ -82,7 +82,7 @@ public static partial class SalesReturn
             }
         };
 
-        DataTable lt = Q("select sri.itm_code,sri.itm_name,b.itbh_no,u.tum_name,sri.sri_qty,sri.si_price,sri.sri_discount_amount,sri.sri_tax_percentage,sri.sri_cess,sri.sri_tax_amount,sri.sri_total,sri.sri_type "
+        DataTable lt = Q("select sri.itm_code,sri.itm_name," + BatchLabel.Sql("b") + " as itbh_no,u.tum_name,sri.sri_qty,sri.si_price,sri.sri_discount_amount,sri.sri_tax_percentage,sri.sri_cess,sri.sri_tax_amount,sri.sri_total,sri.sri_type "
             + "from tbl_salesreturn_items sri left join tbl_item_batch b on b.itbh_id=sri.itbh_id " + LineUomJoin + "where sri.srm_id=@id order by sri.row_no,sri.sri_id", P("@id", srmId));
         doc.lines = lt.Rows.Cast<DataRow>().Select(x =>
         {

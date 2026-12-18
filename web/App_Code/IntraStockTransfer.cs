@@ -341,7 +341,7 @@ public static partial class IntraStockTransfer
     // Null when the batch is not a batch of the item's stock in the warehouse. Locks nothing: callers hold the warehouse lock.
     static BatchStock ReadBatchStock(MySqlConnection con, MySqlTransaction tx, int branchId, int itmId, int itbhId)
     {
-        DataTable dt = Q(con, tx, "select tis.itbs_id,tis.itm_name,b.itbh_no,u.tum_name,ifnull(bb.ibhb_qty,0) as onhand," + ReservedSql + " as reserved,"
+        DataTable dt = Q(con, tx, "select tis.itbs_id,tis.itm_name," + BatchLabel.Sql("b") + " as itbh_no,u.tum_name,ifnull(bb.ibhb_qty,0) as onhand," + ReservedSql + " as reserved,"
             + "coalesce(b.itbh_cost,tis.itbs_purchase_price,0) as rate" + BatchFrom
             + "where tis.branch_id=@s and tis.itm_id=@i and b.itbh_id=@b", P("@s", branchId), P("@i", itmId), P("@b", itbhId));
         if (dt.Rows.Count == 0)
@@ -384,7 +384,7 @@ public static partial class IntraStockTransfer
         using (MySqlConnection con = Open(false))
         {
             RequireOwnSource(con, staffId, sourceBranchId);
-            DataTable dt = Q(con, null, "select b.itbh_id,b.itbh_no,date_format(b.itbh_createddate,'%Y-%m-%d') as created,ifnull(bb.ibhb_qty,0) as onhand," + ReservedSql + " as reserved,"
+            DataTable dt = Q(con, null, "select b.itbh_id," + BatchLabel.Sql("b") + " as itbh_no,date_format(b.itbh_createddate,'%Y-%m-%d') as created,ifnull(bb.ibhb_qty,0) as onhand," + ReservedSql + " as reserved,"
                 + "coalesce(b.itbh_cost,tis.itbs_purchase_price,0) as rate" + BatchFrom
                 + "where tis.branch_id=@s and tis.itm_id=@i and ifnull(bb.ibhb_qty,0)>0 "
                 + "order by (b.itbh_createddate is null),b.itbh_createddate,b.itbh_id", P("@s", sourceBranchId), P("@i", itmId));

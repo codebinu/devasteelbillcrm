@@ -80,7 +80,7 @@ public static partial class SalesReturn
             v = v.Trim();
             // A return number or id (with or without #), an invoice number, the customer, or text found on any of its lines.
             cond += " and (cast(srm.srm_id as char)=@sx or srm.srm_invoice_no like @s or sm.sm_invoice_no like @s or srm.srm_refInvoiceNo like @s or c.cust_name like @s or exists (select 1 from tbl_salesreturn_items si "
-                + "left join tbl_item_batch bt on bt.itbh_id=si.itbh_id where si.srm_id=srm.srm_id and (si.itm_name like @s or si.itm_code like @s or bt.itbh_no like @s)))";
+                + "left join tbl_item_batch bt on bt.itbh_id=si.itbh_id where si.srm_id=srm.srm_id and (si.itm_name like @s or si.itm_code like @s or bt.itbh_no like @s or bt.itbh_custbatchid like @s)))";
             ps.Add(P("@s", "%" + EscapeLike(v) + "%"));
             ps.Add(P("@sx", v.TrimStart('#')));
         }
@@ -256,7 +256,7 @@ public static partial class SalesReturn
         DataRow r0 = h.Rows[0];
         int branchId = I(r0["branch_id"]), status = I(r0["srm_status"]);
 
-        DataTable lt = Q("select sri.sri_id,sri.sm_id,sri.itbs_id,sri.itbh_id,sri.itm_code,sri.itm_name,b.itbh_no,u.tum_name,sri.si_price,sri.si_discount_rate,sri.sri_qty,sri.sri_discount_amount,"
+        DataTable lt = Q("select sri.sri_id,sri.sm_id,sri.itbs_id,sri.itbh_id,sri.itm_code,sri.itm_name," + BatchLabel.Sql("b") + " as itbh_no,u.tum_name,sri.si_price,sri.si_discount_rate,sri.sri_qty,sri.sri_discount_amount,"
             + "sri.sri_tax_percentage,sri.sri_cess,sri.sri_tax_amount,sri.sri_total,sri.sri_type,"
             + "date_format(sri.sri_recieved_date," + DateFmt + ") as rdate,(select concat_ws(' ',u1.first_name,u1.last_name) from tbl_user_details u1 where u1.user_id=sri.sri_recieved_id) as rname,"
             + "date_format(sri.sri_approved_date," + DateFmt + ") as adate,(select concat_ws(' ',u2.first_name,u2.last_name) from tbl_user_details u2 where u2.user_id=sri.sri_approved_id) as aname "

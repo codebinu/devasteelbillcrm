@@ -699,7 +699,7 @@ public static class ProductionPageService
             string v;
             if (filters.TryGetValue("search", out v) && v.Trim() != "")
             {
-                where += " and (pm.itpm_doc_no like @s or cast(smo.smo_id as char) like @s or smo.smo_invoice_no like @s or tc.cust_name like @s or m.itm_name like @s or m.itm_code like @s or b.itbh_no like @s)";
+                where += " and (pm.itpm_doc_no like @s or cast(smo.smo_id as char) like @s or smo.smo_invoice_no like @s or tc.cust_name like @s or m.itm_name like @s or m.itm_code like @s or b.itbh_no like @s or b.itbh_custbatchid like @s)";
                 ps.Add(new MySqlParameter("@s", "%" + v.Trim() + "%"));
             }
             DateTime d;
@@ -743,7 +743,7 @@ public static class ProductionPageService
             }
             if (filters.TryGetValue("batch", out v) && v.Trim() != "")
             {
-                where += " and b.itbh_no like @batch";
+                where += " and (b.itbh_no like @batch or b.itbh_custbatchid like @batch)";
                 ps.Add(new MySqlParameter("@batch", "%" + v.Trim() + "%"));
             }
             int n;
@@ -778,7 +778,7 @@ public static class ProductionPageService
 
             string select = "select pm.itpm_id,pm.itpm_doc_no,DATE_FORMAT(pm.itpm_createddate,'%d-%b-%Y %H:%i') as created,"
                 + "trim(concat_ws(' ',cu.first_name,cu.last_name)) as created_by,smo.smo_id,smo.smo_invoice_no,tc.cust_name,tb.branch_name,"
-                + "m.itm_name,m.itm_code,b.itbh_no,pi.itpi_quantity,pu.tum_name as uom,"
+                + "m.itm_name,m.itm_code," + BatchLabel.Sql("b") + " as itbh_no,pi.itpi_quantity,pu.tum_name as uom,"
                 + "(select count(*) from tbl_item_pro_items x where x.itpm_id=pm.itpm_id and x.itpi_inputoutput=1) as input_count ";
             string from = " from tbl_sales_items_order sio inner join tbl_sales_master_order smo on smo.smo_id=sio.smo_id"
                 + " inner join tbl_customer tc on tc.cust_id=smo.cust_id"

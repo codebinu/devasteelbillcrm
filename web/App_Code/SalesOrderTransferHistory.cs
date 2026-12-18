@@ -106,7 +106,7 @@ public static partial class SalesOrderStock
                 }
                 // The ids come from the database as integers.
                 string ids = string.Join(",", byId.Keys.Select(x => x.ToString(CultureInfo.InvariantCulture)));
-                foreach (DataRow r in db.SelectQuery("select si.st_id,im.itm_code,im.itm_name,bt.itbh_no,si.sti_quantity,u.tum_name " + TransferItemsFrom
+                foreach (DataRow r in db.SelectQuery("select si.st_id,im.itm_code,im.itm_name," + BatchLabel.Sql("bt") + " as itbh_no,si.sti_quantity,u.tum_name " + TransferItemsFrom
                     + " left join tbl_item_master im on im.itm_id=si.itm_id left join tbl_item_batch bt on bt.itbh_id=si.itbh_id "
                     + "left join tbl_item_uom u on u.tum_id=coalesce(nullif(bt.tum_id,0),im.itsv_uom_purchase)" + TransferLineOfOrder
                     + " and si.st_id in (" + ids + ") order by si.st_id,si.sti_id", o).Rows)

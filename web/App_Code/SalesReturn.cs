@@ -366,7 +366,7 @@ public static partial class SalesReturn
 
     // ---------- invoices and their returnable lines ----------
     // The ledger of an invoice line's batch: the stock the invoice took out ('Sold ...' rows, in the batch unit) against the quantity of its invoice rows (in the line's unit).
-    const string InvoiceLineSql = "select si.si_id,si.itbs_id,si.itbh_id,si.itm_code,si.itm_name,b.itbh_no,u.tum_name,si.si_qty,si.si_price,si.si_total,si.si_discount_rate,si.si_item_tax,si.si_item_cess,"
+    static readonly string InvoiceLineSql = "select si.si_id,si.itbs_id,si.itbh_id,si.itm_code,si.itm_name," + BatchLabel.Sql("b") + " as itbh_no,u.tum_name,si.si_qty,si.si_price,si.si_total,si.si_discount_rate,si.si_item_tax,si.si_item_cess,"
         + "sm.branch_tax_method,sm.branch_tax_inclusive,"
         + "ifnull((select sum(x.si_qty) from tbl_sales_items x where x.sm_id=si.sm_id and x.itbh_id=si.itbh_id),0) as pool_sold,"
         + "ifnull((select sum(r.sri_qty) from tbl_salesreturn_items r where r.sm_id=si.sm_id and r.itbh_id=si.itbh_id),0) as pool_returned,"

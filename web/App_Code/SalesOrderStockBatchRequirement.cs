@@ -74,7 +74,7 @@ public static partial class SalesOrderStock
             {
                 var ps = new List<MySqlParameter> { new MySqlParameter("@m", t.ItmId), new MySqlParameter("@u", staffId) };
                 string inList = InList("b", ids, ps);
-                foreach (DataRow r in db.SelectQueryForTransaction("select b.itbh_id,b.itbh_no from tbl_item_batch b inner join tbl_itembranch_stock tis on tis.itbs_id=b.itbs_id "
+                foreach (DataRow r in db.SelectQueryForTransaction("select b.itbh_id," + BatchLabel.Sql("b") + " as itbh_no from tbl_item_batch b inner join tbl_itembranch_stock tis on tis.itbs_id=b.itbs_id "
                     + "where tis.itm_id=@m and ifnull(b.itbh_status,1)=1 and b.itbh_id in (" + inList + ") "
                     + "and (b.branch_id in (select branch_id from tbl_user_branches where user_id=@u) "
                     + "or exists (select 1 from tbl_item_batchbranch bb where bb.itbh_id=b.itbh_id and bb.branch_id in (select branch_id from tbl_user_branches where user_id=@u)))", ps.ToArray()).Rows)

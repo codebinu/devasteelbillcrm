@@ -72,6 +72,10 @@
         #itemSpec_Panel .so-cust-name { display: block; margin: 0 0 2px; overflow-wrap: anywhere; }
         .so-item-stats { display: grid; grid-template-columns: repeat(4, minmax(80px, 1fr)); gap: 6px; flex: 1 1 380px; max-width: 100%; }
         .so-item-stats .so-cust-stat { margin: 0; min-width: 0; }
+        .so-ftin { display: flex; align-items: center; gap: 4px; }
+        .so-ftin .form-control { flex: 1 1 0; min-width: 0; padding-left: 6px; padding-right: 6px; -moz-appearance: textfield; }
+        .so-ftin .form-control::-webkit-outer-spin-button, .so-ftin .form-control::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .so-ftin span { flex: 0 0 auto; color: #555; }
         @media (max-width: 767px) { .so-item-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; } }
     </style>
 
@@ -945,11 +949,11 @@
                                             <label id="itemSpec_FtInWrap" class="checkbox-inline" style="display: none; margin-left: 8px; font-weight: normal;"><input type="checkbox" id="itemSpec_FtIn" /> Feet + Inch</label>
                                             <input type="number" class="form-control so-num" id="itemSpec_Length" min="0" step="0.001" data-dec="3" inputmode="decimal" />
                                             <div id="itemSpec_FtInBox" style="display: none;">
-                                                <div class="input-group">
-                                                    <input type="number" class="form-control so-num" id="itemSpec_Feet" min="0" step="1" data-dec="3" inputmode="decimal" placeholder="Feet" title="Feet" />
-                                                    <span class="input-group-addon" style="padding: 0 6px;">ft</span>
-                                                    <input type="number" class="form-control so-num" id="itemSpec_Inch" min="0" max="11.999" step="0.001" data-dec="3" inputmode="decimal" placeholder="Inch" title="Inch (less than 12)" />
-                                                    <span class="input-group-addon" style="padding: 0 6px;">in</span>
+                                                <div class="so-ftin">
+                                                    <input type="number" class="form-control so-num" id="itemSpec_Feet" min="0" step="1" data-dec="3" inputmode="decimal" placeholder="0" title="Feet" />
+                                                    <span>ft</span>
+                                                    <input type="number" class="form-control so-num" id="itemSpec_Inch" min="0" max="11.999" step="0.001" data-dec="3" inputmode="decimal" placeholder="0" title="Inch (less than 12)" />
+                                                    <span>in</span>
                                                 </div>
                                             </div>
                                         </div>
