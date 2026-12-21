@@ -489,6 +489,11 @@
                 return esc(value).replace(/"/g, '&quot;');
             }
 
+            // Item size (Length x Width UOM) shown under the item name or after the batch number; nothing when there is none.
+            function dimHtml(value, inline) {
+                return value ? (inline ? ' ' : '<br />') + '<small class="text-muted item-dim">' + esc(value) + '</small>' : '';
+            }
+
             function num(value) {
                 return (Math.round((Number(value) || 0) * 1000) / 1000).toFixed(3);
             }
@@ -617,7 +622,7 @@
                         : (a.locked
                             ? '<span class="text-muted" style="font-size: 11px; white-space: nowrap;" title="Raw material cannot be released once finished goods have been produced for this item."><i class="fa fa-lock"></i> Locked</span>'
                             : '<a href="#" class="release-batch" data-sio="' + sioId + '" data-batch="' + a.batchId + '" data-branch="' + (a.branchId || 0) + '" data-no="' + esc(a.batchNo) + '" data-qty="' + a.qty + '" data-uom="' + esc(a.uom) + '"><i class="fa fa-unlock"></i> Release</a>');
-                    return '<tr><td>' + esc(a.warehouse || '-') + '</td><td>' + esc(a.batchNo) + '</td><td style="text-align: right;">' + num(a.qty) + '</td><td>' + esc(a.uom) + '</td>'
+                    return '<tr><td>' + esc(a.warehouse || '-') + '</td><td>' + esc(a.batchNo) + dimHtml(a.dim) + '</td><td style="text-align: right;">' + num(a.qty) + '</td><td>' + esc(a.uom) + '</td>'
                         + '<td>' + priority + '</td>'
                         + '<td><span class="label label-success">' + esc(a.status) + '</span></td><td>' + release + '</td></tr>';
                 }).join('');
@@ -736,6 +741,7 @@
                 var item = '<strong>' + esc(r.itemName) + '</strong>'
                     + (r.itemCode ? ' <span class="text-muted">(' + esc(r.itemCode) + ')</span>' : '')
                     + (r.uom ? ' <span class="text-muted">&middot; ' + esc(r.uom) + '</span>' : '')
+                    + dimHtml(r.itemDim)
                     + details
                     + allocHtml(r.allocations, 'i' + r.sioId, 'Reservation details', r.sioId);
 
@@ -922,7 +928,7 @@
                             warehouses[a.branchId] = true;
                             warehouseCount++;
                         }
-                        return '<div>' + esc(a.warehouse || '-') + (a.batchNo ? ' &middot; Batch ' + esc(a.batchNo) : '') + ' <span class="pc-det-qty">' + num(a.qty) + ' ' + esc(a.uom) + '</span></div>';
+                        return '<div>' + esc(a.warehouse || '-') + (a.batchNo ? ' &middot; Batch ' + esc(a.batchNo) + dimHtml(a.dim, true) : '') + ' <span class="pc-det-qty">' + num(a.qty) + ' ' + esc(a.uom) + '</span></div>';
                     });
                     var st = produceStatus(c);
                     var statusText = st.text;
@@ -1501,13 +1507,13 @@
                     return '<tr class="calc-row' + (c ? ' is-picked' : '') + (b.available <= 0 ? ' is-empty' : '') + '" data-batch="' + b.batchId + '" data-avail="' + b.available + '">'
                         + '<td class="calc-check"><input type="checkbox" class="batch-pick" data-batch="' + b.batchId + '" data-max="' + b.available + '"' + (c ? ' checked' : '') + (b.available <= 0 ? ' disabled' : '')
                         + ' aria-label="Select batch ' + escAttr(b.batchNo) + '" /></td>'
-                        + '<td><strong>' + esc(b.batchNo) + '</strong><span class="sub-note">' + (b.batchDate ? esc(b.batchDate) : 'No date') + '</span></td>'
+                        + '<td><strong>' + esc(b.batchNo) + '</strong>' + dimHtml(b.dim, true) + '<span class="sub-note">' + (b.batchDate ? esc(b.batchDate) : 'No date') + '</span></td>'
                         + '<td class="num"><strong>' + num(b.available) + '</strong> <small>' + esc(d.uom) + '</small><span class="sub-note">In stock ' + num(b.physical) + (held ? ' &middot; ' + held : '') + '</span></td>'
                         + '<td class="num">' + (c ? '<div class="calc-input"><input type="number" class="form-control input-sm batch-fin" min="0" step="any" data-batch="' + b.batchId + '"' + (c.fin > 0 ? ' value="' + c.fin + '"' : '')
                             + ' aria-label="Finished quantity covered by batch ' + escAttr(b.batchNo) + '" /><small>' + esc(d.finishedUom) + '</small></div>' : '<span class="text-muted">-</span>') + '</td>'
                         + '<td class="num qty-col">' + calcRequirementHtml(b, c) + '</td></tr>';
                 }
-                var common = '<tr data-batch="' + b.batchId + '" data-avail="' + b.available + '"><td>' + (i + 1) + '</td><td>' + esc(w.name) + '</td><td>' + esc(b.batchNo) + '</td>'
+                var common = '<tr data-batch="' + b.batchId + '" data-avail="' + b.available + '"><td>' + (i + 1) + '</td><td>' + esc(w.name) + '</td><td>' + esc(b.batchNo) + dimHtml(b.dim) + '</td>'
                     + '<td>' + (b.batchDate ? esc(b.batchDate) : '<span class="text-muted">-</span>') + '</td>'
                     + '<td class="num">' + num(b.physical) + '</td>'
                     + '<td class="num">' + num(b.reserved) + (b.mine > 0 ? '<span class="sub-note">this order: ' + num(b.mine) + '</span>' : '') + '</td>'
@@ -1615,7 +1621,7 @@
                 var summary = '<div class="pick-summary"><div class="pick-metrics">'
                     + metrics
                     + '</div><div class="pick-items">'
-                    + info('Item', esc(d.itemName) + (d.itemCode ? ' <span class="text-muted">(' + esc(d.itemCode) + ')</span>' : ''))
+                    + info('Item', esc(d.itemName) + dimHtml(d.itemDim, true) + (d.itemCode ? ' <span class="text-muted">(' + esc(d.itemCode) + ')</span>' : ''))
                     + (d.isComponent ? info('BOM component of', esc(d.parentName)) : '')
                     + '</div></div>';
                 var wh = '<div class="pick-section"><label class="pick-heading" for="batchWarehouse">Select Warehouse</label>'
@@ -1655,7 +1661,7 @@
                             : (d.canRelease === false
                                 ? '<span class="text-muted" style="font-size: 11px; white-space: nowrap;" title="Raw material cannot be released once finished goods have been produced for this item."><i class="fa fa-lock"></i> Locked</span>'
                                 : '<a href="#" class="pick-release" data-batch="' + a.batchId + '" data-branch="' + (a.branchId || 0) + '" data-no="' + esc(a.batchNo) + '" data-qty="' + a.qty + '" data-uom="' + esc(a.uom) + '"><i class="fa fa-unlock"></i> Release</a>');
-                        return '<tr><td>' + esc(a.warehouse || '-') + '</td><td>' + esc(a.batchNo) + '</td><td class="num">' + num(a.qty) + ' <small>' + esc(a.uom) + '</small></td><td>' + action + '</td></tr>';
+                        return '<tr><td>' + esc(a.warehouse || '-') + '</td><td>' + esc(a.batchNo) + dimHtml(a.dim) + '</td><td class="num">' + num(a.qty) + ' <small>' + esc(a.uom) + '</small></td><td>' + action + '</td></tr>';
                     }).join('');
                     existing = '<div class="pick-section"><label class="pick-heading">Existing reservations for this order (' + num(held) + ' ' + esc(d.uom) + ')</label>'
                         + '<div class="batch-table-wrap"><table class="table batch-table"><thead><tr><th>Warehouse</th><th>Batch</th><th class="num">Reserved</th><th></th></tr></thead><tbody>' + heldRows + '</tbody></table></div></div>';
@@ -1935,7 +1941,7 @@
                 }
                 return '<tr>'
                     + '<td>' + r.sl + '</td>'
-                    + '<td><strong>' + esc(r.itemName) + '</strong>' + (r.itemCode ? ' <span class="text-muted">(' + esc(r.itemCode) + ')</span>' : '') + (r.uom ? ' <span class="text-muted">&middot; ' + esc(r.uom) + '</span>' : '') + '</td>'
+                    + '<td><strong>' + esc(r.itemName) + '</strong>' + (r.itemCode ? ' <span class="text-muted">(' + esc(r.itemCode) + ')</span>' : '') + (r.uom ? ' <span class="text-muted">&middot; ' + esc(r.uom) + '</span>' : '') + dimHtml(r.dim) + '</td>'
                     + '<td style="text-align: right; white-space: nowrap;">' + num(r.orderQty) + '</td>'
                     + '<td style="text-align: right; white-space: nowrap;">' + num(r.produced)
                     + (r.warehouses && r.warehouses.length ? $.map(r.warehouses, function (w) { return '<span class="sub-note">' + esc(w) + '</span>'; }).join('') : '') + '</td>'
@@ -1952,7 +1958,7 @@
                 return '<tr>'
                     + '<td>' + r.sl + '</td>'
                     + '<td><strong>' + esc(r.docNo) + '</strong><span class="sub-note">Production #' + r.itpmId + '</span></td>'
-                    + '<td><strong>' + esc(r.itemName) + '</strong>' + (r.itemCode ? '<span class="sub-note">' + esc(r.itemCode) + '</span>' : '') + '</td>'
+                    + '<td><strong>' + esc(r.itemName) + '</strong>' +                     (r.itemCode ? '<span class="sub-note">' + esc(r.itemCode) + '</span>' : '') + dimHtml(r.dim) + '</td>'
                     + '<td style="text-align: right;">' + num(r.produced) + uom + '</td>'
                     + '<td style="text-align: right;">' + num(r.reserved) + uom + '</td>'
                     + '<td>' + esc(r.materialSummary) + '</td>'
@@ -2028,7 +2034,7 @@
                 var html = '<h5><strong>Production Information</strong></h5>'
                     + row('Production job', esc(d.docNo) + ' (#' + d.itpmId + ')')
                     + row('Sales order', '#' + esc($('#tabProduction').attr('data-order-id')) + ' (' + esc(d.orderRef) + ')')
-                    + row('Finished item', esc(d.itemName) + (d.itemCode ? ' (' + esc(d.itemCode) + ')' : ''))
+                    + row('Finished item', esc(d.itemName) + (d.itemCode ? ' (' + esc(d.itemCode) + ')' : '') + dimHtml(d.dim, true))
                     + row('Warehouse', d.branch ? esc(d.branch) : notRecorded())
                     + row('Planned quantity', notRecorded())
                     + row('Actual produced quantity', num(d.produced) + uom)
@@ -2046,7 +2052,7 @@
                         + '<th>Item</th><th style="text-align: right;">Quantity (per production record)</th><th>UOM</th><th>Source batch</th></tr></thead><tbody>'
                         + $.map(d.materials, function (m) {
                             return '<tr><td>' + esc(m.name) + (m.code ? ' (' + esc(m.code) + ')' : '') + '</td><td style="text-align: right;">' + num(m.quantity)
-                                + '</td><td>' + esc(m.uom) + '</td><td>' + esc(m.batchNo) + '</td></tr>';
+                                                            + '</td><td>' + esc(m.uom) + '</td><td>' + esc(m.batchNo) + dimHtml(m.dim) + '</td></tr>';
                         }).join('') + '</tbody></table></div>'
                         + '<p class="text-muted" style="font-size: 11px;">Required, reserved and remaining raw-material quantities are not stored per job, and no BOM snapshot exists, so only the recorded consumption is shown.</p>';
                 }
@@ -2065,7 +2071,7 @@
                 }
 
                 html += '<h5 style="margin-top: 15px;"><strong>Finished Goods</strong></h5>'
-                    + row('Finished item', esc(d.itemName))
+                    + row('Finished item', esc(d.itemName) + dimHtml(d.dim, true))
                     + row('Planned / actual output', 'Not recorded / ' + num(d.produced) + uom)
                     + row('Finished batch', d.batchNo ? esc(d.batchNo) + ' (batch #' + d.batchId + ', stock #' + d.itbsId + ')' : notRecorded())
                     + row('Production date', d.createdDate ? esc(d.createdDate) : notRecorded())
@@ -2164,7 +2170,7 @@
                 var html = '<div id="productionEntryAlert"></div>'
                     + '<h5><strong>Finished Item</strong></h5>'
                     + info('Sales order', esc(o.orderRef) + ' (#' + esc($('#tabProduction').attr('data-order-id')) + ')')
-                    + info('Finished item', esc(o.itemName) + (o.itemCode ? ' (' + esc(o.itemCode) + ')' : ''))
+                    + info('Finished item', esc(o.itemName) + (o.itemCode ? ' (' + esc(o.itemCode) + ')' : '') + dimHtml(o.dim, true))
                     + info('Sales order quantity', num(o.orderQty) + uom)
                     + info('Finished stock reserved for this order', num(o.finishedReserved) + uom)
                     + info('Pending production', '<span class="text-danger">' + num(o.pending) + uom + '</span>')
@@ -2182,7 +2188,7 @@
                         + '<th></th><th>Batch</th><th>Warehouse</th><th style="text-align: right;">Reserved</th><th style="text-align: right;">Finished quantity it produces</th><th>Check</th></tr></thead><tbody>'
                         + $.map(o.inputs, function (x) {
                             return '<tr' + (x.issue ? ' class="text-muted"' : '') + '><td><input type="radio" name="entryReservation" value="' + x.reservationId + '"' + (x.issue ? ' disabled="disabled"' : '') + ' /></td>'
-                                + '<td>' + esc(x.batchNo) + '</td><td>' + (x.warehouse ? esc(x.warehouse) : '<span class="text-muted">-</span>') + '</td>'
+                                + '<td>' + esc(x.batchNo) + dimHtml(x.dim) + '</td><td>' + (x.warehouse ? esc(x.warehouse) : '<span class="text-muted">-</span>') + '</td>'
                                 + '<td style="text-align: right;">' + num(x.reservedQty) + ' ' + esc(x.uom) + '</td>'
                                 + '<td style="text-align: right;">' + num(x.outputQty) + uom + '</td>'
                                 + '<td>' + (x.issue ? '<span class="text-danger">' + esc(x.issue) + '</span>' : '<span class="text-success"><i class="fa fa-check"></i> Ready</span>') + '</td></tr>';
@@ -2319,7 +2325,9 @@
                 $.each(items, function (i, x) {
                     var name = $('<td></td>').text(x.name);
                     if (x.code) name.append($('<span class="sub-note"></span>').text(x.code));
-                    body.append($('<tr></tr>').append(name).append($('<td></td>').text(x.batchNo || '-'))
+                    var batchCell = $('<td></td>').text(x.batchNo || '-');
+                    if (x.dim) batchCell.append($('<span class="sub-note item-dim"></span>').text(x.dim));
+                    body.append($('<tr></tr>').append(name).append(batchCell)
                         .append($('<td class="text-right"></td>').text(itQty(x.qty) + (x.uom ? ' ' + x.uom : '')))
                         .append($('<td class="text-right"></td>').text(itNum(x.price)))
                         .append($('<td class="text-right"></td>').text(                        itPct(x.taxPercent) + '%'))
@@ -2411,6 +2419,7 @@
             function stLine(l) {
                 var li = $('<div></div>').text(l.name + (l.batchNo ? ' (batch ' + l.batchNo + ')' : '') + ' \u00d7 ' + itQty(l.qty) + (l.uom ? ' ' + l.uom : ''));
                 if (l.code) li.append($('<span class="sub-note"></span>').text(l.code));
+                if (l.dim) li.append($('<span class="sub-note item-dim"></span>').text(l.dim));
                 return li;
             }
             function stRender(d) {
@@ -2658,7 +2667,7 @@
                                                                 <tr data-sio-id="<%# Eval("sio_id") %>">
                                                                     <td><%# Eval("sl") %></td>
                                                                     <td><%# Enc(Eval("itm_code")) %></td>
-                                                                    <td<%# PrintName.TitleAttr(Eval("pn_saved"), Eval("itm_print_name")) %>><%# Enc(Eval("itm_name")) %><%# PrintName.Slot(Eval("pn_saved"), Eval("itm_print_name"), RemarksReadOnly) %></td>
+                                                                    <td<%# PrintName.TitleAttr(Eval("pn_saved"), Eval("itm_print_name")) %>><%# Enc(Eval("itm_name")) %><%# PrintName.Slot(Eval("pn_saved"), Eval("itm_print_name"), RemarksReadOnly) %><%# SalesItemDim.Html(Eval("dim")) %></td>
                                                                     <td style="text-align: right;"><%# Enc(Eval("cust_qty")) %></td>
                                                                     <td><%# Enc(Eval("cust_size")) %></td>
                                                                     <td><%# Enc(Eval("cust_uom")) %></td>

@@ -44,7 +44,7 @@ public class StockTransferRow
 {
     public int smoId, sioId, itmId, itbhId, itbsId;
     public string orderNo, orderDate, customer, orderWarehouse, orderStatus;
-    public string itemCode, itemName, uom, batchNo;
+    public string itemCode, itemName, uom, batchNo, dim;
     public decimal reserved, physical, max, itemStock;
     public decimal price, orgPrice, discountRate, taxPercent, cessPercent;
 }
@@ -242,7 +242,7 @@ public static partial class SalesOrderStock
                     rows.Add(new StockTransferRow
                     {
                         smoId = smoId, orderNo = orderNo, orderDate = S(o["orderDate"]), customer = S(o["cust_name"]), orderWarehouse = S(o["branch_name"]), orderStatus = SalesOrderStatus.Name(status),
-                        sioId = line.sioId, itmId = line.itmId, itbhId = b.itbhId, itbsId = b.itbsId, itemCode = line.code, itemName = line.name, uom = line.uom, batchNo = b.batchNo,
+                        sioId = line.sioId, itmId = line.itmId, itbhId = b.itbhId, itbsId = b.itbsId, itemCode = line.code, itemName = line.name, uom = line.uom, batchNo = b.batchNo, dim = !string.IsNullOrEmpty(b.dim) ? b.dim : line.dim,
                         reserved = b.reserved, physical = b.physical, max = b.max, itemStock = itemStock,
                         price = b.cost, orgPrice = line.orgPrice, discountRate = line.discountRate, taxPercent = line.taxPercent, cessPercent = line.cessPercent
                     });
@@ -336,7 +336,7 @@ public static partial class SalesOrderStock
             {
                 smoId = row.smoId, sioId = row.sioId, itmId = row.itmId, itbhId = row.itbhId, itbsId = row.itbsId,
                 orderNo = row.orderNo, orderDate = row.orderDate, customer = row.customer, orderWarehouse = row.orderWarehouse, orderStatus = row.orderStatus,
-                itemCode = row.itemCode, itemName = row.itemName, uom = row.uom, batchNo = row.batchNo,
+                itemCode = row.itemCode, itemName = row.itemName, uom = row.uom, batchNo = row.batchNo, dim = row.dim,
                 reserved = row.reserved, physical = row.physical, max = row.max, itemStock = row.itemStock,
                 price = row.price, orgPrice = row.orgPrice, discountRate = row.discountRate, taxPercent = row.taxPercent, cessPercent = row.cessPercent,
                 qty = q.qty, unitPrice = q.price.HasValue ? Math.Round(q.price.Value, 2, MidpointRounding.AwayFromZero) : row.price

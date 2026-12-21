@@ -247,8 +247,8 @@ public static partial class StockTransferList
             return null;
         DataRow r0 = h.Rows[0];
 
-        DataTable lt = Q("select si.sti_id,si.itm_id,im.itm_code,im.itm_name,si.itbh_id," + BatchLabel.Sql("bt") + " as itbh_no,si.smo_id,so.smo_invoice_no,c.cust_name,si.sti_quantity,si.sti_rate,si.sti_amount,u.tum_name "
-            + "from tbl_stock_transfer_items si left join tbl_item_master im on im.itm_id=si.itm_id left join tbl_item_batch bt on bt.itbh_id=si.itbh_id "
+        DataTable lt = Q("select si.sti_id,si.itm_id,im.itm_code,im.itm_name,si.itbh_id," + BatchLabel.Sql("bt") + " as itbh_no," + ItemDimension.Batch("bt", "bdu") + " as dim,si.smo_id,so.smo_invoice_no,c.cust_name,si.sti_quantity,si.sti_rate,si.sti_amount,u.tum_name "
+            + "from tbl_stock_transfer_items si left join tbl_item_master im on im.itm_id=si.itm_id left join tbl_item_batch bt on bt.itbh_id=si.itbh_id " + ItemDimension.BatchJoin("bt", "bdu")
             + "left join tbl_sales_master_order so on so.smo_id=si.smo_id left join tbl_customer c on c.cust_id=so.cust_id "
             + "left join tbl_item_uom u on u.tum_id=coalesce(nullif(bt.tum_id,0),im.itsv_uom_purchase) "
             + "where si.st_id=@id order by si.sti_id", P("@id", stId));
@@ -257,6 +257,7 @@ public static partial class StockTransferList
             itemId = I(r["itm_id"]),
             code = S(r["itm_code"]),
             item = S(r["itm_name"]),
+            dim = S(r["dim"]),
             batchId = I(r["itbh_id"]),
             batch = S(r["itbh_no"]),
             orderId = I(r["smo_id"]),
@@ -300,8 +301,8 @@ public static partial class StockTransferList
         }
 
         // Stock ledger rows written by the transfer (action type 8): debit in the source warehouse, credit in the target.
-        DataTable st = Q("select st.dr_qty,st.cr_qty,st.closing_stock,st.Cost,st.itbh_id,st.branch_id," + BatchLabel.Sql("bt") + " as itbh_no,tbr.branch_name,tis.itm_code,tis.itm_name,date_format(st.date," + DateFmt + ") as d "
-            + "from tbl_stock_transactions st left join tbl_itembranch_stock tis on tis.itbs_id=st.itbs_id left join tbl_item_batch bt on bt.itbh_id=st.itbh_id "
+        DataTable st = Q("select st.dr_qty,st.cr_qty,st.closing_stock,st.Cost,st.itbh_id,st.branch_id," + BatchLabel.Sql("bt") + " as itbh_no,        tbr.branch_name,tis.itm_code,tis.itm_name," + ItemDimension.Batch("bt", "bdu") + " as dim,date_format(st.date," + DateFmt + ") as d "
+                    + "from tbl_stock_transactions st left join tbl_itembranch_stock tis on tis.itbs_id=st.itbs_id left join tbl_item_batch bt on bt.itbh_id=st.itbh_id " + ItemDimension.BatchJoin("bt", "bdu")
             + "left join tbl_branch tbr on tbr.branch_id=st.branch_id where st.action_type=8 and st.action_ref_id=@id order by st.dr_qty desc,st.itbh_id", P("@id", stId));
         var ledger = st.Rows.Cast<DataRow>().Select(r => new
         {
@@ -309,6 +310,7 @@ public static partial class StockTransferList
             warehouse = S(r["branch_name"]),
             code = S(r["itm_code"]),
             item = S(r["itm_name"]),
+            dim = S(r["dim"]),
             batchId = I(r["itbh_id"]),
             batch = S(r["itbh_no"]),
             debit = D(r["dr_qty"]),
@@ -347,8 +349,8 @@ public static partial class StockTransferList
         if (I(ok.Rows[0][0]) == 0)
             return JsonConvert.SerializeObject(new object[0]);
 
-        DataTable dt = Q("select si.sti_id,si.itm_id,im.itm_code,im.itm_name," + BatchLabel.Sql("bt") + " as itbh_no,si.smo_id,so.smo_invoice_no,si.sti_quantity,si.sti_rate,si.sti_amount,"
-            + "u.tum_name from tbl_stock_transfer_items si left join tbl_item_master im on im.itm_id=si.itm_id left join tbl_item_batch bt on bt.itbh_id=si.itbh_id "
+        DataTable dt = Q("select si.sti_id,si.itm_id,im.itm_code,im.itm_name," + BatchLabel.Sql("bt") + " as itbh_no," + ItemDimension.Batch("bt", "bdu") + " as dim,si.smo_id,so.smo_invoice_no,si.sti_quantity,si.sti_rate,si.sti_amount,"
+            + "u.tum_name from tbl_stock_transfer_items si left join tbl_item_master im on im.itm_id=si.itm_id left join tbl_item_batch bt on bt.itbh_id=si.itbh_id " + ItemDimension.BatchJoin("bt", "bdu")
             + "left join tbl_sales_master_order so on so.smo_id=si.smo_id "
             + "left join tbl_item_uom u on u.tum_id=coalesce(nullif(bt.tum_id,0),im.itsv_uom_purchase) "
             + "where si.st_id=@id order by si.sti_id", P("@id", stId));
@@ -356,6 +358,7 @@ public static partial class StockTransferList
         {
             code = S(r["itm_code"]),
             item = S(r["itm_name"]),
+            dim = S(r["dim"]),
             batch = S(r["itbh_no"]),
             orderId = I(r["smo_id"]),
             orderNo = S(r["smo_invoice_no"]),

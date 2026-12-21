@@ -249,8 +249,9 @@ public static partial class PurchaseReturn
         DataTable lt = Q("select pri.pri_id,pri.itbs_id,pri.itbh_id,pri.pm_id,pri.itm_code,pri.itm_name," + BatchLabel.Sql("b") + " as itbh_no,u.tum_name,pri.pi_price,pri.pi_discount_rate,pri.pri_qty,pri.pri_discount_amount,"
             + "pri.pri_tax_percentage,pri.pri_cess,pri.pri_tax_amount,pri.pri_total,pri.pri_type,"
             + "date_format(pri.pri_recieved_date," + DateFmt + ") as rdate,(select concat_ws(' ',u1.first_name,u1.last_name) from tbl_user_details u1 where u1.user_id=pri.pri_recieved_id) as rname,"
-            + "date_format(pri.pri_approved_date," + DateFmt + ") as adate,(select concat_ws(' ',u2.first_name,u2.last_name) from tbl_user_details u2 where u2.user_id=pri.pri_approved_id) as aname "
-            + "from tbl_purchase_return_items pri left join tbl_item_batch b on b.itbh_id=pri.itbh_id left join tbl_itembranch_stock tis on tis.itbs_id=pri.itbs_id "
+            + "date_format(pri.pri_approved_date," + DateFmt + ") as adate,(select concat_ws(' ',u2.first_name,u2.last_name) from tbl_user_details u2 where u2.user_id=pri.pri_approved_id) as aname,"
+                        + ItemDimension.Batch("b", "dimu") + " as dim "
+                        + "from tbl_purchase_return_items pri left join tbl_item_batch b on b.itbh_id=pri.itbh_id " + ItemDimension.BatchJoin("b", "dimu") + " left join tbl_itembranch_stock tis on tis.itbs_id=pri.itbs_id "
             + "left join tbl_item_master m on m.itm_id=tis.itm_id left join tbl_item_uom u on u.tum_id=m.itsv_uom_purchase where pri.prm_id=@id order by pri.row_no,pri.pri_id", P("@id", prmId));
 
         int userType;
@@ -282,6 +283,7 @@ public static partial class PurchaseReturn
                     priId = I(r["pri_id"]),
                     code = S(r["itm_code"]),
                     item = S(r["itm_name"]),
+                    dim = S(r["dim"]),
                     batchId = itbhId,
                     batch = S(r["itbh_no"]),
                     uom = S(r["tum_name"]),

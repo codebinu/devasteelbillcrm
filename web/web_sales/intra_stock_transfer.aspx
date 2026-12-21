@@ -450,6 +450,7 @@
                             var tr = $('<tr class="tr-row"></tr>').data('row', { itmId: it.itmId, batch: b }).attr('data-item', it.itmId);
                             var canMove = b.free > 0;
                             var batchCell = $('<td></td>').text(b.batchNo);
+                            if (b.dim) batchCell.append($('<small class="text-muted item-dim" style="display:block"></small>').text(b.dim));
                             if (b.created) batchCell.append($('<span class="sub-note"></span>').text('Created ' + b.created));
                             if (!canMove) batchCell.append($('<span class="row-note"></span>').text('Fully reserved: nothing is free to transfer.'));
                             tr.append($('<td class="line-no"></td>')).append(batchCell).append($('<td></td>').text(it.uom))
@@ -556,6 +557,7 @@
                     $.each(r.lines, function (i, l) {
                         var tr = $('<tr class="tr-row"></tr>').data('row', l).attr('data-id', l.stioiId);
                         var name = $('<td></td>').text(l.item).append($('<span class="sub-note"></span>').text(l.code));
+                        if (l.dim) name.append($('<small class="text-muted item-dim" style="display:block"></small>').text(l.dim));
                         tr.append($('<td class="line-no"></td>').text(i + 1)).append(name).append($('<td></td>').text(l.batch)).append($('<td></td>').text(l.uom))
                             .append($('<td class="text-right"></td>').text(qty3(l.qty)))
                             .append($('<td class="text-right"></td>').text(l.free === null ? '-' : qty3(l.free)))

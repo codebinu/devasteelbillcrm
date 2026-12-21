@@ -564,10 +564,11 @@
                         htmItemRow += '<tr data-si-id="' + item.si_id + '">';
                         htmItemRow += '<td>' + item.itm_code + '</td>';
                         var pnTitle = $.trim(item.print_name || "") ? ' title="' + $('<div>').text("Print Name: " + $.trim(item.print_name)).html().replace(/"/g, "&quot;") + '"' : '';
+                        var itemDim = item.dim ? '<br /><small class="text-muted item-dim">' + $('<div>').text(item.dim).html() + '</small>' : '';
                         if (item.si_itm_type == 4) {
-                            htmItemRow += '<td' + pnTitle + '><strong>' + item.itm_name + '</strong>(<label class="blink_text">New Item</label>)'+ qhtm +'</td>';
+                            htmItemRow += '<td' + pnTitle + '><strong>' + item.itm_name + '</strong>(<label class="blink_text">New Item</label>)'+ itemDim + qhtm +'</td>';
                         } else {
-                            htmItemRow += '<td' + pnTitle + '><strong>' + item.itm_name + '</strong>'+ qhtm +'</td>';
+                            htmItemRow += '<td' + pnTitle + '><strong>' + item.itm_name + '</strong>'+ itemDim + qhtm +'</td>';
                         }
                         htmItemRow += '<th class="ir-cell">' + ItemRemark.html(item.si_item_note, remarkReadOnly) + '</th>';
                         htmItemRow += '<td>' + item.si_org_price + '</td>';
@@ -607,7 +608,7 @@
                                 htmRetDetails += '<tr>';
                                 htmRetDetails += '<td>' + sl_no + '</td>';
                                 htmRetDetails += '<td>' + item.itm_code + '</td>';
-                                htmRetDetails += '<td>' + item.itm_name + '</td>';
+                                htmRetDetails += '<td>' + item.itm_name + (item.dim ? '<br /><small class="text-muted item-dim">' + $('<div>').text(item.dim).html() + '</small>' : '') + '</td>';
                                 htmRetDetails += '<td>' + item.qty + '</td>';
                                 htmRetDetails += '<td>' + item.price + '</td>';
                                 htmRetDetails += '<td>' + item.discount + '</td>';

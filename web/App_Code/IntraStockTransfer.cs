@@ -50,7 +50,7 @@ public class IntraItemOption
 public class IntraBatchOption
 {
     public int itbhId;
-    public string batchNo, created;
+    public string batchNo, created, dim;
     public decimal onHand, reserved, free, rate;
 }
 
@@ -385,7 +385,7 @@ public static partial class IntraStockTransfer
         {
             RequireOwnSource(con, staffId, sourceBranchId);
             DataTable dt = Q(con, null, "select b.itbh_id," + BatchLabel.Sql("b") + " as itbh_no,date_format(b.itbh_createddate,'%Y-%m-%d') as created,ifnull(bb.ibhb_qty,0) as onhand," + ReservedSql + " as reserved,"
-                + "coalesce(b.itbh_cost,tis.itbs_purchase_price,0) as rate" + BatchFrom
+                + "coalesce(b.itbh_cost,tis.itbs_purchase_price,0) as rate," + ItemDimension.Batch("b", "bdu") + " as dim" + BatchFrom + ItemDimension.BatchJoin("b", "bdu")
                 + "where tis.branch_id=@s and tis.itm_id=@i and ifnull(bb.ibhb_qty,0)>0 "
                 + "order by (b.itbh_createddate is null),b.itbh_createddate,b.itbh_id", P("@s", sourceBranchId), P("@i", itmId));
             return dt.Rows.Cast<DataRow>().Select(r =>
@@ -394,7 +394,7 @@ public static partial class IntraStockTransfer
                 decimal onHand = D(r["onhand"]), reserved = D(r["reserved"]);
                 return new IntraBatchOption
                 {
-                    itbhId = I(r["itbh_id"]), batchNo = S(r["itbh_no"]), created = created.StartsWith("0000") ? "" : created,
+                    itbhId = I(r["itbh_id"]), batchNo = S(r["itbh_no"]), dim = S(r["dim"]), created = created.StartsWith("0000") ? "" : created,
                     onHand = onHand, reserved = reserved, free = FreeOf(onHand, reserved), rate = D(r["rate"])
                 };
             }).ToList();

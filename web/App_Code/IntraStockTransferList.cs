@@ -188,8 +188,8 @@ public static partial class IntraStockTransfer
         bool received = I(r0["stii_id"]) > 0;
         bool canEdit = !received && I(r0["owns_source"]) > 0, canReceive = !received && I(r0["owns_target"]) > 0;
 
-        DataTable lt = Q("select oi.stioi_id,oi.itm_id,im.itm_code,im.itm_name,oi.itbh_id," + BatchLabel.Sql("bt") + " as itbh_no,u.tum_name,oi.stioi_quantity,oi.stioi_rate,oi.stioi_amount,ii.stiii_quantity "
-            + "from tbl_stock_transfer_intra_out_items oi left join tbl_item_master im on im.itm_id=oi.itm_id left join tbl_item_batch bt on bt.itbh_id=oi.itbh_id "
+        DataTable lt = Q("select oi.stioi_id,oi.itm_id,im.itm_code,im.itm_name,oi.itbh_id," + BatchLabel.Sql("bt") + " as itbh_no," + ItemDimension.Batch("bt", "bdu") + " as dim,u.tum_name,oi.stioi_quantity,oi.stioi_rate,oi.stioi_amount,ii.stiii_quantity "
+            + "from tbl_stock_transfer_intra_out_items oi left join tbl_item_master im on im.itm_id=oi.itm_id left join tbl_item_batch bt on bt.itbh_id=oi.itbh_id " + ItemDimension.BatchJoin("bt", "bdu")
             + "left join tbl_item_uom u on u.tum_id=im.itsv_uom_purchase "
             + "left join tbl_stock_transfer_intra_in_items ii on ii.stioi_id=oi.stioi_id and ii.stii_id=@in "
             + "where oi.stio_id=@id order by oi.stioi_id", P("@id", stioId), P("@in", I(r0["stii_id"])));
@@ -220,6 +220,7 @@ public static partial class IntraStockTransfer
                     itemId = I(r["itm_id"]),
                     code = S(r["itm_code"]),
                     item = S(r["itm_name"]),
+                    dim = S(r["dim"]),
                     batchId = I(r["itbh_id"]),
                     batch = S(r["itbh_no"]),
                     uom = S(r["tum_name"]),

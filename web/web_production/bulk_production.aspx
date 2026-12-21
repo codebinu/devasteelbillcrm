@@ -54,6 +54,11 @@
             return String(Math.round((Number(value) || 0) * 10000) / 10000);
         }
 
+        // Size of the order line ("10 x 4 FT"); nothing when it has none.
+        function dimHtml(d, block) {
+            return d ? '<small class="text-muted item-dim"' + (block ? ' style="display: block;"' : '') + '>' + esc(d) + '</small>' : '';
+        }
+
         function post(method, data, ok, fail) {
             return $.ajax({
                 type: 'POST',
@@ -164,7 +169,7 @@
                         + '<span class="' + attr(o.orderStatusClass) + '">' + esc(o.orderStatusText) + '</span></td>'
                         + '<td>' + esc(o.customer) + '</td>'
                         + '<td>' + esc(o.warehouse) + '</td>'
-                        + '<td class="num">' + num(o.pending) + ' ' + esc(g.uom) + '</td>'
+                        + '<td class="num">' + num(o.pending) + ' ' + esc(g.uom) + dimHtml(o.dim, true) + '</td>'
                         + '<td><span class="label ' + attr(o.statusClass) + '">' + esc(o.status) + '</span>' + (o.ready || !o.message ? '' : '<span class="sub-note">' + esc(o.message) + '</span>') + '</td>'
                         + '<td>' + esc(o.raw) + '</td></tr>';
                 }).join('');

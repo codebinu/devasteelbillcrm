@@ -8,7 +8,7 @@ using System.Data;
 using System.Globalization;
 using System.Linq;
 
-// The only place that calls sp_save_purchase_return_entry1.0. The procedure commits or rolls back on its own and reports through OUT p_result (JSON: success, error_code, message).
+// The only place that calls sp_save_purchase_return_entry1.1. The procedure commits or rolls back on its own and reports through OUT p_result (JSON: success, error_code, message).
 // Everything it does not check is checked here first, under the warehouse lock: the user owns the warehouse, the purchase is a completed purchase of this vendor and warehouse, the
 // date is not in the future nor before the purchase, and every quantity is a whole number within what the lines can give back now. Prices, tax and batches are never taken from the
 // browser: they are read from the purchase line.

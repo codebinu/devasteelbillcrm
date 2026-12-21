@@ -158,13 +158,13 @@
                                 htm += "<tr><td>Transferred Items:</td>";
                                 htm += "<td colspan='5' style='font-size:12px;'>";
                                 a = 1;
-                                htm += "<span style=font-weight:bold;>" + a + ").</span> " + row.itm_name + "";
+                                htm += "<span style=font-weight:bold;>" + a + ").</span> " + row.itm_name + (row.dim ? " <small class='text-muted item-dim'>" + $('<div/>').text(row.dim).html() + "</small>" : "");
                                 htm += " &nbsp (Quantity: (" + row.sti_quantity + ")) &nbsp&nbsp";
                                 //  htm += "</td>";
                             }
                             else {
                                 a = a + 1;
-                                htm += "<span style=font-weight:bold;>" + a + ").</span> " + row.itm_name + "";
+                                htm += "<span style=font-weight:bold;>" + a + ").</span> " + row.itm_name + (row.dim ? " <small class='text-muted item-dim'>" + $('<div/>').text(row.dim).html() + "</small>" : "");
                                 htm += " &nbsp (Quantity: (" + row.sti_quantity + ")) &nbsp&nbsp";
 
                             }

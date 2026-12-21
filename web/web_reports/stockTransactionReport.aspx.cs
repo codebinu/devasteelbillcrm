@@ -114,7 +114,7 @@ public partial class web_reports_stockTransactionReport : System.Web.UI.Page
                             +" WHEN str.action_type = 4 THEN 'PURCHASE RETURN'"
                             +" WHEN str.action_type = 7 THEN 'STOCK_TRANSFER'"
                             + " WHEN str.action_type = 11 THEN 'MANUAL_ITEM_EDIT'"
-                            +" ELSE NULL END AS ActionType,`action_ref_id`,`narration`,"
+                            +" ELSE NULL END AS ActionType,`action_ref_id`,`narration`," + ItemDimension.Batch("sb", "sbu") + " as dim,"
                             + " `dr_qty`,`cr_qty`,`closing_stock`,DATE_FORMAT(date,'%d/%m/%Y %h:%i %p') AS date,branch_name,CASE"
                             +" WHEN str.action_type = 1 THEN (select tc.cust_name from"
                             +" tbl_sales_master sm inner join  tbl_customer tc on"
@@ -127,7 +127,7 @@ public partial class web_reports_stockTransactionReport : System.Web.UI.Page
                             +" 'None' END AS partnerName"
                             +" FROM `tbl_stock_transactions` str inner join"
                             +" tbl_itembranch_stock itbs on itbs.`itbs_id`=str.`itbs_id` inner join"
-                            +" tbl_branch br on br.branch_id = itbs.branch_id inner join tbl_user_details tu on tu.user_id=str.user_id " + qry_condition + " " + haveCondition + " order by str.id desc LIMIT " + offset.ToString() + " ," + per_page;
+                            +" tbl_branch br on br.branch_id = itbs.branch_id inner join tbl_user_details tu on tu.user_id=str.user_id left join tbl_item_batch sb on sb.itbh_id=str.itbh_id and str.itbh_id>0 " + ItemDimension.BatchJoin("sb", "sbu") + qry_condition + " " + haveCondition + " order by str.id desc LIMIT " + offset.ToString() + " ," + per_page;
         string jsonResponse = "";
         dt = db.SelectQuery(innerqry);
 

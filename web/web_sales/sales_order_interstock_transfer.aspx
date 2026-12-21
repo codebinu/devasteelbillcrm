@@ -362,11 +362,14 @@
                         var nameCell = $('<td></td>');
                         if (first) {
                             nameCell.text(line.name);
+                            if (line.dim) nameCell.append($('<small class="text-muted item-dim" style="display:block"></small>').text(line.dim));
                             if (line.code) nameCell.append($('<span class="sub-note"></span>').text(line.code));
                             if (line.note) nameCell.append($('<span class="row-note"></span>').text(line.note));
                         }
                         tr.append($('<td></td>').text(first ? n : '')).append(nameCell);
-                        tr.append($('<td></td>').text(b ? b.batchNo : '-'));
+                        var batchCell = $('<td></td>').text(b ? b.batchNo : '-');
+                        if (b && b.dim) batchCell.append($('<small class="text-muted item-dim" style="display:block"></small>').text(b.dim));
+                        tr.append(batchCell);
                         tr.append($('<td class="text-right"></td>').                        text(b ? qty3(b.reserved) + ' ' + line.uom : '-'));
                                                 tr.append($('<td class="text-right"></td>').text(b ? qty3(b.max) + ' ' + line.uom : '-'));
                         tr.append($('<td class="text-right"></td>').append($('<input type="number" class="form-control input-sm qty-input" min="1" step="1" />').attr('max', b ? b.max : 0).prop('disabled', !enabled)));

@@ -6,7 +6,7 @@ using System.Data;
 using System.Globalization;
 using System.Linq;
 
-// Edit, receive, approve and cancel of a purchase return. The save procedure has no edit or cancel, so this posts the difference the way sp_save_purchase_return_entry1.0 posts a
+// Edit, receive, approve and cancel of a purchase return. The save procedure has no edit or cancel, so this posts the difference the way sp_save_purchase_return_entry1.1 posts a
 // return, all in ONE database transaction, under the warehouse lock and the return lock:
 //  - a lowered quantity, a removed line or a cancel puts stock back: tbl_item_batchbranch.ibhb_qty and tbl_item_batch.itbh_currentqty are credited (the warehouse row is re-created when
 //    the return had emptied it) and a stock ledger row (action type 4, this return, credit) is added;

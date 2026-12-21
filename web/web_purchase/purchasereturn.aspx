@@ -520,7 +520,7 @@
                         var body = $('#returnItems tbody').empty();
                         $.each(lines, function (i, l) {
                             var tr = $('<tr class="tr-row"></tr>').data('row', l);
-                            var name = $('<td></td>').text(l.name).append($('<span class="sub-note"></span>').text(l.code));
+                            var name = $('<td></td>').text(l.name).append($('<span class="sub-note"></span>').text(l.code)).append(l.dim ? $('<small class="text-muted item-dim" style="display:block"></small>').text(l.dim) : null);
                             var maxCell = $('<td class="text-right"></td>').append($('<b></b>').text(l.max));
                             if (l.max < 1) maxCell.append($('<span class="row-note"></span>').text(l.purchased - l.returned < 1 ? 'Already returned' : 'No free stock'));
                             tr.append($('<td class="line-no"></td>').text(i + 1)).append(name).append($('<td></td>').text(l.batch)).append($('<td></td>').text(l.uom))
@@ -635,7 +635,7 @@
                     var body = $('#editItems tbody').empty();
                     $.each(r.lines, function (i, l) {
                         var tr = $('<tr class="tr-row"></tr>').data('row', l).attr('data-id', l.priId);
-                        var name = $('<td></td>').text(l.item).append($('<span class="sub-note"></span>').text(l.code));
+                        var name = $('<td></td>').text(l.item).append($('<span class="sub-note"></span>').text(l.code)).append(l.dim ? $('<small class="text-muted item-dim" style="display:block"></small>').text(l.dim) : null);
                         tr.append($('<td class="line-no"></td>').text(i + 1)).append(name).append($('<td></td>').text(l.batch)).append($('<td></td>').text(l.uom))
                             .append($('<td class="text-right"></td>').text(l.qty))
                             .append($('<td class="text-right"></td>').text(l.free === null ? '-' : num(l.free)))

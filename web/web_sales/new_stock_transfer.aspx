@@ -422,6 +422,7 @@
                     tr.append($('<td></td>').append($('<input type="checkbox" class="row-check" />').prop('disabled', !canMove)));
                     tr.append($('<td></td>').text(++n));
                     var nameCell = $('<td></td>').text(row.itemName);
+                    if (row.dim) nameCell.append($('<small class="text-muted item-dim" style="display:block"></small>').text(row.dim));
                     if (row.itemCode) nameCell.append($('<span class="sub-note"></span>').text(row.itemCode));
                     if (!canMove) nameCell.append($('<span class="row-note"></span>').text('Cannot be transferred: the batch or warehouse stock is lower than the reserved quantity.'));
                     tr.append(nameCell);
@@ -624,6 +625,7 @@
                     tot.real += k.real; tot.disc += k.disc; tot.taxable += k.taxable; tot.tax += k.tax; tot.cess += k.cess; tot.total += k.total;
                     var tr = $('<tr></tr>');
                     var itemCell = $('<td></td>').text(l.itemName);
+                    if (l.dim) itemCell.append($('<small class="text-muted item-dim" style="display:block"></small>').text(l.dim));
                     if (l.itemCode) itemCell.append($('<span class="sub-note"></span>').text(l.itemCode));
                     tr.append($('<td></td>').text(i + 1)).append($('<td></td>').text(l.orderNo)).append(itemCell).append($('<td></td>').text(l.batchNo));
                     tr.append($('<td class="text-right"></td>').text(l.qty)).append($('<td></td>').text(l.uom));

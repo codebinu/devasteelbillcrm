@@ -183,7 +183,7 @@
                         htmItemRow += '<td>' + item.itm_code + '</td>';
                         htmItemRow += '<td>' + item.itbh_no + '</td>';
                         htmItemRow += '<td>' + item.itbh_custbatchid + '</td>';
-                        htmItemRow += '<td>' + item.itm_name + '</td>';
+                        htmItemRow += '<td>' + item.itm_name + (item.dim ? '<br /><small class="text-muted item-dim">' + $('<div>').text(item.dim).html() + '</small>' : '') + '</td>';
                         htmItemRow += '<td>' + fmtDp(item.input_qty, 3) + '</td>';
                         htmItemRow += '<td>' + (item.input_uom || '') + '</td>';
                         htmItemRow += '<td>' + fmtDp(item.pi_qty, 3) + '</td>';

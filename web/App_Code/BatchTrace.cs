@@ -228,11 +228,11 @@ public static class BatchTrace
 
         // Page the ids first, then enrich only those rows.
         string sql = "select b.itbh_id,b.itbh_no,b.itbh_custbatchid,b.itbh_created_doc_id,b.itbh_startqty,b.itbh_currentqty,"
-            + "date_format(b.itbh_createddate," + Fmt + ") as created,im.itm_name,im.itm_code,um.tum_name,br.branch_name,"
+            + "date_format(b.itbh_createddate," + Fmt + ") as created,im.itm_name,im.itm_code,um.tum_name,br.branch_name," + ItemDimension.Batch("b", "bdu") + " as dim,"
             + "case when " + SystemBatchSql + " then 'system' else 'customer' end as btype "
             + "from (select b.itbh_id,(" + key + ") as k from tbl_item_batch b left join tbl_item_master im on im.itm_id=b.itm_id" + cond
             + " order by (" + key + ") is null," + "k " + dir + ",b.itbh_id " + dir + " limit " + offset + "," + perpage + ") pg "
-            + "inner join tbl_item_batch b on b.itbh_id=pg.itbh_id left join tbl_item_master im on im.itm_id=b.itm_id "
+            + "inner join tbl_item_batch b on b.itbh_id=pg.itbh_id left join tbl_item_master im on im.itm_id=b.itm_id " + ItemDimension.BatchJoin("b", "bdu")
             + "left join tbl_item_uom um on um.tum_id=coalesce(nullif(b.tum_id,0),im.itsv_uom_purchase) left join tbl_branch br on br.branch_id=b.branch_id "
             + "order by pg.k is null,pg.k " + dir + ",b.itbh_id " + dir;
         DataTable rows = Q(sql, Clone(ps));
@@ -270,6 +270,7 @@ public static class BatchTrace
                 type = S(r["btype"]),
                 created = Dt(r["created"]),
                 item = S(r["itm_name"]),
+                dim = S(r["dim"]),
                 code = S(r["itm_code"]),
                 branch = S(r["branch_name"]),
                 uom = S(r["tum_name"]),
@@ -297,16 +298,16 @@ public static class BatchTrace
     class Batch
     {
         public int Id, ItmId, BranchId, TumId, DocId;
-        public string No, Cust, Item, Code, Uom, Branch, Created, CreatedBy, Type;
+        public string No, Cust, Item, Code, Uom, Branch, Created, CreatedBy, Type, Dim;
         public decimal Start, Current;
     }
 
     static Batch LoadBatch(int staffId, int batchId)
     {
         DataTable dt = Q("select b.itbh_id,b.itbh_no,b.itbh_custbatchid,b.itm_id,b.branch_id,coalesce(nullif(b.tum_id,0),im.itsv_uom_purchase) as tum_id,b.itbh_created_doc_id,b.itbh_startqty,b.itbh_currentqty,"
-            + "date_format(b.itbh_createddate," + Fmt + ") as created,im.itm_name,im.itm_code,um.tum_name,br.branch_name,ud.first_name,ud.last_name,"
+            + "date_format(b.itbh_createddate," + Fmt + ") as created,im.itm_name,im.itm_code,um.tum_name,br.branch_name,ud.first_name,ud.last_name," + ItemDimension.Batch("b", "bdu") + " as dim,"
             + "case when " + SystemBatchSql + " then 'system' else 'customer' end as btype "
-            + "from tbl_item_batch b left join tbl_item_master im on im.itm_id=b.itm_id left join tbl_item_uom um on um.tum_id=coalesce(nullif(b.tum_id,0),im.itsv_uom_purchase) "
+            + "from tbl_item_batch b left join tbl_item_master im on im.itm_id=b.itm_id left join tbl_item_uom um on um.tum_id=coalesce(nullif(b.tum_id,0),im.itsv_uom_purchase) " + ItemDimension.BatchJoin("b", "bdu")
             + "left join tbl_branch br on br.branch_id=b.branch_id left join tbl_user_details ud on ud.user_id=b.itbh_createduser "
             + "where b.itbh_id=@b and " + BranchScope("b"), P("@b", batchId), P("@staff", staffId));
         if (dt.Rows.Count == 0)
@@ -316,7 +317,7 @@ public static class BatchTrace
         {
             Id = I(r["itbh_id"]), ItmId = I(r["itm_id"]), BranchId = I(r["branch_id"]), TumId = I(r["tum_id"]), DocId = I(r["itbh_created_doc_id"]),
             No = S(r["itbh_no"]), Cust = S(r["itbh_custbatchid"]), Item = S(r["itm_name"]), Code = S(r["itm_code"]), Uom = S(r["tum_name"]),
-            Branch = S(r["branch_name"]), Created = Dt(r["created"]), CreatedBy = Name(r["first_name"], r["last_name"]), Type = S(r["btype"]),
+            Branch = S(r["branch_name"]), Created = Dt(r["created"]), CreatedBy = Name(r["first_name"], r["last_name"]), Type = S(r["btype"]), Dim = S(r["dim"]),
             Start = D(r["itbh_startqty"]), Current = D(r["itbh_currentqty"])
         };
     }
@@ -440,7 +441,7 @@ public static class BatchTrace
             notFound = false,
             batch = new
             {
-                id = b.Id, no = b.No, cust = b.Cust, item = b.Item, code = b.Code, type = b.Type, created = b.Created, createdBy = b.CreatedBy,
+                id = b.Id, no = b.No, cust = b.Cust, item = b.Item, dim = b.Dim, code = b.Code, type = b.Type, created = b.Created, createdBy = b.CreatedBy,
                 branch = b.Branch, uom = b.Uom, original = b.Start, current = b.Current, originLabel = OriginLabel(o)
             },
             origin
@@ -495,8 +496,8 @@ public static class BatchTrace
         {
             var ps = new List<MySqlParameter>();
             string inIds = InList("m", itpmIds, ps);
-            DataTable pt = Q("select o.itpm_id,o.itpi_inputoutput as io,o.itpi_quantity as q,o.itbh_id," + BatchLabel.Sql("ob") + " as itbh_no,ob.itbh_custbatchid as cb,ob.itbs_id,ob.branch_id,im.itm_name,im.itm_code "
-                + "from tbl_item_pro_items o inner join tbl_item_batch ob on ob.itbh_id=o.itbh_id left join tbl_item_master im on im.itm_id=ob.itm_id "
+            DataTable pt = Q("select o.itpm_id,o.itpi_inputoutput as io,o.itpi_quantity as q,o.itbh_id," + BatchLabel.Sql("ob") + " as itbh_no,            ob.itbh_custbatchid as cb,ob.itbs_id,ob.branch_id,im.itm_name,im.itm_code," + ItemDimension.Batch("ob", "pdu") + " as dim "
+                            + "from tbl_item_pro_items o inner join tbl_item_batch ob on ob.itbh_id=o.itbh_id left join tbl_item_master im on im.itm_id=ob.itm_id " + ItemDimension.BatchJoin("ob", "pdu")
                 + "where o.itpm_id in (" + inIds + ") order by o.itpm_id,o.itpi_serial", ps.ToArray());
             peers = pt.Rows.Cast<DataRow>().ToList();
             var sioByItpm = new Dictionary<int, Tuple<int, int, int>>(); // itpm -> (sio, itbs, branch)
@@ -659,7 +660,7 @@ public static class BatchTrace
             bool hasOrder = prodOrder.TryGetValue(itpm, out smo);
             var other = peers.Where(x => I(x["itpm_id"]) == itpm && I(x["io"]) == (output ? 1 : 2)).Select(x => new
             {
-                id = I(x["itbh_id"]), no = S(x["itbh_no"]), item = S(x["itm_name"]), qty = D(x["q"]), url = BatchUrl(I(x["itbh_id"]))
+                id = I(x["itbh_id"]), no = S(x["itbh_no"]), item = S(x["itm_name"]), dim = S(x["dim"]), qty = D(x["q"]), url = BatchUrl(I(x["itbh_id"]))
             }).ToList();
             string created = Dt(r["created"]) ?? Dt(r["docdate"]);
             string url = hasOrder ? OrderUrl(smo, "tabProduction") : null;

@@ -20,8 +20,19 @@ using System.Linq;
 // Ledger rows are added, never changed. A return without batch ids (made by the mobile apps or the old pages) is not changed here.
 public static partial class SalesReturn
 {
-    // The line amounts exactly as the procedure calculates them (DECIMAL arithmetic in the database).
-    const string TaxExcluded = "round((si_price*@q)-((si_price*@q*si_discount_rate)/100),4)";
+    // The line amounts as the procedure calculates them (DECIMAL arithmetic in the database), but kept to 2 decimals like every other amount.
+    const string TaxExcluded = "round((si_price*@q)-((si_price*@q*si_discount_rate)/100),2)";
+    const string TaxExcludedStored = "round((si_price*sri_qty)-((si_price*sri_qty*si_discount_rate)/100),2)";
+
+    // The procedure stores the amounts of a new return with 4 decimals: round every line and the totals of the return to 2 decimals, as ApplyEdit does.
+    static void RoundAmounts(MySqlConnection con, MySqlTransaction tx, int srmId)
+    {
+        X(con, tx, "update tbl_salesreturn_items set sri_discount_amount=round((si_price*sri_qty*si_discount_rate)/100,2),"
+            + "sri_tax_amount=round((" + TaxExcludedStored + "*sri_tax_percentage/100)*(1+(sri_cess/100)),2) where srm_id=@p", P("@p", srmId));
+        X(con, tx, "update tbl_salesreturn_items set sri_total=round(" + TaxExcludedStored + "+sri_tax_amount,2) where srm_id=@p", P("@p", srmId));
+        DataRow t = Q(con, tx, "select ifnull(sum(sri_tax_amount),0) as tax,ifnull(sum(sri_total),0) as total from tbl_salesreturn_items where srm_id=@p", P("@p", srmId)).Rows[0];
+        X(con, tx, "update tbl_salesreturn_master set srm_tax_amount=@x,srm_amount=@a where srm_id=@p", P("@x", D(t["tax"])), P("@a", D(t["total"])), P("@p", srmId));
+    }
 
     static void ValidateEditRequest(SrEditRequest rq)
     {
@@ -147,10 +158,10 @@ public static partial class SalesReturn
                 if (delta > extra)
                     throw new SalesReturnException(line.name + ": the quantity can be raised by no more than " + extra + ", what the invoice sold of this batch minus what the returns (cancelled ones too) already hold.");
             }
-            X(con, tx, "update tbl_salesreturn_items set sri_qty=@q,sri_type=@t,sri_discount_amount=round((si_price*@q*si_discount_rate)/100,4),"
-                + "sri_tax_amount=round((" + TaxExcluded + "*sri_tax_percentage/100)*(1+(sri_cess/100)),4) where sri_id=@i and srm_id=@p",
+            X(con, tx, "update tbl_salesreturn_items set sri_qty=@q,sri_type=@t,sri_discount_amount=round((si_price*@q*si_discount_rate)/100,2),"
+                + "sri_tax_amount=round((" + TaxExcluded + "*sri_tax_percentage/100)*(1+(sri_cess/100)),2) where sri_id=@i and srm_id=@p",
                 P("@q", newQty), P("@t", newType), P("@i", line.sriId), P("@p", h.srmId));
-            X(con, tx, "update tbl_salesreturn_items set sri_total=round(" + TaxExcluded + "+sri_tax_amount,4) where sri_id=@i and srm_id=@p",
+            X(con, tx, "update tbl_salesreturn_items set sri_total=round(" + TaxExcluded + "+sri_tax_amount,2) where sri_id=@i and srm_id=@p",
                 P("@q", newQty), P("@i", line.sriId), P("@p", h.srmId));
         }
         if (changed == 0)

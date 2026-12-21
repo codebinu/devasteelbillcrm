@@ -126,13 +126,13 @@ public static partial class SalesOrderStock
         Snapshot uoms = LoadUomSnapshot(db, tx);
         factors = new Dictionary<int, decimal[]>();
         DataTable dt = Sel(db, tx, "select sio.sio_id,sio.row_no,sio.itbs_id,sio.itm_id,sio.itm_name as sio_name,sio.tum_id,sio.sio_finalqty,sio.sio_org_price,sio.sio_price,sio.sio_discount_rate,sio.sio_item_note,sio.sio_print_name,"
-            + "tis.branch_id as tis_branch,tis.itm_id as tis_itm,tis.itm_code,tp.tp_tax_percentage,tp.tp_cess,"
+            + "tis.branch_id as tis_branch,tis.itm_id as tis_itm,tis.itm_code,tp.tp_tax_percentage,tp.tp_cess," + ItemDimension.OrderLine("sio", "ldu") + " as dim,"
             + "m.itm_name,m.itsv_printing_name,m.itm_type,m.itsv_uom_purchase,m.itsv_uom_sales,"
             + "ifnull((select sum(si.si_qty) from tbl_sales_items si inner join tbl_sales_master sm on sm.sm_id=si.sm_id "
             + "where si.sio_id=sio.sio_id and sm.sm_refid=sio.smo_id and sm.sm_is_inter_stock_transfer_invoice=0 and " + SalesOrderStatus.ValidInvoiceSql + "),0) as invoiced,"
             + "ifnull((select sum(r.itbsr_qty) from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
             + "inner join tbl_itembranch_stock bs on bs.itbs_id=b.itbs_id where r.sio_id=sio.sio_id and bs.itm_id=sio.itm_id),0) as reserved_batch "
-            + "from tbl_sales_items_order sio left join tbl_itembranch_stock tis on tis.itbs_id=sio.itbs_id "
+            + "from tbl_sales_items_order sio " + ItemDimension.OrderLineJoin("sio", "ldu") + " left join tbl_itembranch_stock tis on tis.itbs_id=sio.itbs_id "
             + "left join tbl_item_master m on m.itm_id=sio.itm_id left join tbl_tax_profile tp on tp.tp_tax_code=tis.tp_tax_code "
             + "where sio.smo_id=@o order by sio.row_no,sio.sio_id",
             new MySqlParameter("@o", smoId));
@@ -151,6 +151,7 @@ public static partial class SalesOrderStock
                 CustomPrintName = PrintName.Clean(S(r["sio_print_name"])),
                 PrintName = PrintName.Effective(r["sio_print_name"], r["itsv_printing_name"]),
                 Code = S(r["itm_code"]),
+                Dim = S(r["dim"]),
                 Note = ItemRemark.Clean(S(r["sio_item_note"])),
                 IsProduct = I(r["itm_type"]) == 1,
                 Ordered = D(r["sio_finalqty"]),

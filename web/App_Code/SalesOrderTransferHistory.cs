@@ -14,7 +14,7 @@ using System.Linq;
 //  - Nothing in this file writes to the database.
 public class OrderTransferLine
 {
-    public string code, name, batchNo, uom;
+    public string code, name, batchNo, uom, dim;
     public decimal qty;
 }
 
@@ -106,13 +106,13 @@ public static partial class SalesOrderStock
                 }
                 // The ids come from the database as integers.
                 string ids = string.Join(",", byId.Keys.Select(x => x.ToString(CultureInfo.InvariantCulture)));
-                foreach (DataRow r in db.SelectQuery("select si.st_id,im.itm_code,im.itm_name," + BatchLabel.Sql("bt") + " as itbh_no,si.sti_quantity,u.tum_name " + TransferItemsFrom
-                    + " left join tbl_item_master im on im.itm_id=si.itm_id left join tbl_item_batch bt on bt.itbh_id=si.itbh_id "
+                foreach (DataRow r in db.SelectQuery("select si.st_id,im.itm_code,im.itm_name," + BatchLabel.Sql("bt") +                 " as itbh_no," + ItemDimension.Batch("bt", "bdu") + " as dim,si.sti_quantity,u.tum_name " + TransferItemsFrom
+                                    + " left join tbl_item_master im on im.itm_id=si.itm_id left join tbl_item_batch bt on bt.itbh_id=si.itbh_id " + ItemDimension.BatchJoin("bt", "bdu")
                     + "left join tbl_item_uom u on u.tum_id=coalesce(nullif(bt.tum_id,0),im.itsv_uom_purchase)" + TransferLineOfOrder
                     + " and si.st_id in (" + ids + ") order by si.st_id,si.sti_id", o).Rows)
                 {
                     OrderTransfer t = byId[I(r["st_id"])];
-                    var l = new OrderTransferLine { code = S(r["itm_code"]), name = S(r["itm_name"]), batchNo = S(r["itbh_no"]), uom = S(r["tum_name"]), qty = D(r["sti_quantity"]) };
+                    var l = new OrderTransferLine { code = S(r["itm_code"]), name = S(r["itm_name"]), batchNo = S(r["itbh_no"]), dim = S(r["dim"]), uom = S(r["tum_name"]), qty = D(r["sti_quantity"]) };
                     t.lines.Add(l);
                     t.totalQty += l.qty;
                 }

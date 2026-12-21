@@ -8,7 +8,7 @@ using System.Data;
 using System.Globalization;
 using System.Linq;
 
-// The only place that calls sp_save_sales_return_entry1.0. The procedure commits or rolls back on its own and reports through OUT p_result (JSON: success, error_code, message).
+// The only place that calls sp_save_sales_return_entry1.1. The procedure commits or rolls back on its own and reports through OUT p_result (JSON: success, error_code, message).
 // It is always called with status Initiated (see SalesReturn.cs for why): it then stores the return and its lines and posts nothing. Everything it does not check is checked here
 // first, under the warehouse lock: the user owns the warehouse, the invoice is a delivered invoice of this customer and warehouse, the date is not in the future nor before the
 // invoice, and every quantity is a whole number within what the invoice lines can give back. Prices, tax and batches are never taken from the browser: they are read from the
@@ -218,6 +218,19 @@ public static partial class SalesReturn
                     JObject o = CallProcedure(con, payload, out id);
                     if (!Succeeded(o, id))
                         throw new SalesReturnException(ProcedureMessage(o, "The return could not be saved and no changes were made. Please try again."));
+                    // The return is saved; a failure here leaves the procedure's own amounts (4 decimals) and does not undo it.
+                    try
+                    {
+                        using (MySqlTransaction tx = con.BeginTransaction())
+                        {
+                            RoundAmounts(con, tx, id);
+                            tx.Commit();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        new LogClass(ErrorLog).write(ex);
+                    }
                     result.ok = true;
                     result.id = id;
                     result.message = "Sales return " + prefix + serial + suffix + " was saved. The stock and the customer account change when the return is received.";

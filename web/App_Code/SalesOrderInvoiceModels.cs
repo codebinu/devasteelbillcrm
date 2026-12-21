@@ -54,7 +54,7 @@ public class SalesOrderInvoiceResult
 public class SalesOrderInvoiceLine
 {
     public int SioId, RowNo, ItmId, ItbsId;
-    public string Name, PrintName, Code, Uom, Note;
+    public string Name, PrintName, Code, Uom, Note, Dim;
     // The Print Name saved on the order line (null = the item master's); copied to the invoice line
     public string CustomPrintName;
     public decimal Ordered, Invoiced, Remaining, Reserved;

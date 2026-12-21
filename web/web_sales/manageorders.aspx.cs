@@ -44,9 +44,9 @@ public partial class web_sales_manageorders : System.Web.UI.Page
         sb.Append("{");
         string selectvar2 = "";
         string qry = "";
-        selectvar2 = selectvar2 + " itm.itm_qty_per_carton,ifnull(nullif(trim(si.si_print_name),''),itm.itsv_printing_name) as print_name,si.si_id,si.row_no, si.itm_code,si.si_item_note,";
+        selectvar2 = selectvar2 + " itm.itm_qty_per_carton,ifnull(nullif(trim(si.si_print_name),''),itm.itsv_printing_name) as print_name,si.si_id,si.row_no, si.itm_code,si.si_item_note," + SalesItemDim.InvoiceLine("md") + " as dim,";
         selectvar2 = selectvar2 + " si.itm_name , si.si_qty, si.si_org_price,si.si_price, si.si_discount_rate, si.si_discount_amount, si.si_net_amount,si.si_foc,(si.si_net_amount-si.si_tax_amount) as si_tax_excluded_total,si.si_tax_amount,si.si_total,si.si_itm_type  ";
-        qry = "select " + selectvar2 + " from tbl_sales_items si INNER JOIN tbl_itembranch_stock itb ON itb.itbs_id=si.itbs_id INNER JOIN tbl_item_master itm ON itm.itm_id=itb.itm_id where si.sm_id='" + billno + "' and si.si_itm_type!=2 order by si.row_no";
+        qry = "select " + selectvar2 + " from tbl_sales_items si INNER JOIN tbl_itembranch_stock itb ON itb.itbs_id=si.itbs_id INNER JOIN tbl_item_master itm ON itm.itm_id=itb.itm_id " + SalesItemDim.InvoiceLineJoin("si", "md") + " where si.sm_id='" + billno + "' and si.si_itm_type!=2 order by si.row_no";
         dtItems = db.SelectQuery(qry);
         sb.Append("\"items\":");
         sb.Append(JsonConvert.SerializeObject(dtItems,Formatting.Indented));
@@ -121,9 +121,9 @@ public partial class web_sales_manageorders : System.Web.UI.Page
             retObj.id = dtRetHead.Rows[i]["srm_id"];
             retObj.date = dtRetHead.Rows[i]["date"];
             retObj.amount = dtRetHead.Rows[i]["amt"];
-            string qryRetItems = "SELECT `itm_code`, `itm_name`, `si_price` as price"
-                + " , `sri_qty` as qty, `sri_discount_amount` as discount, `sri_total` as total "
-                + " FROM `tbl_salesreturn_items` WHERE srm_id='" + dtRetHead.Rows[i]["srm_id"] + "'";
+            string qryRetItems = "SELECT rdi.`itm_code`, rdi.`itm_name`, rdi.`si_price` as price"
+                + " , rdi.`sri_qty` as qty, rdi.`sri_discount_amount` as discount, rdi.`sri_total` as total, " + ItemDimension.Batch("rdb", "rdbu") + " as dim "
+                + " FROM `tbl_salesreturn_items` rdi left join tbl_item_batch rdb on rdb.itbh_id=rdi.itbh_id " + ItemDimension.BatchJoin("rdb", "rdbu") + " WHERE rdi.srm_id='" + dtRetHead.Rows[i]["srm_id"] + "'";
             DataTable dtRetItems = db.SelectQuery(qryRetItems);
             retObj.items = dtRetItems;
             lstReturn.Add(retObj);

@@ -252,7 +252,7 @@
                     var body = $('#tblReceive tbody').empty();
                     $.each(r.lines, function (i, l) {
                         var tr = $('<tr></tr>');
-                        tr.append($('<td></td>').text(i + 1)).append($('<td></td>').text(l.item).append($('<div class="tb-muted tb-small"></div>').text(l.code)))
+                        tr.append($('<td></td>').text(i + 1)).append($('<td></td>').text(l.item).append($('<div class="tb-muted tb-small"></div>').text(l.code)).append(l.dim ? $('<small class="text-muted item-dim" style="display:block"></small>').text(l.dim) : null))
                             .append($('<td></td>').text(l.batch)).append($('<td></td>').text(l.uom))
                             .append($('<td class="st-amount"></td>').html(TB.qty(l.qty))).append($('<td class="st-amount"></td>').html(money(l.rate)))
                             .append($('<td class="st-amount"></td>').html('<b>' + money(l.amount) + '</b>'));

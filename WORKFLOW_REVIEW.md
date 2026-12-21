@@ -8,9 +8,9 @@ The live DB holds 19 stored procedures and no functions. The app calls these:
 
 | Procedure | Called from |
 |---|---|
-| `sp_save_purchase_entry1.2` | `web_purchase/purchaseentry.aspx.cs`, `web_purchase/editPurchase.aspx.cs` |
-| `sp_save_production_entry1.2` | `App_Code/ProductionService.cs` |
-| `sp_save_sales_entry1.2` | `App_Code/SalesOrderInterStock.cs` |
+| `sp_save_purchase_entry1.3` | `web_purchase/purchaseentry.aspx.cs`, `web_purchase/editPurchase.aspx.cs` |
+| `sp_save_production_entry1.3` | `App_Code/ProductionService.cs` |
+| `sp_save_sales_entry1.3` | `App_Code/SalesOrderInterStock.cs` |
 | `sp_create_purchase_from_sales1.0` | `App_Code/SalesOrderInterStock.cs` |
 | `sp_save_sales_order_json` | `web_sales/new_sales_order.aspx.cs`, `App_Code/SalesOrderSync.cs` |
 | `usp_CalculateBOMRequiredQty` | `App_Code/SalesOrderStockBatchRequirement.cs` |

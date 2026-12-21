@@ -10,7 +10,7 @@ using System.Linq;
 
 // Purchase Returns: goods sent back to a vendor against one completed purchase of a warehouse (web_purchase/purchasereturn.aspx, list_purchasereturns.aspx,
 // manage_purchasereturns.aspx, printPurchaseReturn.aspx).
-//  - New        : `sp_save_purchase_return_entry1.0` (live DB only, not in the repo) stores the return, takes the stock out of the batch and the warehouse at once (stock
+//  - New        : `sp_save_purchase_return_entry1.1` (live DB only, not in the repo) stores the return, takes the stock out of the batch and the warehouse at once (stock
 //                 ledger action type 4) and debits the vendor ledger (tbl_transactions action type 4). It trusts its caller for prices, tax and numbering, accepts only whole
 //                 quantities (INT) and a return without a purchase, so this class reads every price/tax/batch from the purchase line, requires the purchase and numbers the return.
 //  - Edit       : the procedure has no edit. A return that is still Initiated can have its quantities changed, lines removed and its note changed; the difference is posted the way
@@ -57,7 +57,7 @@ public class PrPurchase
 public class PrPurchaseLine
 {
     public int piId, itbsId, itbhId, max;
-    public string code, name, batch, uom;
+    public string code, name, batch, uom, dim;
     public decimal purchased, returned, onHand, reserved, free, price, discountRate, taxRate, cess;
 }
 
@@ -113,7 +113,7 @@ public static partial class PurchaseReturn
     // Same permission as the Sales Return page, which the old purchase return page used.
     public const int PageId = 38;
     const string ErrorLog = "purchasereturnerror";
-    const string Procedure = "sp_save_purchase_return_entry1.0";
+    const string Procedure = "sp_save_purchase_return_entry1.1";
     const int Initiated = 1, Received = 2, Approved = 3, Cancelled = 4;
     const int MaxQty = 999999999;
 
@@ -366,9 +366,9 @@ public static partial class PurchaseReturn
         + "ifnull(bb.ibhb_qty,0) as onhand,"
         + "ifnull((select sum(r.itbsr_qty) from tbl_item_batchstock_reserve r where r.itbh_id=b.itbh_id and ifnull(nullif(r.branch_id,0),b.branch_id)=pm.branch_id),0) as reserved,"
         + "ifnull(b.itbh_currentqty,0) as batchqty,"
-        + "(select ifnull(sum(t.cr_qty-t.dr_qty),0) from tbl_stock_transactions t where t.itbs_id=pi.itbs_id) as ledger "
+        + "(select ifnull(sum(t.cr_qty-t.dr_qty),0) from tbl_stock_transactions t where t.itbs_id=pi.itbs_id) as ledger," + ItemDimension.Batch("b", "dimu") + " as dim "
         + "from tbl_purchase_items pi inner join tbl_purchase_master pm on pm.pm_id=pi.pm_id "
-        + "inner join tbl_item_batch b on b.itbh_id=pi.itbh_id "
+        + "inner join tbl_item_batch b on b.itbh_id=pi.itbh_id " + ItemDimension.BatchJoin("b", "dimu")
         + "left join tbl_itembranch_stock tis on tis.itbs_id=pi.itbs_id left join tbl_item_master m on m.itm_id=tis.itm_id left join tbl_item_uom u on u.tum_id=m.itsv_uom_purchase "
         + "left join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id and bb.branch_id=pm.branch_id "
         + "and bb.ibhb_id=(select min(x.ibhb_id) from tbl_item_batchbranch x where x.itbh_id=b.itbh_id and x.branch_id=pm.branch_id) ";
@@ -389,7 +389,7 @@ public static partial class PurchaseReturn
         bool taxed = I(r["branch_tax_method"]) != 0;
         return new PrPurchaseLine
         {
-            piId = I(r["pi_id"]), itbsId = I(r["itbs_id"]), itbhId = I(r["itbh_id"]), code = S(r["itm_code"]), name = S(r["itm_name"]), batch = S(r["itbh_no"]), uom = S(r["tum_name"]),
+            piId = I(r["pi_id"]), itbsId = I(r["itbs_id"]), itbhId = I(r["itbh_id"]), code = S(r["itm_code"]), name = S(r["itm_name"]),             batch = S(r["itbh_no"]), uom = S(r["tum_name"]), dim = S(r["dim"]),
             purchased = purchased, returned = D(r["returned"]), onHand = onHand, reserved = reserved, free = free,
             // pi_total is the tax-excluded value before discount, so the unit price is exact even when the purchase price included tax.
             price = purchased > 0m ? Math.Round(D(r["pi_total"]) / purchased, 4, MidpointRounding.AwayFromZero) : 0m,

@@ -50,9 +50,9 @@ public partial class web_sales_editorder : System.Web.UI.Page
         string selectvar2 = "";
         string bal_wal_qry = "";
         string qry = "";
-        selectvar2 = selectvar2 + " row_no, itbs_id,itm_code,";
-        selectvar2 = selectvar2 + " itm_name , si_qty, si_org_price,si_price, si_discount_rate, si_discount_amount, si_net_amount,si_foc,si_tax_excluded_total,si_tax_amount,si_item_cess,si_item_tax,si_total,si_itm_type,itm_type,si_item_note ";
-        qry = "select " + selectvar2 + " from tbl_sales_items where sm_id='" + billno + "' and si_itm_type!=2 order by row_no";
+        selectvar2 = selectvar2 + " si.row_no, si.itbs_id,si.itm_code,";
+        selectvar2 = selectvar2 + " si.itm_name , si.si_qty, si.si_org_price,si.si_price, si.si_discount_rate, si.si_discount_amount, si.si_net_amount,si.si_foc,si.si_tax_excluded_total,si.si_tax_amount,si.si_item_cess,si.si_item_tax,si.si_total,si.si_itm_type,si.itm_type,si.si_item_note," + SalesItemDim.InvoiceLine("ed") + " as dim ";
+        qry = "select " + selectvar2 + " from tbl_sales_items si " + SalesItemDim.InvoiceLineJoin("si", "ed") + " where si.sm_id='" + billno + "' and si.si_itm_type!=2 order by si.row_no";
         dtItems = db.SelectQuery(qry);
         sb.Append("\"items\":");
         sb.Append(JsonConvert.SerializeObject(dtItems, Formatting.Indented));

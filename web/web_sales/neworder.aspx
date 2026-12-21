@@ -842,7 +842,7 @@
 
                             var qthm = "";
                            
-                            htm += "<tr ><td>" + getHighlightedValue(filters.itemcode, row.orderDate) + "</td><td>" + getHighlightedValue(filters.itm_name, row.itm_name) + "</td><td>" + row.si_price + "/" + row.si_qty + "</td>";
+                            htm += "<tr ><td>" + getHighlightedValue(filters.itemcode, row.orderDate) + "</td><td>" + getHighlightedValue(filters.itm_name, row.itm_name) + (row.dim ? "<br /><small class='text-muted item-dim'>" + $("<div>").text(row.dim).html() + "</small>" : "") + "</td><td>" + row.si_price + "/" + row.si_qty + "</td>";
                             htm += "<td>" + row.si_discount_amount + "</td></tr>";
                             //alert(htm);
                             // $('#tablepos > tbody > tr:gt(' + (i + 2) + ')').remove();

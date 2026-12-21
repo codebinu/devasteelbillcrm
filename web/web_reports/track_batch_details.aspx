@@ -67,7 +67,7 @@
             h += '<div style="margin:6px 0 10px">' + TB.typeBadge(b.type) + ' ' + TB.originBadge(b.originLabel == "Purchase" ? "purchase" : b.originLabel == "Production" ? "production" : "none", b.originLabel) + '</div>';
             h += '</div></div>';
             h += '<div class="row">';
-            h += '<div class="col-md-3 col-sm-6"><dl class="tb-kv">' + kv("Item", TB.esc(b.item)) + kv("Item code", TB.esc(b.code)) + '</dl></div>';
+            h += '<div class="col-md-3 col-sm-6"><dl class="tb-kv">' + kv("Item", TB.esc(b.item) + dimSmall(b)) + kv("Item code", TB.esc(b.code)) + '</dl></div>';
             h += '<div class="col-md-3 col-sm-6"><dl class="tb-kv">' + kv("Batch ID", TB.esc(b.id)) + kv("Customer batch number", b.type == "customer" ? TB.esc(b.cust) : "") + '</dl></div>';
             h += '<div class="col-md-3 col-sm-6"><dl class="tb-kv">' + kv("Created", TB.date(b.created) + (b.createdBy ? ' <span class="tb-muted tb-small">by ' + TB.esc(b.createdBy) + '</span>' : "")) + kv("Warehouse", TB.esc(b.branch)) + '</dl></div>';
             h += '<div class="col-md-3 col-sm-6"><dl class="tb-kv">' + kv("Current quantity", '<b>' + TB.qtyUom(b.current, b.uom) + '</b>') + kv("Original quantity", TB.qtyUom(b.original, b.uom)) + '</dl></div>';
@@ -163,9 +163,11 @@
 
         function row(cells) { return "<tr><td>" + cells.join("</td><td>") + "</td></tr>"; }
 
+        function dimSmall(x) { return x && x.dim ? '<br /><small class="text-muted item-dim">' + TB.esc(x.dim) + '</small>' : ''; }
+
         function batchLinks(list) {
             if (!list || !list.length) return '<span class="tb-muted">&mdash;</span>';
-            return $.map(list, function (b) { return TB.link(b.no, b.url) + (b.item ? ' <span class="tb-muted tb-small">' + TB.qty(b.qty) + '</span>' : ''); }).join("<br />");
+            return $.map(list, function (b) { return TB.link(b.no, b.url) + (b.item ? ' <span class="tb-muted tb-small">' + TB.qty(b.qty) + '</span>' : '') + dimSmall(b); }).join("<br />");
         }
 
         function renderHistory(h) {

@@ -79,6 +79,11 @@
             return esc(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
 
+        // Size of the order line or batch ("10 x 4 FT"); nothing when it has none.
+        function dimHtml(d, block) {
+            return d ? '<small class="text-muted item-dim"' + (block ? ' style="display: block;"' : '') + '>' + esc(d) + '</small>' : '';
+        }
+
         function num(value) {
             return String(Math.round((Number(value) || 0) * 10000) / 10000);
         }
@@ -332,7 +337,7 @@
             var html = '<tr>'
                 + '<td><b>#' + esc(r.smoId) + '</b><span class="sub-note">' + esc(r.orderRef) + '</span><span class="sub-note">' + esc(r.orderDate) + ' &middot; ' + esc(r.orderStatusText) + '</span></td>'
                 + '<td>' + esc(r.customer) + '<span class="sub-note">' + esc(r.warehouse) + '</span></td>'
-                + '<td><strong>' + esc(r.itemName) + '</strong>' + (r.itemCode ? '<span class="sub-note">' + esc(r.itemCode) + '</span>' : '') + (r.uom ? '<span class="sub-note">' + esc(r.uom) + '</span>' : '') + '</td>'
+                + '<td><strong>' + esc(r.itemName) + '</strong>' + dimHtml(r.dim, true) + (r.itemCode ? '<span class="sub-note">' + esc(r.itemCode) + '</span>' : '') + (r.uom ? '<span class="sub-note">' + esc(r.uom) + '</span>' : '') + '</td>'
                 + '<td class="num">' + num(r.ordered) + '</td>'
                 + '<td class="num">' + num(r.required) + '</td>'
                 + '<td class="num">' + num(r.produced) + '</td>'
@@ -871,7 +876,7 @@
             var html = '<div id="productionEntryAlert"></div>'
                 + '<h5><strong>Finished Item</strong></h5>'
                 + info('Sales order', esc(o.orderRef) + ' (#' + entryState.smoId + ')')
-                + info('Finished item', esc(o.itemName) + (o.itemCode ? ' (' + esc(o.itemCode) + ')' : ''))
+                + info('Finished item', esc(o.itemName) + (o.itemCode ? ' (' + esc(o.itemCode) + ')' : '') + (o.dim ? ' ' + dimHtml(o.dim) : ''))
                 + info('Sales order quantity', num(o.orderQty) + uom)
                 + info('Finished stock reserved for this order', num(o.finishedReserved) + uom)
                 + info('Pending production', '<span class="text-danger">' + num(o.pending) + uom + '</span>')
@@ -889,7 +894,7 @@
                     + '<th></th><th>Batch</th><th>Warehouse</th><th style="text-align: right;">Reserved</th><th style="text-align: right;">Finished quantity it produces</th><th>Check</th></tr></thead><tbody>'
                     + $.map(o.inputs, function (x) {
                         return '<tr' + (x.issue ? ' class="text-muted"' : '') + '><td><input type="radio" name="entryReservation" value="' + attr(x.reservationId) + '"' + (x.issue ? ' disabled="disabled"' : '') + ' /></td>'
-                            + '<td>' + esc(x.batchNo) + '</td><td>' + (x.warehouse ? esc(x.warehouse) : '<span class="text-muted">-</span>') + '</td>'
+                            + '<td>' + esc(x.batchNo) + dimHtml(x.dim, true) + '</td><td>' + (x.warehouse ? esc(x.warehouse) : '<span class="text-muted">-</span>') + '</td>'
                             + '<td style="text-align: right;">' + num(x.reservedQty) + ' ' + esc(x.uom) + '</td>'
                             + '<td style="text-align: right;">' + num(x.outputQty) + uom + '</td>'
                             + '<td>' + (x.issue ? '<span class="text-danger">' + esc(x.issue) + '</span>' : '<span class="text-success"><i class="fa fa-check"></i> Ready</span>') + '</td></tr>';

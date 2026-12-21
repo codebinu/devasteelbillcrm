@@ -210,7 +210,7 @@
                     + '<th class="st-amount">Quantity</th><th class="st-amount">Rate</th><th class="st-amount">Amount</th></tr></thead><tbody>';
                 if (lines.length == 0) h += '<tr><td colspan="6" class="tb-muted">No items.</td></tr>';
                 $.each(lines, function (i, l) {
-                    h += '<tr><td><div class="tb-item-name">' + TB.esc(l.item) + '</div><div class="tb-muted tb-small">' + TB.esc(l.code) + '</div></td>';
+                    h += '<tr><td><div class="tb-item-name">' + TB.esc(l.item) + '</div>' + (l.dim ? '<small class="text-muted item-dim">' + TB.esc(l.dim) + '</small>' : '') + '<div class="tb-muted tb-small">' + TB.esc(l.code) + '</div></td>';
                     h += '<td>' + (l.batch ? '<span class="tb-batch-no">' + TB.esc(l.batch) + '</span>' : '<span class="tb-muted">&mdash;</span>') + '</td>';
                     h += '<td>' + (l.orderId > 0 ? '<a href="view_sales_order.aspx?smoId=' + encodeURIComponent(l.orderId) + '">#' + TB.esc(l.orderId) + '</a>'
                         + (l.orderNo ? ' <span class="tb-muted tb-small">(' + TB.esc(l.orderNo) + ')</span>' : '') : '<span class="tb-muted">&mdash;</span>') + '</td>';

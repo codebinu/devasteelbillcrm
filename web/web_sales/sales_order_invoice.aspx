@@ -170,6 +170,7 @@
                                                     <td><%= sl++ %></td>
                                                     <td<%= l.PrintName != "" ? " title=\"Print Name: " + Enc(l.PrintName) + "\"" : "" %>>
                                                         <%= Enc(l.Name) %>
+                                                        <%= SalesItemDim.Html(l.Dim) %>
                                                         <% if (l.Code != "") { %><span class="sub-note"><%= Enc(l.Code) %></span><% } %>
                                                         <% if (l.IsProduct && l.WarehouseIds.Count > 0) { %><span class="sub-note">Stock at: <%= Enc(WarehouseNames(l)) %></span><% } %>
                                                         <% if (RowNote(l) != "") { %><span class="row-note"><%= Enc(RowNote(l)) %></span><% } %>

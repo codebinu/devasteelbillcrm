@@ -10,7 +10,7 @@ using System.Linq;
 
 // Sales Returns: goods a customer sends back against one delivered invoice of a warehouse (web_sales/salesreturn.aspx, list_salesreturns.aspx, manage_salesreturns.aspx,
 // PrintSalesReturn.aspx).
-//  - New        : `sp_save_sales_return_entry1.0` (live DB only, not in the repo) stores the return. It is ALWAYS called with status 1 (Initiated): then it only validates (customer,
+//  - New        : `sp_save_sales_return_entry1.1` (live DB only, not in the repo) stores the return. It is ALWAYS called with status 1 (Initiated): then it only validates (customer,
 //                 warehouse, invoice, batch, quantity not above what was sold and not returned yet) and stores the return and its lines, and moves no stock and no money. A status
 //                 of 2 or more would make it post the customer credit with ledger action type 6, which the rest of the application reads as a customer DEPOSIT (sales overview,
 //                 credit note and P&L reports) - the sales return credit is type 3 everywhere else. So the stock and the credit are posted here instead (see Receive).
@@ -54,7 +54,7 @@ public class SrInvoice
 public class SrInvoiceLine
 {
     public int siId, itbsId, itbhId, max;
-    public string code, name, batch, uom;
+    public string code, name, batch, uom, dim;
     public decimal sold, returned, price, discountRate, taxRate, cess;
     // Units of the batch (stock) per unit of the invoice line: the invoice sells in the line's unit and takes the stock out in the batch unit.
     public decimal factor;
@@ -112,7 +112,7 @@ public static partial class SalesReturn
     // The Sales Return permission page.
     public const int PageId = 38;
     const string ErrorLog = "salesreturnerror";
-    const string Procedure = "sp_save_sales_return_entry1.0";
+    const string Procedure = "sp_save_sales_return_entry1.1";
     const int Initiated = 1, Received = 2, Approved = 3, Cancelled = 4;
     // Reason of a line: 0 Damaged, 1 Expired, 2 Good condition (goes back to stock).
     const int GoodCondition = 2;
@@ -367,12 +367,14 @@ public static partial class SalesReturn
     // ---------- invoices and their returnable lines ----------
     // The ledger of an invoice line's batch: the stock the invoice took out ('Sold ...' rows, in the batch unit) against the quantity of its invoice rows (in the line's unit).
     static readonly string InvoiceLineSql = "select si.si_id,si.itbs_id,si.itbh_id,si.itm_code,si.itm_name," + BatchLabel.Sql("b") + " as itbh_no,u.tum_name,si.si_qty,si.si_price,si.si_total,si.si_discount_rate,si.si_item_tax,si.si_item_cess,"
+        + "coalesce(" + ItemDimension.OrderLine("sio", "dlu") + "," + ItemDimension.Batch("b", "dbu") + ") as dim,"
         + "sm.branch_tax_method,sm.branch_tax_inclusive,"
         + "ifnull((select sum(x.si_qty) from tbl_sales_items x where x.sm_id=si.sm_id and x.itbh_id=si.itbh_id),0) as pool_sold,"
         + "ifnull((select sum(r.sri_qty) from tbl_salesreturn_items r where r.sm_id=si.sm_id and r.itbh_id=si.itbh_id),0) as pool_returned,"
         + "ifnull((select sum(t.dr_qty) from tbl_stock_transactions t where t.action_type=1 and t.action_ref_id=si.sm_id and t.itbh_id=si.itbh_id and t.narration like 'Sold %'),0) as ledger_sold "
         + "from tbl_sales_items si inner join tbl_sales_master sm on sm.sm_id=si.sm_id inner join tbl_item_batch b on b.itbh_id=si.itbh_id "
-        + "left join tbl_sales_items_order sio on sio.sio_id=si.sio_id left join tbl_itembranch_stock tis on tis.itbs_id=si.itbs_id left join tbl_item_master m on m.itm_id=tis.itm_id "
+        + "left join tbl_sales_items_order sio on sio.sio_id=si.sio_id " + ItemDimension.OrderLineJoin("sio", "dlu") + ItemDimension.BatchJoin("b", "dbu")
+        + "left join tbl_itembranch_stock tis on tis.itbs_id=si.itbs_id left join tbl_item_master m on m.itm_id=tis.itm_id "
         + "left join tbl_item_uom u on u.tum_id=ifnull(nullif(sio.tum_id,0),m.itsv_uom_sales) ";
 
     // The most one line can give back now: whole units, within the line and within what the whole invoice sold of the batch minus what every return holds.
@@ -393,7 +395,7 @@ public static partial class SalesReturn
         decimal factor = poolSold > 0m && ledgerSold > 0m ? Math.Round(ledgerSold / poolSold, 6, MidpointRounding.AwayFromZero) : 0m;
         return new SrInvoiceLine
         {
-            siId = I(r["si_id"]), itbsId = I(r["itbs_id"]), itbhId = I(r["itbh_id"]), code = S(r["itm_code"]), name = S(r["itm_name"]), batch = S(r["itbh_no"]), uom = S(r["tum_name"]),
+            siId = I(r["si_id"]), itbsId = I(r["itbs_id"]), itbhId = I(r["itbh_id"]), code = S(r["itm_code"]), name = S(r["itm_name"]), batch = S(r["itbh_no"]), uom = S(r["tum_name"]), dim = S(r["dim"]),
             sold = sold, returned = poolReturned, price = price, discountRate = D(r["si_discount_rate"]), taxRate = taxed ? D(r["si_item_tax"]) : 0m, cess = taxed ? D(r["si_item_cess"]) : 0m,
             factor = factor, max = factor > 0m ? MaxReturnable(sold, poolSold, poolReturned) : 0
         };

@@ -58,8 +58,8 @@ public partial class web_reports_stockTransferReport : System.Web.UI.Page
 
 
         string innerqry = " SELECT sh.st_id, REPLACE(DATE_FORMAT(sh.st_date,'%d/%m/%Y'),'/','-') as TransferDate, ";
-        innerqry += " si.sti_id,im.itm_code, im.itm_name, si.sti_quantity,concat(ud.first_name,\" \",ud.last_name) as username,CASE WHEN tb1.branch_name IS NULL THEN 'CentralWarehouse' ELSE tb1.branch_name END AS source,CASE WHEN tb2.branch_name IS NULL THEN 'CentralWarehouse' ELSE tb2.branch_name END AS Dest";
-        innerqry = innerqry + " FROM tbl_stock_transfer_header sh LEFT JOIN tbl_stock_transfer_items si ON sh.st_id = si.st_id inner join tbl_item_master im on im.itm_id=si.itm_id inner join tbl_user_details ud on ud.user_id=sh.user_id left join tbl_branch tb1 on tb1.branch_id=sh.st_from_branch_id left join tbl_branch tb2 on tb2.branch_id=sh.st_to_branch_id " + query_condition + " order by st_id";
+        innerqry += " si.sti_id,im.itm_code, im.itm_name," + ItemDimension.Batch("sb", "sbu") + " as dim, si.sti_quantity,concat(ud.first_name,\" \",ud.last_name) as username,CASE WHEN tb1.branch_name IS NULL THEN 'CentralWarehouse' ELSE tb1.branch_name END AS source,CASE WHEN tb2.branch_name IS NULL THEN 'CentralWarehouse' ELSE tb2.branch_name END AS Dest";
+        innerqry = innerqry + " FROM tbl_stock_transfer_header sh LEFT JOIN tbl_stock_transfer_items si ON sh.st_id = si.st_id inner join tbl_item_master im on im.itm_id=si.itm_id left join tbl_item_batch sb on sb.itbh_id=si.itbh_id and si.itbh_id>0 " + ItemDimension.BatchJoin("sb", "sbu") + " inner join tbl_user_details ud on ud.user_id=sh.user_id left join tbl_branch tb1 on tb1.branch_id=sh.st_from_branch_id left join tbl_branch tb2 on tb2.branch_id=sh.st_to_branch_id " + query_condition + " order by st_id";
 
 
 

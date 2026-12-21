@@ -263,7 +263,7 @@
                 $.each(r.lines, function (i, l) {
                     var tr = $('<tr></tr>');
                     tr.append($('<td></td>').text(i + 1));
-                    tr.append($('<td></td>').html('<div class="tb-item-name">' + TB.esc(l.item) + '</div><div class="tb-muted tb-small">' + TB.esc(l.code) + '</div>'));
+                    tr.append($('<td></td>').html('<div class="tb-item-name">' + TB.esc(l.item) + '</div>' + (l.dim ? '<div class="tb-muted tb-small item-dim">' + TB.esc(l.dim) + '</div>' : '') + '<div class="tb-muted tb-small">' + TB.esc(l.code) + '</div>'));
                     tr.append($('<td></td>').html(l.batch ? '<span class="tb-batch-no">' + TB.esc(l.batch) + '</span>' : '<span class="tb-muted">&mdash;</span>'));
                     tr.append($('<td></td>').text(REASON[l.type] || ''));
                     tr.append($('<td class="sr-num"></td>').html(TB.esc(l.qty) + (l.uom ? ' <span class="tb-muted tb-small">' + TB.esc(l.uom) + '</span>' : '')));

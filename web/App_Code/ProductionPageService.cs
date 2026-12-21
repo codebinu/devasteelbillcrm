@@ -451,6 +451,7 @@ public static class ProductionPageService
                         r.orderStatusText,
                         orderStatusClass = SalesOrderStatus.Css(r.orderStatus),
                         r.pending,
+                        r.dim,
                         r.status,
                         r.statusClass,
                         message = note(r),
@@ -778,9 +779,9 @@ public static class ProductionPageService
 
             string select = "select pm.itpm_id,pm.itpm_doc_no,DATE_FORMAT(pm.itpm_createddate,'%d-%b-%Y %H:%i') as created,"
                 + "trim(concat_ws(' ',cu.first_name,cu.last_name)) as created_by,smo.smo_id,smo.smo_invoice_no,tc.cust_name,tb.branch_name,"
-                + "m.itm_name,m.itm_code," + BatchLabel.Sql("b") + " as itbh_no,pi.itpi_quantity,pu.tum_name as uom,"
+                + "m.itm_name,m.itm_code," + BatchLabel.Sql("b") + " as itbh_no,pi.itpi_quantity,pu.tum_name as uom," + ItemDimension.OrderLine("sio", "du") + " as dim,"
                 + "(select count(*) from tbl_item_pro_items x where x.itpm_id=pm.itpm_id and x.itpi_inputoutput=1) as input_count ";
-            string from = " from tbl_sales_items_order sio inner join tbl_sales_master_order smo on smo.smo_id=sio.smo_id"
+            string from = " from tbl_sales_items_order sio" + ItemDimension.OrderLineJoin("sio", "du") + "inner join tbl_sales_master_order smo on smo.smo_id=sio.smo_id"
                 + " inner join tbl_customer tc on tc.cust_id=smo.cust_id"
                 + " inner join tbl_item_batch b on b.itbh_custbatchid=concat('PRO-',b.itbh_created_doc_id,'-',sio.sio_id)"
                 + " inner join tbl_item_pro_master pm on pm.itpm_id=b.itbh_created_doc_id"

@@ -213,7 +213,7 @@
                     + '<th class="sr-amount">Discount</th><th class="sr-amount">Tax</th><th class="sr-amount">Total</th></tr></thead><tbody>';
                 if (t.lines.length == 0) h += '<tr><td colspan="8" class="tb-muted">No items.</td></tr>';
                 $.each(t.lines, function (i, l) {
-                    h += '<tr><td><div class="tb-item-name">' + TB.esc(l.item) + '</div><div class="tb-muted tb-small">' + TB.esc(l.code) + '</div></td>';
+                    h += '<tr><td><div class="tb-item-name">' + TB.esc(l.item) + '</div>' + (l.dim ? '<div class="tb-muted tb-small item-dim">' + TB.esc(l.dim) + '</div>' : '') + '<div class="tb-muted tb-small">' + TB.esc(l.code) + '</div></td>';
                     h += '<td>' + (l.batch ? '<span class="tb-batch-no">' + TB.esc(l.batch) + '</span>' : '<span class="tb-muted">&mdash;</span>') + '</td>';
                     h += '<td>' + TB.esc(REASON[l.type] || "") + '</td>';
                     h += '<td class="sr-amount">' + TB.esc(l.qty) + (l.uom ? ' <span class="tb-muted tb-small">' + TB.esc(l.uom) + '</span>' : '') + '</td>';

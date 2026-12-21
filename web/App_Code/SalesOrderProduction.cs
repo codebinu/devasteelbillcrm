@@ -22,6 +22,7 @@ public class ProductionJobRow
     public string docNo;
     public string itemName;
     public string itemCode;
+    public string dim;
     public string uom;
     public decimal orderQty;
     public decimal produced;
@@ -59,6 +60,7 @@ public class ProductionLineRow
     public int sl;
     public string itemName;
     public string itemCode;
+    public string dim;
     public string uom;
     public decimal orderQty;
     public decimal required;
@@ -82,6 +84,7 @@ public class ProductionEntryInput
     public string batchNo;
     public string warehouse;
     public string itemName;
+    public string dim;
     public decimal reservedQty;
     public decimal reservedQtySales;
     public string uom;
@@ -99,6 +102,7 @@ public class ProductionEntryOptions
     public string docNo;
     public string itemName;
     public string itemCode;
+    public string dim;
     public string uom;
     public decimal orderQty;
     public decimal finishedReserved;
@@ -128,6 +132,7 @@ public class ProductionMaterial
 {
     public string name;
     public string code;
+    public string dim;
     public string uom;
     public decimal quantity;
     public string batchNo;
@@ -150,6 +155,7 @@ public class ProductionJobDetail
     public string orderRef;
     public string itemName;
     public string itemCode;
+    public string dim;
     public string uom;
     public string branch;
     public decimal orderQty;
@@ -179,7 +185,7 @@ public static partial class SalesOrderStock
     sealed class JobRaw
     {
         public int ItpmId, SioId, BatchId, ItbsId, ItmId, LineTum, BranchId;
-        public string DocNo, Created, CreatedBy, BatchNo, BatchCreated, BranchName;
+        public string DocNo, Created, CreatedBy, BatchNo, BatchCreated, BranchName, Dim;
         public decimal OutQty, BatchQty, FinalQty;
     }
 
@@ -217,6 +223,7 @@ public static partial class SalesOrderStock
                     docNo = j.DocNo,
                     itemName = l.Name,
                     itemCode = l.Code,
+                    dim = j.Dim,
                     uom = convertible ? uom : "(UOM unverified)",
                     orderQty = convertible ? R6(c.Ordered) : 0m,
                     produced = R6(produced),
@@ -259,6 +266,7 @@ public static partial class SalesOrderStock
             }
 
             var totals = new Dictionary<string, ProductionUomTotal>();
+            Dictionary<int, string> lineDims = ProdLineDims(db, s.Lines.Select(x => x.SioId));
             int lineNo = 1;
             foreach (Line l in s.Lines)
             {
@@ -269,7 +277,7 @@ public static partial class SalesOrderStock
                     continue;
                 decimal produced;
                 producedByLine.TryGetValue(l.SioId, out produced);
-                var lr = new ProductionLineRow { sioId = l.SioId, sl = lineNo++, itemName = l.Name, itemCode = l.Code, uom = c.UomName ?? "" };
+                var lr = new ProductionLineRow { sioId = l.SioId, sl = lineNo++, itemName = l.Name, itemCode = l.Code, dim = ProdDimOf(lineDims, l.SioId), uom = c.UomName ?? "" };
                 if (hasJobs)
                     lr.references = lineRefs;
                 foreach (var byWh in result.rows.Where(x => x.sioId == l.SioId && x.warehouse != null).GroupBy(x => x.warehouse))
@@ -361,6 +369,7 @@ public static partial class SalesOrderStock
             d.orderRef = orderRef;
             d.itemName = l.Name;
             d.itemCode = l.Code;
+            d.dim = j.Dim;
             d.uom = c.UomName;
             d.branch = j.BranchName;
             d.orderQty = R6(c.Ordered);
@@ -385,6 +394,7 @@ public static partial class SalesOrderStock
                 {
                     name = S(r["itm_name"]),
                     code = S(r["itm_code"]),
+                    dim = S(r["dim"]),
                     uom = mf.HasValue ? UomName(s, sales) : "(UOM unverified)",
                     quantity = R4(D(r["itpi_quantity"]) * (mf ?? 1m)),
                     batchNo = S(r["itbh_no"]),
@@ -548,6 +558,7 @@ public static partial class SalesOrderStock
             o.docNo = ctx.DocNo;
             o.itemName = l.Name;
             o.itemCode = l.Code;
+            o.dim = ProdDimOf(ProdLineDims(db, new[] { sioId }), sioId);
             if (c.Error == null)
             {
                 o.uom = c.UomName;
@@ -564,6 +575,9 @@ public static partial class SalesOrderStock
             }
             List<ProductionEntryInput> inputs;
             o.blocker = EntryIssue(c, ctx, status, out inputs);
+            Dictionary<int, string> inputDims = ProdBatchDims(db, inputs.Select(x => x.batchId));
+            foreach (ProductionEntryInput x in inputs)
+                x.dim = ProdDimOf(inputDims, x.batchId);
             o.inputs = inputs;
             o.canSubmit = o.blocker == null;
             o.ok = true;
@@ -788,8 +802,8 @@ public static partial class SalesOrderStock
     {
         DataTable dt = db.SelectQueryForTransaction("select pm.itpm_id,pm.itpm_doc_no,date_format(pm.itpm_createddate,'%Y-%m-%d %H:%i') as created,"
             + "trim(concat_ws(' ',cu.first_name,cu.last_name)) as created_by,sio.sio_id,sio.itm_id,sio.itbs_id,sio.tum_id,sio.sio_finalqty,"
-            + "b.itbh_id," + BatchLabel.Sql("b") + " as itbh_no,b.itbh_currentqty,b.branch_id,tb.branch_name,pi.itpi_quantity "
-            + "from tbl_sales_items_order sio "
+            + "b.itbh_id," + BatchLabel.Sql("b") + " as itbh_no,b.itbh_currentqty,b.branch_id,tb.branch_name,pi.itpi_quantity," + ItemDimension.OrderLine("sio", "du") + " as dim "
+            + "from tbl_sales_items_order sio " + ItemDimension.OrderLineJoin("sio", "du")
             + "inner join tbl_item_batch b on b.itbh_custbatchid=concat('PRO-',b.itbh_created_doc_id,'-',sio.sio_id) "
             + "inner join tbl_item_pro_master pm on pm.itpm_id=b.itbh_created_doc_id "
             + "inner join tbl_item_pro_items pi on pi.itpm_id=pm.itpm_id and pi.itbh_id=b.itbh_id and pi.itpi_inputoutput=2 "
@@ -820,6 +834,7 @@ public static partial class SalesOrderStock
                 BatchQty = D(r["itbh_currentqty"]),
                 BranchId = I(r["branch_id"]),
                 BranchName = S(r["branch_name"]),
+                Dim = S(r["dim"]),
                 OutQty = D(r["itpi_quantity"])
             });
         }
@@ -831,8 +846,9 @@ public static partial class SalesOrderStock
         var map = new Dictionary<int, List<DataRow>>();
         var ps = new List<MySqlParameter>();
         string inList = InList("j", jobIds.Distinct().OrderBy(x => x), ps);
-        DataTable dt = db.SelectQueryForTransaction("select pi.itpm_id,pi.itpi_quantity,b.itbh_id," + BatchLabel.Sql("b") + " as itbh_no,m.itm_code,m.itm_name,m.itsv_uom_purchase,m.itsv_uom_sales "
-            + "from tbl_item_pro_items pi inner join tbl_item_batch b on b.itbh_id=pi.itbh_id left join tbl_item_master m on m.itm_id=b.itm_id "
+        DataTable dt = db.SelectQueryForTransaction("select pi.itpm_id,pi.itpi_quantity,b.itbh_id," + BatchLabel.Sql("b") + " as itbh_no,m.itm_code,m.itm_name,m.itsv_uom_purchase,m.itsv_uom_sales,"
+            + ItemDimension.Batch("b", "bu") + " as dim "
+            + "from tbl_item_pro_items pi inner join tbl_item_batch b on b.itbh_id=pi.itbh_id " + ItemDimension.BatchJoin("b", "bu") + "left join tbl_item_master m on m.itm_id=b.itm_id "
             + "where pi.itpi_inputoutput=1 and pi.itpm_id in (" + inList + ") order by pi.itpm_id,pi.itpi_serial", ps.ToArray());
         foreach (DataRow r in dt.Rows)
         {
@@ -855,5 +871,36 @@ public static partial class SalesOrderStock
         foreach (DataRow r in dt.Rows)
             list.Add(new ResRow { BatchId = I(r["itbh_id"]), SioId = I(r["sio_id"]), Qty = D(r["q"]) });
         return list;
+    }
+
+    // Size text ("10 x 4 FT") of order lines and batches for the screens that already hold only their ids; display only.
+    static Dictionary<int, string> ProdLineDims(mySqlConnection db, IEnumerable<int> sioIds)
+    {
+        var ps = new List<MySqlParameter>();
+        string inList = InList("d", sioIds.Distinct().OrderBy(x => x), ps);
+        DataTable dt = db.SelectQueryForTransaction("select sio.sio_id," + ItemDimension.OrderLine("sio", "du") + " as dim from tbl_sales_items_order sio"
+            + ItemDimension.OrderLineJoin("sio", "du") + "where sio.sio_id in (" + inList + ")", ps.ToArray());
+        var map = new Dictionary<int, string>();
+        foreach (DataRow r in dt.Rows)
+            map[I(r["sio_id"])] = S(r["dim"]);
+        return map;
+    }
+
+    static string ProdDimOf(Dictionary<int, string> map, int id)
+    {
+        string v;
+        return map.TryGetValue(id, out v) ? v : "";
+    }
+
+    static Dictionary<int, string> ProdBatchDims(mySqlConnection db, IEnumerable<int> batchIds)
+    {
+        var ps = new List<MySqlParameter>();
+        string inList = InList("d", batchIds.Distinct().OrderBy(x => x), ps);
+        DataTable dt = db.SelectQueryForTransaction("select b.itbh_id," + ItemDimension.Batch("b", "bu") + " as dim from tbl_item_batch b"
+            + ItemDimension.BatchJoin("b", "bu") + "where b.itbh_id in (" + inList + ")", ps.ToArray());
+        var map = new Dictionary<int, string>();
+        foreach (DataRow r in dt.Rows)
+            map[I(r["itbh_id"])] = S(r["dim"]);
+        return map;
     }
 }

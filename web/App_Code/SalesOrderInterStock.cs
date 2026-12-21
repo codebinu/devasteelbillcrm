@@ -11,7 +11,7 @@ using System.Web;
 
 // DEPRECATED (not in use): sales_order_interstock_transfer.aspx is replaced by New Transfer (new_stock_transfer.aspx?smoId=). Kept for reference and rollback.
 // Inter-warehouse stock transfer against a sales order (sales_order_interstock_transfer.aspx).
-//  - The source warehouse (tbl_branch) issues a sales invoice through sp_save_sales_entry1.2: branch_id = source warehouse, cust_id = the customer
+//  - The source warehouse (tbl_branch) issues a sales invoice through sp_save_sales_entry1.3: branch_id = source warehouse, cust_id = the customer
 //    account mapped to the target warehouse (tbl_branch.cust_id), sm_is_inter_stock_transfer_invoice = 1. The procedure takes the stock, the batch and
 //    the order line's reservation of every row (itbs_id / itbh_id / sio_id) from the source warehouse and uses the customer state against the source
 //    warehouse state for CGST/SGST or IGST.
@@ -59,7 +59,7 @@ public class InterStockBatch
 {
     public int itbhId;
     public int itbsId;
-    public string batchNo;
+    public string batchNo, dim;
     public decimal reserved, cost;
     public decimal physical;
     public decimal max;
@@ -68,7 +68,7 @@ public class InterStockBatch
 public class InterStockLine
 {
     public int sioId, itmId;
-    public string name, code, uom, lineUom, note;
+    public string name, code, uom, lineUom, note, dim;
     public decimal ordered, price, orgPrice, discountRate, taxPercent, cessPercent;
     public List<InterStockBatch> batches = new List<InterStockBatch>();
 }
@@ -118,7 +118,7 @@ public class InterStockTransferRow
 
 public class InterStockDetailItem
 {
-    public string name, code, batchNo, uom;
+    public string name, code, batchNo, uom, dim;
     public decimal qty, price, discountRate, taxPercent, cgst, sgst, igst, taxAmount, netAmount;
 }
 
@@ -155,7 +155,7 @@ public static partial class SalesOrderStock
         if (c != null && c.Type != JTokenType.Null)
             int.TryParse(Convert.ToString((object)c), out code);
         string message = o == null || o["message"] == null ? "" : Convert.ToString((object)o["message"]);
-        if (code == 30008 && procedure == "sp_save_sales_entry1.2")
+        if (code == 30008 && procedure == "sp_save_sales_entry1.3")
             return "This transfer was already submitted. Please reload the page.";
         if (code >= 30001 && code <= 30019 && message != "")
             return message;
@@ -339,11 +339,11 @@ public static partial class SalesOrderStock
     {
         Snapshot uoms = LoadUomSnapshot(db, false);
         DataTable lines = db.SelectQuery("select sio.sio_id,sio.row_no,sio.itm_id,sio.itm_name as sio_name,sio.tum_id,sio.sio_finalqty,sio.sio_org_price,sio.sio_price,sio.sio_discount_rate,"
-            + "m.itm_name,m.itm_type,m.itsv_uom_purchase,m.itsv_uom_sales from tbl_sales_items_order sio left join tbl_item_master m on m.itm_id=sio.itm_id "
+            + "m.itm_name,m.itm_type,m.itsv_uom_purchase,m.itsv_uom_sales," + ItemDimension.OrderLine("sio", "ldu") + " as dim from tbl_sales_items_order sio left join tbl_item_master m on m.itm_id=sio.itm_id " + ItemDimension.OrderLineJoin("sio", "ldu")
             + "where sio.smo_id=@o order by sio.row_no,sio.sio_id", new MySqlParameter[] { new MySqlParameter("@o", smoId) });
         DataTable stock = db.SelectQuery("select r.itbsr_id,r.sio_id,r.itbh_id,r.itbsr_qty," + BatchLabel.Sql("b") + " as itbh_no,b.itbh_cost,b.itbh_currentqty,ifnull(bb.ibhb_qty,0) as ibhb_qty,tis.itbs_id,tis.itm_id,tis.itm_code,tis.itbs_stock,tp.tp_tax_percentage,tp.tp_cess,"
-            + "cm.itm_name as comp_name,cm.itsv_uom_purchase as comp_purchase,cm.itsv_uom_sales as comp_sales "
-            + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
+            + "cm.itm_name as comp_name,cm.itsv_uom_purchase as comp_purchase,cm.itsv_uom_sales as comp_sales," + ItemDimension.Batch("b", "bdu") + " as dim "
+            + "from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id " + ItemDimension.BatchJoin("b", "bdu") + "inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
             // The warehouse a reservation is held in is its own branch_id (the common stock transfer moves it to the target warehouse); 0 = the batch's warehouse.
             + "inner join tbl_itembranch_stock tis on tis.itm_id=tis0.itm_id and tis.branch_id=ifnull(nullif(r.branch_id,0),b.branch_id) "
             + "left join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id and bb.branch_id=tis.branch_id "
@@ -365,6 +365,7 @@ public static partial class SalesOrderStock
                 sioId = sioId,
                 itmId = itmId,
                 name = S(r["itm_name"]) != "" ? S(r["itm_name"]) : S(r["sio_name"]),
+                dim = S(r["dim"]),
                 ordered = D(r["sio_finalqty"]),
                 discountRate = D(r["sio_discount_rate"]),
                 uom = UomName(uoms, purchaseTum > 0 ? purchaseTum : salesTum),
@@ -440,7 +441,7 @@ public static partial class SalesOrderStock
                 reserved = D(s["itbsr_qty"]);
                 max = Math.Max(0m, Math.Floor(Math.Min(Math.Min(reserved, physical), stockQty)));
             }
-            l.batches.Add(new InterStockBatch { itbhId = I(s["itbh_id"]), itbsId = I(s["itbs_id"]), batchNo = S(s["itbh_no"]), reserved = reserved, cost = D(s["itbh_cost"]), physical = physical, max = max });
+            l.batches.Add(new InterStockBatch { itbhId = I(s["itbh_id"]), itbsId = I(s["itbs_id"]), batchNo = S(s["itbh_no"]), dim = S(s["dim"]), reserved = reserved, cost = D(s["itbh_cost"]), physical = physical, max = max });
         }
         return taxMissing;
     }
@@ -623,7 +624,7 @@ public static partial class SalesOrderStock
     static int CallSalesProcedure(MySqlConnection con, JObject filters, JArray items, DateTime now, out string message)
     {
         message = null;
-        using (var cmd = new MySqlCommand("CALL `sp_save_sales_entry1.2`(@pf,@pi,@pn,@osm,@ores)", con))
+        using (var cmd = new MySqlCommand("CALL `sp_save_sales_entry1.3`(@pf,@pi,@pn,@osm,@ores)", con))
         {
             cmd.Parameters.Add(new MySqlParameter("@pf", MySqlDbType.LongText) { Value = filters.ToString(Formatting.None) });
             cmd.Parameters.Add(new MySqlParameter("@pi", MySqlDbType.LongText) { Value = items.ToString(Formatting.None) });
@@ -634,7 +635,7 @@ public static partial class SalesOrderStock
         int smId = ReadProcedureOutput(con, "@osm", "@ores", out o);
         if (smId > 0 && o != null && o["success"] != null && (bool)o["success"])
             return smId;
-        message = ProcedureMessage(o, "sp_save_sales_entry1.2", "The invoice could not be saved and no changes were made. Please try again.");
+        message = ProcedureMessage(o, "sp_save_sales_entry1.3", "The invoice could not be saved and no changes were made. Please try again.");
         return 0;
     }
 
@@ -865,12 +866,12 @@ public static partial class SalesOrderStock
             DataTable sm = db.SelectQuery("select sm_total,sm_discount_amount,sm_tax_amount,sm_netamount from tbl_sales_master where sm_id=@s", new MySqlParameter[] { new MySqlParameter("@s", smId) });
             if (sm.Rows.Count > 0)
                 result.salesTotals = new InterStockDetailTotals { total = D(sm.Rows[0]["sm_total"]), discount = D(sm.Rows[0]["sm_discount_amount"]), tax = D(sm.Rows[0]["sm_tax_amount"]), net = D(sm.Rows[0]["sm_netamount"]) };
-            foreach (DataRow r in db.SelectQuery("select si.itm_name,si.itm_code," + BatchLabel.Sql("b") + " as itbh_no,si.si_qty+ifnull(si.si_foc,0) as qty,si.si_price,si.si_discount_rate,si.si_item_tax,si.si_item_cgst,si.si_item_sgst,si.si_item_igst,"
-                + "si.si_tax_amount,si.si_net_amount," + UomOfStockSql("si.itbs_id") + " as uom from tbl_sales_items si left join tbl_item_batch b on b.itbh_id=si.itbh_id where si.sm_id=@s order by si.row_no,si.si_id",
+            foreach (DataRow r in db.SelectQuery(            "select si.itm_name,si.itm_code," + BatchLabel.Sql("b") + " as itbh_no," + ItemDimension.Batch("b", "bdu") + " as dim,si.si_qty+ifnull(si.si_foc,0) as qty,si.si_price,si.si_discount_rate,si.si_item_tax,si.si_item_cgst,si.si_item_sgst,si.si_item_igst,"
+                            + "si.si_tax_amount,si.si_net_amount," + UomOfStockSql("si.itbs_id") + " as uom from tbl_sales_items si left join tbl_item_batch b on b.itbh_id=si.itbh_id " + ItemDimension.BatchJoin("b", "bdu") + "where si.sm_id=@s order by si.row_no,si.si_id",
                 new MySqlParameter[] { new MySqlParameter("@s", smId) }).Rows)
                 result.salesItems.Add(new InterStockDetailItem
                 {
-                    name = S(r["itm_name"]), code = S(r["itm_code"]), batchNo = S(r["itbh_no"]), uom = S(r["uom"]), qty = D(r["qty"]), price = D(r["si_price"]), discountRate = D(r["si_discount_rate"]),
+                    name = S(r["itm_name"]), code = S(r["itm_code"]), batchNo = S(r["itbh_no"]), dim = S(r["dim"]), uom = S(r["uom"]), qty = D(r["qty"]), price = D(r["si_price"]), discountRate = D(r["si_discount_rate"]),
                     taxPercent = D(r["si_item_tax"]), cgst = D(r["si_item_cgst"]), sgst = D(r["si_item_sgst"]), igst = D(r["si_item_igst"]), taxAmount = D(r["si_tax_amount"]), netAmount = D(r["si_net_amount"])
                 });
             bool igst = result.salesItems.Any(x => x.igst > 0), gst = result.salesItems.Any(x => x.cgst > 0 || x.sgst > 0);
@@ -882,11 +883,11 @@ public static partial class SalesOrderStock
                 DataTable pm = db.SelectQuery("select pm_total,pm_discount_amount,pm_tax_amount,pm_netamount from tbl_purchase_master where pm_id=@p", pp);
                 if (pm.Rows.Count > 0)
                     result.purchaseTotals = new InterStockDetailTotals { total = D(pm.Rows[0]["pm_total"]), discount = D(pm.Rows[0]["pm_discount_amount"]), tax = D(pm.Rows[0]["pm_tax_amount"]), net = D(pm.Rows[0]["pm_netamount"]) };
-                foreach (DataRow r in db.SelectQuery("select pi.itm_name,pi.itm_code," + BatchLabel.Sql("b") + " as itbh_no,pi.pi_qty,pi.pi_price,pi.pi_discount_rate,pi.pi_item_tax,pi.pi_item_cgst,pi.pi_item_sgst,pi.pi_item_igst,"
-                    + "pi.pi_tax_amount,pi.pi_net_amount," + UomOfStockSql("pi.itbs_id") + " as uom from tbl_purchase_items pi left join tbl_item_batch b on b.itbh_id=pi.itbh_id where pi.pm_id=@p order by pi.row_no,pi.pi_id", pp).Rows)
+                foreach (DataRow r in db.SelectQuery(                "select pi.itm_name,pi.itm_code," + BatchLabel.Sql("b") + " as itbh_no," + ItemDimension.Batch("b", "bdu") + " as dim,pi.pi_qty,pi.pi_price,pi.pi_discount_rate,pi.pi_item_tax,pi.pi_item_cgst,pi.pi_item_sgst,pi.pi_item_igst,"
+                                    + "pi.pi_tax_amount,pi.pi_net_amount," + UomOfStockSql("pi.itbs_id") + " as uom from tbl_purchase_items pi left join tbl_item_batch b on b.itbh_id=pi.itbh_id " + ItemDimension.BatchJoin("b", "bdu") + "where pi.pm_id=@p order by pi.row_no,pi.pi_id", pp).Rows)
                     result.purchaseItems.Add(new InterStockDetailItem
                     {
-                        name = S(r["itm_name"]), code = S(r["itm_code"]), batchNo = S(r["itbh_no"]), uom = S(r["uom"]), qty = D(r["pi_qty"]), price = D(r["pi_price"]), discountRate = D(r["pi_discount_rate"]),
+                        name = S(r["itm_name"]), code = S(r["itm_code"]), batchNo = S(r["itbh_no"]), dim = S(r["dim"]), uom = S(r["uom"]), qty = D(r["pi_qty"]), price = D(r["pi_price"]), discountRate = D(r["pi_discount_rate"]),
                         taxPercent = D(r["pi_item_tax"]), cgst = D(r["pi_item_cgst"]), sgst = D(r["pi_item_sgst"]), igst = D(r["pi_item_igst"]), taxAmount = D(r["pi_tax_amount"]), netAmount = D(r["pi_net_amount"])
                     });
             }

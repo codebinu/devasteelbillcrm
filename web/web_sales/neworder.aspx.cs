@@ -272,7 +272,7 @@ public partial class web_sales_neworder : System.Web.UI.Page
 
             
 
-            innerqry = "SELECT sm.cust_id,DATE_FORMAT(sm.sm_date,'%d-%b-%Y %H:%i') AS orderDate,si.itm_code,si.itm_name,si.si_price,si.si_qty,si.si_discount_amount,si.si_net_amount FROM tbl_sales_master sm LEFT  JOIN  tbl_sales_items si ON  sm.sm_id = si.sm_id";
+            innerqry = "SELECT sm.cust_id,DATE_FORMAT(sm.sm_date,'%d-%b-%Y %H:%i') AS orderDate,si.itm_code,si.itm_name,si.si_price,si.si_qty,si.si_discount_amount,si.si_net_amount," + SalesItemDim.InvoiceLine("op") + " as dim FROM tbl_sales_master sm LEFT  JOIN  tbl_sales_items si ON  sm.sm_id = si.sm_id" + SalesItemDim.InvoiceLineJoin("si", "op");
             innerqry = innerqry + query_condition + " ";
           
             DataTable dt = db.SelectQuery(innerqry);

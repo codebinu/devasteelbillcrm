@@ -45,6 +45,8 @@ public class ReservedAllocation
     public int branchId;
     public string warehouse;
     public string batchNo;
+    // Size of the batch for display (ItemDimension), empty when none.
+    public string dim;
     public decimal qty;
     public string uom;
     public string status;
@@ -79,6 +81,7 @@ public class StockBatchOption
 {
     public int batchId;
     public string batchNo;
+    public string dim;
     public string batchDate;
     public decimal physical;
     public decimal reserved;
@@ -104,6 +107,8 @@ public class ReserveOptionsResult
     public bool isComponent;
     public bool canRelease = true;
     public string itemName;
+    // Size of the order line (ItemDimension); empty for a raw material.
+    public string itemDim;
     public string itemCode;
     public string parentName;
     public string uom;
@@ -197,6 +202,7 @@ public class ReservedItemRow
     public List<ReservedAllocation> allocations = new List<ReservedAllocation>();
     public int sl;
     public string itemName;
+    public string itemDim;
     public string itemCode;
     public string uom;
     public decimal ordered;
@@ -269,6 +275,7 @@ public static partial class SalesOrderStock
         public int BranchId;
         public string BranchName;
         public string No;
+        public string Dim;
         public decimal Qty;
         public decimal Cost;
         public string Created;
@@ -303,7 +310,7 @@ public static partial class SalesOrderStock
     {
         public int SioId, ItmId, ItbsId, LineTum, SalesTum, PurchaseTum;
         public decimal FinalQty, Invoiced, ProducedBatch, BranchStock;
-        public string Name, Code, WidthText;
+        public string Name, Code, WidthText, Dim;
         public bool BomEnabled, StockRowOk;
         // Finished quantity (batch UOM) already produced for this line, by the warehouse that produced it.
         public Dictionary<int, decimal> ProducedByBranch = new Dictionary<int, decimal>();
@@ -606,6 +613,7 @@ public static partial class SalesOrderStock
             result.isComponent = t.IsComponent;
             result.canRelease = !(t.IsComponent && l.ProducedByBranch.Count > 0);
             result.itemName = t.Name;
+            result.itemDim = t.IsComponent ? "" : l.Dim;
             result.parentName = l.Name;
             result.uom = t.UomName;
             result.itemCode = t.IsComponent ? c.Comps.First(x => x.ItmId == t.ItmId).Code : l.Code;
@@ -635,11 +643,11 @@ public static partial class SalesOrderStock
             }
 
             // A batch is listed once per warehouse that holds it (a transferred batch has stock in the target warehouse too); reservations count against that warehouse only.
-            DataTable batches = db.SelectQueryForTransaction("select b.itbh_id,bb.branch_id," + BatchLabel.Sql("b") + " as itbh_no,bb.ibhb_qty,"
+            DataTable batches = db.SelectQueryForTransaction("select b.itbh_id,bb.branch_id," + BatchLabel.Sql("b") + " as itbh_no," + ItemDimension.Batch("b", "bdu") + " as dim,bb.ibhb_qty,"
                 + "date_format(b.itbh_createddate,'%Y-%m-%d') as created,"
                 + "ifnull((select sum(r.itbsr_qty) from tbl_item_batchstock_reserve r where r.itbh_id=b.itbh_id and ifnull(nullif(r.branch_id,0),b.branch_id)=bb.branch_id),0) as res,"
                 + "ifnull((select sum(r.itbsr_qty) from tbl_item_batchstock_reserve r where r.itbh_id=b.itbh_id and r.sio_id=@s and ifnull(nullif(r.branch_id,0),b.branch_id)=bb.branch_id),0) as mine "
-                + "from tbl_item_batch b inner join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id "
+                + "from tbl_item_batch b " + ItemDimension.BatchJoin("b", "bdu") + " inner join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id "
                 + "inner join tbl_itembranch_stock tis on tis.itbs_id=b.itbs_id and tis.itm_id=@m "
                 + "where ifnull(b.itbh_status,1)=1 and bb.ibhb_qty>0 "
                 + "and bb.branch_id in (select branch_id from tbl_user_branches where user_id=@u) "
@@ -656,6 +664,7 @@ public static partial class SalesOrderStock
                 {
                     batchId = I(r["itbh_id"]),
                     batchNo = S(r["itbh_no"]),
+                    dim = S(r["dim"]),
                     batchDate = created == "" || created.StartsWith("0000") ? "" : created,
                     physical = R4(physical),
                     reserved = R4(res),
@@ -1247,13 +1256,13 @@ public static partial class SalesOrderStock
             s.UomCategories[I(r["tumt_id"])] = new UomCategory { Id = I(r["tumt_id"]), Name = S(r["tumt_name"]), DefaultUomId = I(r["tum_id"]) };
 
         DataTable lines = db.SelectQueryForTransaction("select sio.sio_id,sio.itm_id,sio.itbs_id,sio.tum_id,sio.sio_finalqty,sio.itm_name as sio_name,"
-            + "m.itm_code,m.itm_name,m.itsv_uom_purchase,m.itsv_uom_sales,m.itsv_bom_enabled,spw.itsv_name as width_text,"
+            + "m.itm_code,m.itm_name,m.itsv_uom_purchase,m.itsv_uom_sales,m.itsv_bom_enabled,spw.itsv_name as width_text," + ItemDimension.OrderLine("sio", "ldu") + " as dim,"
             + "ifnull((select sum(si.si_qty) from tbl_sales_items si inner join tbl_sales_master sm on sm.sm_id=si.sm_id "
             + "where si.sio_id=sio.sio_id and sm.sm_refid=sio.smo_id and sm.sm_is_inter_stock_transfer_invoice=0 and " + SalesOrderStatus.ValidInvoiceSql + "),0) as invoiced,"
             + "ifnull((select sum(pi.itpi_quantity) from tbl_item_pro_items pi inner join tbl_item_batch pb on pb.itbh_id=pi.itbh_id "
             + "where pi.itpi_inputoutput=2 and pb.itbh_custbatchid=concat('PRO-',pi.itpm_id,'-',sio.sio_id)),0) as produced,"
             + "tis.branch_id as tis_branch,tis.itm_id as tis_itm,tis.itbs_stock "
-            + "from tbl_sales_items_order sio left join tbl_item_master m on m.itm_id=sio.itm_id "
+            + "from tbl_sales_items_order sio " + ItemDimension.OrderLineJoin("sio", "ldu") + " left join tbl_item_master m on m.itm_id=sio.itm_id "
             + "left join tbl_item_master_spe_values spw on spw.itsv_id=m.itsv_spec_width "
             + "left join tbl_itembranch_stock tis on tis.itbs_id=sio.itbs_id "
             + "where sio.smo_id=@o and (@s=0 or sio.sio_id=@s) order by sio.row_no,sio.sio_id",
@@ -1275,6 +1284,7 @@ public static partial class SalesOrderStock
                 Name = S(r["itm_name"]) != "" ? S(r["itm_name"]) : S(r["sio_name"]),
                 Code = S(r["itm_code"]),
                 WidthText = S(r["width_text"]),
+                Dim = S(r["dim"]),
                 BomEnabled = I(r["itsv_bom_enabled"]) == 1
             };
             l.StockRowOk = l.ItbsId > 0 && I(r["tis_branch"]) == branchId && I(r["tis_itm"]) == l.ItmId;
@@ -1338,10 +1348,10 @@ public static partial class SalesOrderStock
             var ps = new List<MySqlParameter> { new MySqlParameter("@br", branchId) };
             string inList = InList("i", itbsIds.OrderBy(x => x), ps);
             // One entry per batch and warehouse: the batch's stock in the order warehouse, whichever warehouse the batch was created in.
-            DataTable batches = db.SelectQueryForTransaction("select b.itbh_id,tis.itbs_id,bb.branch_id," + BatchLabel.Sql("b") + " as itbh_no,bb.ibhb_qty,b.itbh_cost,"
+            DataTable batches = db.SelectQueryForTransaction("select b.itbh_id,tis.itbs_id,bb.branch_id," + BatchLabel.Sql("b") + " as itbh_no," + ItemDimension.Batch("b", "bdu") + " as dim,bb.ibhb_qty,b.itbh_cost,"
                 + "b.itbh_kg,b.itbh_length,b.itbh_no_piece,b.itbh_startqty,"
                 + "date_format(b.itbh_createddate,'%Y-%m-%d %H:%i:%s') as created "
-                + "from tbl_item_batch b inner join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id "
+                + "from tbl_item_batch b " + ItemDimension.BatchJoin("b", "bdu") + " inner join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id "
                 + "inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
                 + "inner join tbl_itembranch_stock tis on tis.itm_id=tis0.itm_id and tis.branch_id=bb.branch_id "
                 + "where tis.itbs_id in (" + inList + ") and bb.branch_id=@br and ifnull(b.itbh_status,1)=1 and bb.ibhb_qty>0 "
@@ -1355,6 +1365,7 @@ public static partial class SalesOrderStock
                     ItbsId = I(r["itbs_id"]),
                     BranchId = I(r["branch_id"]),
                     No = S(r["itbh_no"]),
+                    Dim = S(r["dim"]),
                     Qty = D(r["ibhb_qty"]),
                     Cost = D(r["itbh_cost"]),
                     Kg = D(r["itbh_kg"]),
@@ -1390,12 +1401,12 @@ public static partial class SalesOrderStock
             var op = new List<MySqlParameter>();
             string sioIn = InList("w", s.Lines.Select(x => x.SioId).Distinct().ToList(), op);
             // A reservation belongs to the warehouse it was made in (reserve.branch_id, else the batch's own warehouse); the stock row is that warehouse's row of the item.
-            DataTable own = db.SelectQueryForTransaction("select x.itbh_id,x.sio_id,x.q,x.pr,tis.itbs_id,x.wh as branch_id,tb.branch_name," + BatchLabel.Sql("b") + " as itbh_no,ifnull(bb.ibhb_qty,0) as ibhb_qty,b.itbh_cost,tis0.itm_id,"
+            DataTable own = db.SelectQueryForTransaction("select x.itbh_id,x.sio_id,x.q,x.pr,tis.itbs_id,x.wh as branch_id,tb.branch_name," + BatchLabel.Sql("b") + " as itbh_no," + ItemDimension.Batch("b", "bdu") + " as dim,ifnull(bb.ibhb_qty,0) as ibhb_qty,b.itbh_cost,tis0.itm_id,"
                 + "b.itbh_kg,b.itbh_length,b.itbh_no_piece,b.itbh_startqty,"
                 + "date_format(b.itbh_createddate,'%Y-%m-%d %H:%i:%s') as created "
                 + "from (select r.itbh_id,r.sio_id,ifnull(nullif(r.branch_id,0),rb.branch_id) as wh,sum(r.itbsr_qty) as q,max(r.itbrs_priority) as pr "
                 + "from tbl_item_batchstock_reserve r inner join tbl_item_batch rb on rb.itbh_id=r.itbh_id where r.sio_id in (" + sioIn + ") group by r.itbh_id,r.sio_id,wh) x "
-                + "inner join tbl_item_batch b on b.itbh_id=x.itbh_id inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
+                + "inner join tbl_item_batch b on b.itbh_id=x.itbh_id " + ItemDimension.BatchJoin("b", "bdu") + " inner join tbl_itembranch_stock tis0 on tis0.itbs_id=b.itbs_id "
                 + "inner join tbl_itembranch_stock tis on tis.itm_id=tis0.itm_id and tis.branch_id=x.wh "
                 + "left join tbl_item_batchbranch bb on bb.itbh_id=b.itbh_id and bb.branch_id=x.wh "
                 + "left join tbl_branch tb on tb.branch_id=x.wh order by x.itbh_id", op.ToArray());
@@ -1417,6 +1428,7 @@ public static partial class SalesOrderStock
                         ItbsId = I(r["itbs_id"]),
                         BranchId = I(r["branch_id"]),
                         No = S(r["itbh_no"]),
+                        Dim = S(r["dim"]),
                         Qty = D(r["ibhb_qty"]),
                         Cost = D(r["itbh_cost"]),
                         Kg = D(r["itbh_kg"]),
@@ -1611,7 +1623,7 @@ public static partial class SalesOrderStock
                 List<OwnRes> rows = s.OwnOnItem(cp.ItmId, l.SioId).Where(o => o.B.BranchId == br && o.Qty > 0)
                     .OrderByDescending(o => o.Priority).ThenBy(o => o.B.Created == null ? 1 : 0).ThenBy(o => o.B.Created, StringComparer.Ordinal).ThenBy(o => o.B.Id).ToList();
                 decimal reservedSales = rows.Sum(o => o.Qty) * cp.F;
-                var batchRows = rows.Select(o => new ReservedAllocation { batchId = o.B.Id, branchId = o.B.BranchId, warehouse = wp.warehouse, batchNo = o.B.No, qty = R4(o.Qty * cp.F), uom = cp.UomName, status = "Reserved", priority = o.Priority }).ToList();
+                var batchRows = rows.Select(o => new ReservedAllocation { batchId = o.B.Id, branchId = o.B.BranchId, warehouse = wp.warehouse, batchNo = o.B.No, dim = o.B.Dim, qty = R4(o.Qty * cp.F), uom = cp.UomName, status = "Reserved", priority = o.Priority }).ToList();
                 decimal supports = 0m;
                 // What the reserved batches can make is the sum of what each one can make on its own figures from the procedure.
                 for (int i = 0; i < rows.Count; i++)
@@ -1788,6 +1800,7 @@ public static partial class SalesOrderStock
             sioId = l.SioId,
             sl = sl,
             itemName = l.Name,
+            itemDim = l.Dim,
             itemCode = l.Code,
             uom = c.UomName ?? "",
             branchStock = R4(l.BranchStock)
@@ -1872,7 +1885,7 @@ public static partial class SalesOrderStock
             .OrderByDescending(o => o.Priority).ThenBy(o => o.B.BranchName, StringComparer.Ordinal).ThenBy(o => o.B.Created == null ? 1 : 0).ThenBy(o => o.B.Created, StringComparer.Ordinal).ThenBy(o => o.B.Id)
             .Select(o => new ReservedAllocation
             {
-                batchId = o.B.Id, branchId = o.B.BranchId, warehouse = o.B.BranchName ?? "", batchNo = o.B.No,
+                batchId = o.B.Id, branchId = o.B.BranchId, warehouse = o.B.BranchName ?? "", batchNo = o.B.No, dim = o.B.Dim,
                 qty = R4(o.Qty * f), uom = uom, status = "Reserved", priority = o.Priority
             }).ToList();
     }

@@ -466,8 +466,9 @@ public static class StockView
         string w = InList(bag, "w", s.Selected.Select(x => x.Id));
         string itemP = bag.Add("i", itemId);
         DataTable dt = Q("select l.smo_id,l.branch_id,l.ordered,l.invoiced,l.req,l.own,l.pend,smo.smo_invoice_no,date_format(smo.smo_date," + Fmt + ") as smo_date,"
-            + "smo.smo_delivery_status as st,c.cust_name,tb.branch_name from (" + LineSql("smo.branch_id in (" + w + ")", "sio.itm_id=" + itemP) + ") l "
+            + "smo.smo_delivery_status as st,c.cust_name,tb.branch_name," + ItemDimension.OrderLine("dsio", "ddu") + " as dim from (" + LineSql("smo.branch_id in (" + w + ")", "sio.itm_id=" + itemP) + ") l "
             + "inner join tbl_sales_master_order smo on smo.smo_id=l.smo_id left join tbl_customer c on c.cust_id=smo.cust_id left join tbl_branch tb on tb.branch_id=l.branch_id "
+            + "left join tbl_sales_items_order dsio on dsio.sio_id=l.sio_id " + ItemDimension.OrderLineJoin("dsio", "ddu")
             + "where round(l.pend,3)>0 order by smo.smo_date,l.smo_id,l.sio_id", bag.Ps());
         var rows = dt.Rows.Cast<DataRow>().Select(r => new
         {
@@ -482,6 +483,7 @@ public static class StockView
             reserved = D(r["own"]),
             pending = D(r["pend"]),
             warehouse = S(r["branch_name"]),
+            dim = S(r["dim"]),
             status = OrderStatus(I(r["st"]))
         }).ToList();
         return JsonConvert.SerializeObject(new { rows, total = rows.Sum(x => x.pending), uom = s.Item.Uom });
@@ -498,7 +500,7 @@ public static class StockView
         string w = InList(bag, "w", s.Selected.Select(x => x.Id));
         string itemP = bag.Add("i", itemId);
         // One row per order line and warehouse. Consumed quantity is the invoiced quantity of the line (the reservation itself is deleted when consumed).
-        DataTable dt = Q("select rr.sio_id,rr.branch_id,rr.q,rr.rdate,sio.smo_id,sio.itm_id as line_itm,smo.smo_invoice_no,smo.smo_delivery_status as st,c.cust_name,tb.branch_name,"
+        DataTable dt = Q("select rr.sio_id,rr.branch_id,rr.q,rr.rdate,sio.smo_id,sio.itm_id as line_itm,smo.smo_invoice_no,smo.smo_delivery_status as st,c.cust_name,tb.branch_name," + ItemDimension.OrderLine("sio", "rdu") + " as dim,"
             + "ifnull((select sum(si.si_qty) from tbl_sales_items si inner join tbl_sales_master sm on sm.sm_id=si.sm_id where si.sio_id=sio.sio_id and sm.sm_refid=sio.smo_id "
             + "and sm.sm_is_inter_stock_transfer_invoice=0 and " + SalesOrderStatus.ValidInvoiceSql + "),0)*" + Factor("lu", "su") + " as consumed "
             + "from (select r.sio_id,tis.branch_id,sum(r.itbsr_qty) as q,date_format(min(r.itbrs_date)," + Fmt + ") as rdate from tbl_item_batchstock_reserve r inner join tbl_item_batch b on b.itbh_id=r.itbh_id "
@@ -507,7 +509,7 @@ public static class StockView
             + "where r.itbsr_qty>0 and tis.itm_id=" + itemP + " and tis.branch_id in (" + w + ") group by r.sio_id,tis.branch_id) rr "
             + "left join tbl_sales_items_order sio on sio.sio_id=rr.sio_id left join tbl_sales_master_order smo on smo.smo_id=sio.smo_id left join tbl_customer c on c.cust_id=smo.cust_id "
             + "left join tbl_branch tb on tb.branch_id=rr.branch_id left join tbl_item_master m on m.itm_id=sio.itm_id left join tbl_item_uom su on su.tum_id=m.itsv_uom_sales "
-            + "left join tbl_item_uom lu on lu.tum_id=if(ifnull(sio.tum_id,0)>0,sio.tum_id,m.itsv_uom_sales) order by rr.rdate is null,rr.rdate,sio.smo_id,rr.sio_id", bag.Ps());
+            + "left join tbl_item_uom lu on lu.tum_id=if(ifnull(sio.tum_id,0)>0,sio.tum_id,m.itsv_uom_sales) " + ItemDimension.OrderLineJoin("sio", "rdu") + " order by rr.rdate is null,rr.rdate,sio.smo_id,rr.sio_id", bag.Ps());
         decimal fb = s.Item.Fb;
         var rows = dt.Rows.Cast<DataRow>().Select(r =>
         {
@@ -522,6 +524,7 @@ public static class StockView
                 warehouse = S(r["branch_name"]),
                 reserved = D(r["q"]) * fb,
                 date = Dt(r["rdate"]),
+                dim = material ? "" : S(r["dim"]),
                 consumed = material ? (decimal?)null : D(r["consumed"]),
                 remaining = D(r["q"]) * fb,
                 material,

@@ -38,6 +38,11 @@
             return String(Math.round((Number(value) || 0) * 10000) / 10000);
         }
 
+        // Size of the order line or batch ("10 x 4 FT"); nothing when it has none.
+        function dimHtml(d, block) {
+            return d ? '<small class="text-muted item-dim"' + (block ? ' style="display: block;"' : '') + '>' + esc(d) + '</small>' : '';
+        }
+
         $(document).ready(function () {
             if (!$.cookie("invntrystaffBranchId")) {
                 location.href = "../dashboard.aspx";
@@ -130,7 +135,7 @@
                         htm += '<td>' + esc(row.created) + (row.created_by ? '<span class="sub-note">' + esc(row.created_by) + '</span>' : '') + '</td>';
                         htm += '<td>#' + esc(row.smo_id) + (row.smo_invoice_no ? '<span class="sub-note">' + esc(row.smo_invoice_no) + '</span>' : '') + '</td>';
                         htm += '<td>' + esc(row.cust_name) + '</td>';
-                        htm += '<td><strong>' + esc(row.itm_name) + '</strong>' + (row.itm_code ? '<span class="sub-note">' + esc(row.itm_code) + '</span>' : '') + '</td>';
+                        htm += '<td><strong>' + esc(row.itm_name) + '</strong>' + dimHtml(row.dim, true) + (row.itm_code ? '<span class="sub-note">' + esc(row.itm_code) + '</span>' : '') + '</td>';
                         htm += '<td style="text-align:right;white-space:nowrap;">' + num(row.itpi_quantity) + (row.uom ? ' ' + esc(row.uom) : '') + '</td>';
                         htm += '<td>' + (row.itbh_no ? esc(row.itbh_no) : '<span class="text-muted">-</span>') + '<span class="sub-note">' + esc(row.branch_name) + '</span></td>';
                         htm += '<td style="text-align:center;white-space:nowrap;">'
@@ -161,7 +166,7 @@
             var html = '<h5><strong>Production Information</strong></h5>'
                 + row('Production job', esc(d.docNo) + ' (#' + d.itpmId + ')')
                 + row('Sales order', '#' + esc(smoId) + ' (' + esc(d.orderRef) + ')')
-                + row('Finished item', esc(d.itemName) + (d.itemCode ? ' (' + esc(d.itemCode) + ')' : ''))
+                + row('Finished item', esc(d.itemName) + (d.itemCode ? ' (' + esc(d.itemCode) + ')' : '') + (d.dim ? ' ' + dimHtml(d.dim) : ''))
                 + row('Warehouse', d.branch ? esc(d.branch) : notRecorded())
                 + row('Actual produced quantity', num(d.produced) + uom)
                 + row('Reserved for this order', num(d.reserved) + uom)
@@ -176,7 +181,7 @@
                 html += '<div style="overflow-x: auto;"><table class="table table-striped jambo_table table-bordered"><thead style="background-color: #f1eeee; color: #525252"><tr>'
                     + '<th>Item</th><th style="text-align: right;">Quantity</th><th>UOM</th><th>Source batch</th></tr></thead><tbody>'
                     + $.map(d.materials, function (m) {
-                        return '<tr><td>' + esc(m.name) + (m.code ? ' (' + esc(m.code) + ')' : '') + '</td><td style="text-align: right;">' + num(m.quantity)
+                        return '<tr><td>' + esc(m.name) + (m.code ? ' (' + esc(m.code) + ')' : '') + dimHtml(m.dim, true) + '</td><td style="text-align: right;">' + num(m.quantity)
                             + '</td><td>' + esc(m.uom) + '</td><td>' + esc(m.batchNo) + '</td></tr>';
                     }).join('') + '</tbody></table></div>';
             }

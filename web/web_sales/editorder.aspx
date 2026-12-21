@@ -455,10 +455,11 @@ var new_class = 0;
                         var htmItemRow = '';
                         htmItemRow += '<tr>';
                         htmItemRow += '<td>' + item.itm_code + '</td>';
+                        var itemDim = item.dim ? '<br /><small class="text-muted item-dim">' + $('<div>').text(item.dim).html() + '</small>' : '';
                         if (item.si_itm_type == 4) {
-                            htmItemRow += '<td>' + (item.itm_name).replace(/\u00a0/g, " ") + '(<label class="blink_text">New Item</label>)</td>';
+                            htmItemRow += '<td>' + (item.itm_name).replace(/\u00a0/g, " ") + '(<label class="blink_text">New Item</label>)' + itemDim + '</td>';
                         } else {
-                            htmItemRow += '<td>' + (item.itm_name).replace(/\u00a0/g, " ") + '</td>';
+                            htmItemRow += '<td>' + (item.itm_name).replace(/\u00a0/g, " ") + itemDim + '</td>';
                         }
                         // The remark cell is a th so that the td:eq() positions used by the rest of this page do not move.
                         htmItemRow += '<th class="ir-cell">' + ItemRemark.html(item.si_item_note) + '</th>';

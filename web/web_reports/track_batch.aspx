@@ -136,7 +136,7 @@
             $.each(obj.rows, function (i, r) {
                 h += '<tr>';
                 h += '<td class="tb-nowrap">' + TB.esc(r.id) + '</td>';
-                h += '<td class="tb-item"><div class="tb-item-name">' + TB.esc(r.item) + '</div><div class="tb-muted tb-small">' + TB.esc(r.code)
+                h += '<td class="tb-item"><div class="tb-item-name">' + TB.esc(r.item) + '</div>' + (r.dim ? '<small class="text-muted item-dim">' + TB.esc(r.dim) + '</small>' : '') + '<div class="tb-muted tb-small">' + TB.esc(r.code)
                     + (r.branch ? ' &middot; ' + TB.esc(r.branch) : '') + '</div></td>';
                 h += '<td><a class="tb-batch-no" href="track_batch_details.aspx?batchId=' + encodeURIComponent(r.id) + '">' + TB.esc(r.no) + '</a></td>';
                 h += '<td>' + (r.type == "customer" ? TB.esc(r.cust) : '<span class="tb-muted">&mdash;</span>') + '</td>';

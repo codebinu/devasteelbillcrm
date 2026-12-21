@@ -130,8 +130,9 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
             DataTable items = db.SelectQuery("select sio.*,"
                 + "(select tis.itm_code from tbl_itembranch_stock tis where tis.itbs_id=sio.itbs_id limit 1) as itm_code,"
                 + "(select m.itsv_printing_name from tbl_item_master m where m.itm_id=sio.itm_id limit 1) as itm_print_name,"
-                + "(select u.tum_name from tbl_item_uom u where u.tum_id=sio.tum_id limit 1) as uom "
-                + "from tbl_sales_items_order sio where sio.smo_id=@id order by sio.row_no",
+                + "(select u.tum_name from tbl_item_uom u where u.tum_id=sio.tum_id limit 1) as uom,"
+                + ItemDimension.OrderLine("sio", "dimu") + " as dim "
+                + "from tbl_sales_items_order sio " + ItemDimension.OrderLineJoin("sio", "dimu") + " where sio.smo_id=@id order by sio.row_no",
                 new MySqlParameter[] { new MySqlParameter("@id", smoId) });
             int sl = 1;
             items.Columns.Add("sl", typeof(int));

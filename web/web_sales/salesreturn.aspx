@@ -366,11 +366,12 @@
                 return { empty: text === '', valid: /^\d+$/.test(text) && isFinite(q) && q > 0, qty: q };
             }
 
-            // The line amounts as the procedure calculates them (the server stores its own result).
+            // The line amounts as the server stores them: discount, taxable value, tax and total each rounded to 2 decimals.
+            function r2(n) { return Math.round((n + 1e-9) * 100) / 100; }
             function lineAmounts(qty, price, disc, taxRate, cess) {
-                var gross = price * qty, taxable = gross - gross * disc / 100;
-                var tax = taxable * taxRate / 100 * (1 + cess / 100);
-                return { taxable: taxable, tax: tax, total: taxable + tax };
+                var gross = price * qty, taxable = r2(gross - gross * disc / 100);
+                var tax = r2(taxable * taxRate / 100 * (1 + cess / 100));
+                return { taxable: taxable, tax: tax, total: r2(taxable + tax) };
             }
 
             function reasonSelect(value) {
@@ -552,7 +553,7 @@
                         var body = $('#returnItems tbody').empty();
                         $.each(lines, function (i, l) {
                             var tr = $('<tr class="tr-row"></tr>').data('row', l);
-                            var name = $('<td></td>').text(l.name).append($('<span class="sub-note"></span>').text(l.code));
+                            var name = $('<td></td>').text(l.name).append(l.dim ? $('<span class="sub-note item-dim"></span>').text(l.dim) : null).append($('<span class="sub-note"></span>').text(l.code));
                             var maxCell = $('<td class="text-right"></td>').append($('<b></b>').text(l.max));
                             if (l.max < 1) maxCell.append($('<span class="row-note"></span>').text(l.factor <= 0 ? 'No stock record' : 'Already returned'));
                             tr.append($('<td class="line-no"></td>').text(i + 1)).append(name).append($('<td></td>').text(l.batch)).append($('<td></td>').text(l.uom))
@@ -675,7 +676,7 @@
                     var body = $('#editItems tbody').empty();
                     $.each(r.lines, function (i, l) {
                         var tr = $('<tr class="tr-row"></tr>').data('row', l).attr('data-id', l.sriId);
-                        var name = $('<td></td>').text(l.item).append($('<span class="sub-note"></span>').text(l.code));
+                        var name = $('<td></td>').text(l.item).append(l.dim ? $('<span class="sub-note item-dim"></span>').text(l.dim) : null).append($('<span class="sub-note"></span>').text(l.code));
                         tr.append($('<td class="line-no"></td>').text(i + 1)).append(name).append($('<td></td>').text(l.batch)).append($('<td></td>').text(l.uom))
                             .append($('<td class="text-right"></td>').text(l.qty))
                             .append($('<td class="text-right"></td>').append($('<b></b>').text(l.max)))

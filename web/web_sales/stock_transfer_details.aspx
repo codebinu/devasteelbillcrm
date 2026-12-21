@@ -183,7 +183,7 @@
             var h = "";
             $.each(t.lines, function (i, l) {
                 h += '<tr><td>' + (i + 1) + '</td>';
-                h += '<td><div class="tb-item-name">' + TB.esc(l.item) + '</div><div class="tb-muted tb-small">' + TB.esc(l.code) + '</div></td>';
+                h += '<td><div class="tb-item-name">' + TB.esc(l.item) + '</div>' + (l.dim ? '<small class="text-muted item-dim">' + TB.esc(l.dim) + '</small>' : '') + '<div class="tb-muted tb-small">' + TB.esc(l.code) + '</div></td>';
                 h += '<td>' + batchLink(l.batchId, l.batch) + '</td>';
                 h += '<td>' + orderLink(l.orderId, l.orderNo) + (l.customer ? '<div class="tb-muted tb-small">' + TB.esc(l.customer) + '</div>' : '') + '</td>';
                 h += '<td class="st-amount">' + TB.qtyUom(l.qty, l.uom) + '</td>';
@@ -207,7 +207,7 @@
             var g = "";
             $.each(t.ledger, function (i, e) {
                 g += '<tr><td class="tb-nowrap">' + TB.date(e.date) + '</td><td>' + dash(e.warehouse) + '</td>';
-                g += '<td><div class="tb-item-name">' + TB.esc(e.item) + '</div><div class="tb-muted tb-small">' + TB.esc(e.code) + '</div></td>';
+                g += '<td><div class="tb-item-name">' + TB.esc(e.item) + '</div>' + (e.dim ? '<small class="text-muted item-dim">' + TB.esc(e.dim) + '</small>' : '') + '<div class="tb-muted tb-small">' + TB.esc(e.code) + '</div></td>';
                 g += '<td>' + batchLink(e.batchId, e.batch) + '</td>';
                 g += '<td class="st-amount">' + (e.debit > 0 ? '<span class="st-debit">-' + TB.qty(e.debit) + '</span>' : '<span class="tb-muted">&mdash;</span>') + '</td>';
                 g += '<td class="st-amount">' + (e.credit > 0 ? '<span class="st-credit">+' + TB.qty(e.credit) + '</span>' : '<span class="tb-muted">&mdash;</span>') + '</td>';

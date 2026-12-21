@@ -156,6 +156,8 @@
 
         function orderLink(r) { return TB.link(r.no, r.url, false); }
 
+        function dimLine(r) { return r.dim ? '<br /><small class="text-muted item-dim">' + TB.esc(r.dim) + '</small>' : ''; }
+
         function loadDemand() {
             $("#tabDemand").html(skeleton());
             TB.ajax("stock_view_details.aspx/getDemand", { itemId: itemId, wh: wh }, function (d) {
@@ -167,7 +169,7 @@
                 var h = '<div style="overflow-x:auto"><table class="table table-hover tb-table sv-table"><thead><tr><th>Sales Order</th><th>Customer</th><th>Order Date</th>'
                     + '<th class="num">Ordered</th><th class="num">Invoiced</th><th class="num">Required</th><th class="num">Reserved</th><th class="num">Pending Reservation</th><th>Warehouse</th><th>Order Status</th></tr></thead><tbody>';
                 $.each(d.rows, function (i, r) {
-                    h += '<tr><td class="tb-nowrap">' + orderLink(r) + '</td><td>' + TB.esc(r.customer) + '</td><td class="tb-nowrap">' + TB.date(r.date) + '</td>'
+                    h += '<tr><td class="tb-nowrap">' + orderLink(r) + dimLine(r) + '</td><td>' + TB.esc(r.customer) + '</td><td class="tb-nowrap">' + TB.date(r.date) + '</td>'
                         + SV.numCell(r.ordered) + SV.numCell(r.invoiced) + SV.numCell(r.required) + SV.numCell(r.reserved) + SV.numCell(r.pending)
                         + '<td>' + TB.esc(r.warehouse) + '</td><td>' + TB.status(r.status) + '</td></tr>';
                 });
@@ -189,7 +191,7 @@
                     + '<th class="num">Remaining Active Reservation</th><th class="num">Consumed' + SV.tip("Invoiced quantity of the order line. The application deletes a reservation when it is consumed, so this is not recorded per reservation.") + '</th>'
                     + '<th class="num">Released' + SV.tip("Not recorded: a released reservation is deleted.") + '</th><th>Status</th></tr></thead><tbody>';
                 $.each(d.rows, function (i, r) {
-                    h += '<tr><td class="tb-nowrap">' + (r.no ? orderLink(r) : '<span class="tb-muted">&mdash;</span>') + '</td><td>' + TB.esc(r.customer) + '</td><td>' + TB.esc(r.warehouse) + '</td>'
+                    h += '<tr><td class="tb-nowrap">' + (r.no ? orderLink(r) + dimLine(r) : '<span class="tb-muted">&mdash;</span>') + '</td><td>' + TB.esc(r.customer) + '</td><td>' + TB.esc(r.warehouse) + '</td>'
                         + '<td class="tb-nowrap">' + TB.date(r.date) + '</td>' + SV.numCell(r.remaining)
                         + (r.consumed == null ? '<td class="num zero">&mdash;</td>' : SV.numCell(r.consumed)) + '<td class="num zero">&mdash;</td>'
                         + '<td>' + (r.material ? '<span class="label label-info">Production material</span>' : TB.status(r.status)) + '</td></tr>';

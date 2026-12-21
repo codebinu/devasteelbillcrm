@@ -17,6 +17,7 @@ public class ProductionBoardRow
 
     public string itemName;
     public string itemCode;
+    public string dim;
     public string uom;
     public decimal ordered;
     public decimal delivered;
@@ -95,12 +96,13 @@ public static partial class SalesOrderStock
             Snapshot s = LoadSnapshot(db, smoId, branchId, 0, false);
             bool open = canAct && IsOpenStatus(status);
             bool canRelease = canAct && IsReleaseStatus(status);
+            Dictionary<int, string> dims = ProdLineDims(db, s.Lines.Where(x => sios == null || sios.Contains(x.SioId)).Select(x => x.SioId));
             foreach (Line l in s.Lines)
             {
                 if (sios != null && !sios.Contains(l.SioId))
                     continue;
                 Calc c = Compute(s, l);
-                var row = new ProductionBoardRow { smoId = smoId, sioId = l.SioId, itmId = l.ItmId, itemName = l.Name, itemCode = l.Code, uom = c.UomName ?? "", canAct = canAct };
+                var row = new ProductionBoardRow { smoId = smoId, sioId = l.SioId, itmId = l.ItmId, itemName = l.Name, itemCode = l.Code, dim = ProdDimOf(dims, l.SioId), uom = c.UomName ?? "", canAct = canAct };
                 if (c.Error != null)
                 {
                     row.statusKey = ProductionBoardStatus.Unavailable;

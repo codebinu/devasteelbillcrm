@@ -259,8 +259,9 @@ public static partial class SalesReturn
         DataTable lt = Q("select sri.sri_id,sri.sm_id,sri.itbs_id,sri.itbh_id,sri.itm_code,sri.itm_name," + BatchLabel.Sql("b") + " as itbh_no,u.tum_name,sri.si_price,sri.si_discount_rate,sri.sri_qty,sri.sri_discount_amount,"
             + "sri.sri_tax_percentage,sri.sri_cess,sri.sri_tax_amount,sri.sri_total,sri.sri_type,"
             + "date_format(sri.sri_recieved_date," + DateFmt + ") as rdate,(select concat_ws(' ',u1.first_name,u1.last_name) from tbl_user_details u1 where u1.user_id=sri.sri_recieved_id) as rname,"
-            + "date_format(sri.sri_approved_date," + DateFmt + ") as adate,(select concat_ws(' ',u2.first_name,u2.last_name) from tbl_user_details u2 where u2.user_id=sri.sri_approved_id) as aname "
-            + "from tbl_salesreturn_items sri left join tbl_item_batch b on b.itbh_id=sri.itbh_id " + LineUomJoin + "where sri.srm_id=@id order by sri.row_no,sri.sri_id", P("@id", srmId));
+            + "date_format(sri.sri_approved_date," + DateFmt + ") as adate,(select concat_ws(' ',u2.first_name,u2.last_name) from tbl_user_details u2 where u2.user_id=sri.sri_approved_id) as aname,"
+            + "coalesce(" + ItemDimension.OrderLine("sio", "dlu") + "," + ItemDimension.Batch("b", "dbu") + ") as dim "
+            + "from tbl_salesreturn_items sri left join tbl_item_batch b on b.itbh_id=sri.itbh_id " + LineUomJoin + ItemDimension.OrderLineJoin("sio", "dlu") + ItemDimension.BatchJoin("b", "dbu") + "where sri.srm_id=@id order by sri.row_no,sri.sri_id", P("@id", srmId));
 
         int userType;
         bool ownBranch;
@@ -286,6 +287,7 @@ public static partial class SalesReturn
                     sriId = I(r["sri_id"]),
                     code = S(r["itm_code"]),
                     item = S(r["itm_name"]),
+                    dim = S(r["dim"]),
                     batchId = itbhId,
                     batch = S(r["itbh_no"]),
                     uom = S(r["tum_name"]),

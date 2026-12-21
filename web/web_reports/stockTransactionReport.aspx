@@ -197,7 +197,7 @@
                             var cnt = obj.count;
                             $("#lblTotalRecords").text(cnt);
                             htm += "<tr><td>" + row.date + "</td>";
-                            htm += "<td>#" + getHighlightedValue(postObj.filters.search, row.itm_code) + " " + getHighlightedValue(postObj.filters.search, row.itm_name) + "</a></td>";
+                            htm += "<td>#" + getHighlightedValue(postObj.filters.search, row.itm_code) + " " + getHighlightedValue(postObj.filters.search, row.itm_name) + (row.dim ? " <small class='text-muted item-dim'>" + $('<div/>').text(row.dim).html() + "</small>" : "") + "</a></td>";
                             htm += "<td>" + getHighlightedValue(postObj.filters.search, row.branch_name) + "</td>";
                             htm += "<td>" + getHighlightedValue(postObj.filters.partnerSearch, row.partnerName) + "</td>";
                             // alert(paymentmode);
