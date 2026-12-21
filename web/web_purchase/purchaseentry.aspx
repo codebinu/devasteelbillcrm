@@ -12,7 +12,7 @@
 
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
     <script src="../js/pagination.js" type="text/javascript"></script>
-    <script src="../js/uom-conversion.js?v=widthm1" type="text/javascript"></script>
+    <script src="../js/uom-conversion.js?v=widthm2" type="text/javascript"></script>
     <link rel="stylesheet" href="../mobiscroll/css/jquery.mobile-1.1.0.min.css" />
     <script src="../mobiscroll/js/mobiscroll-2.0rc3.full.min.js" type="text/javascript"></script>
     <link href="../mobiscroll/css/mobiscroll-2.0rc3.full.min.css" rel="stylesheet" type="text/css" />
@@ -191,9 +191,8 @@ function loadUomTypes() {
                 return r.error ? null : r.value;
             }
             if (typeName === "area") {
-                var lu = specLinearUnit(u.tum_name);
-                if (lu === "FT") return len * 0.3048;
-                if (lu === "Inch") return len * 0.0254;
+                var k = UomConversion.widthUnitMetres(u.tum_id);
+                if (k) return len * k;
             }
             return len;
         }
@@ -801,7 +800,10 @@ function fillItemSpecUom(uom_type) {
 			var discAmt = amount * disc / 100;
 			var taxable = amount - discAmt;
 			var tax = tax_type == 0 ? 0 : calculateTaxAmt(taxable, rate, cess);
-			var net = taxable + parseFloat(tax);
+			// Net uses the unrounded tax (same as the Item Specification form); the Tax column is only displayed rounded
+			var taxRaw = tax_type == 0 ? 0 : taxable * rate / 100;
+			if (tax_type != 0 && cess > 0) taxRaw += taxRaw * cess / 100;
+			var net = Math.round((taxable + taxRaw + 1e-9) * 100) / 100;
             var h = "<tr class='classtest' data-uid='" + uid + "'>";
             h += "<td>" + d.code + "</td>";
             h += "<td>" + d.name + "</td>";
@@ -942,7 +944,8 @@ function fillItemSpecUom(uom_type) {
             var taxable = amount - discAmt + costWith;
             var tax = taxable * rate / 100;
             if (cess > 0) tax += tax * cess / 100;
-            var net = taxable + tax;
+            // Same as the grid row: Net = unrounded taxable + unrounded tax, rounded once
+            var net = Math.round((taxable + tax + 1e-9) * 100) / 100;
             $("#itemSpec_DiscountAmt").val(discAmt.toFixed(2));
             $("#itemSpec_Taxable").val(taxable.toFixed(2));
             $("#itemSpec_TaxAmount").val(tax.toFixed(2));

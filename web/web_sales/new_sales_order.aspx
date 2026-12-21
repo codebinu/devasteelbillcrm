@@ -10,7 +10,7 @@
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
-    <script src="../js/uom-conversion.js?v=widthm1" type="text/javascript"></script>
+    <script src="../js/uom-conversion.js?v=widthm2" type="text/javascript"></script>
     <script src="../js/item-remark.js" type="text/javascript"></script>
     <script src="../js/print-name.js" type="text/javascript"></script>
     <script src="../js/shipping-address.js" type="text/javascript"></script>

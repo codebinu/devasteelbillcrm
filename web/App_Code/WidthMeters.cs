@@ -7,16 +7,29 @@ using System.Collections.Generic;
 //   tbl_sales_items_order.sio_width_m   width of an order line, in metres
 //   tbl_item_batch.itbh_width_m         width of a purchase / production batch, in metres
 // The older columns (sio_width_cust_fraction, sio_width, itbh_width) are still written and keep the width in the linear unit of the line's UOM
-// (an Area UOM's square root of its factor: SQMT = metre, SQFT = 0.3048 m, SQINCH = 0.0254 m), because quantities and the production procedure use them.
+// (SQMT = metre, SQFT = 0.305 m, SQINCH = 0.0254 m; the square root of the UOM factor for any other Area UOM). They are kept for the production
+// procedure and older readers: the quantity of an order line is calculated from the width in metres (see SalesOrderEdit.CalcFinal).
 // A NULL metre column (a row saved before item-width-meters.sql) is read as: older width x metres in one unit of its UOM.
 public static class WidthMeters
 {
     public const int Decimals = 6;
+    // Metres per foot used for lengths and widths typed in feet (the FEET UOM holds the same value).
+    public const decimal FootInMetres = 0.305m;
 
     // Metres in one linear unit of an Area UOM; 0 when the UOM takes no width or has no default UOM to compare with.
+    // Same rule as widthUnitMetres in uom-conversion.js.
     public static decimal UnitMetres(EditUom u)
     {
         if (u == null || !string.Equals(u.TypeName, "Area", StringComparison.OrdinalIgnoreCase) || u.Factor <= 0 || u.BaseFactor <= 0) return 0m;
+        string n = (u.Name ?? "").ToUpperInvariant().Trim();
+        if (n.StartsWith("SQ")) n = n.Substring(2);
+        n = n.Replace(" ", "").Replace(".", "");
+        switch (n)
+        {
+            case "M": case "MT": case "MTR": case "MTRS": case "METER": case "METERS": case "METRE": case "METRES": return 1m;
+            case "FT": case "FEET": case "FOOT": return FootInMetres;
+            case "IN": case "INCH": case "INCHES": return SalesOrderEdit.InchInMetres;
+        }
         return (decimal)Math.Sqrt((double)(u.Factor / u.BaseFactor));
     }
 

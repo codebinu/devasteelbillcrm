@@ -180,8 +180,10 @@ var UomConversion = (function () {
     // Target-aware calculation: o.targetUomId = item's Final Quantity UOM (itsv_uom_purchase).
     // Length UOM: Length x Quantity (Quantity treated as 1 when blank). Area UOM: Length x Width x Quantity,
     // with Length/Width entered in the selected UOM's linear unit (SQMT->MTR, SQFT->FEET). Others: Quantity.
+    // When the width is given in metres (o.widthMetres) an Area line is length (metres) x width (metres) x quantity, the length converted with the
+    // linear unit of the UOM (feet x 0.305, inch x 0.0254), then expressed in the target UOM. The width is never converted to the UOM's unit.
     function calculateForTarget(o) {
-        var qty = num(o.quantity), len = num(o.length), wid = num(o.width);
+        var qty = num(o.quantity), len = num(o.length), wid = num(o.width), wm = num(o.widthMetres);
         var v = validate(o.uomId), t = validate(o.targetUomId);
         if (!v.valid) return res(null, null, v.error);
         if (!t.valid) return res(null, null, t.error);
@@ -194,13 +196,15 @@ var UomConversion = (function () {
         } else {
             if (len <= 0) return res(null, null, "Length is required for " + v.uom.tum_name + ".");
             if (req.width && wid <= 0) return res(null, null, "Width is required for " + v.uom.tum_name + ".");
+            var k = req.width && wm > 0 ? widthUnitMetres(v.uom.tum_id) : null, defArea = k ? getDefaultUom(v.uom.tum_type_id) : null;
+            if (k && defArea) return convert(len * k * wm * mult, defArea.tum_id, t.uom.tum_id);
             base = req.width ? len * wid * mult : len * mult;
         }
         return convert(base, v.uom.tum_id, t.uom.tum_id);
     }
 
     // Length typed as Feet + Inch (Sales Order only), expressed in the linear unit of the selected Length / Area UOM: (feet x 12 + inch) x 0.0254 m
-    // divided by the metres in one unit of that UOM (its factor against the category default; the square root for an Area UOM).
+    // divided by the metres in one unit of that UOM (its factor against the category default; for an Area UOM widthUnitMetres: SQFT 0.305).
     // Same rule as SalesOrderEdit.FeetInchLength on the server. Result shape as above (value = the length, 6 decimals).
     function feetInchToLength(feet, inch, uomId) {
         var ft = num(feet), inc = num(inch), v = validate(uomId);
@@ -212,29 +216,30 @@ var UomConversion = (function () {
         if (ft + inc <= 0) return res(null, null, "Enter the length in feet and inches.");
         var def = getDefaultUom(v.uom.tum_type_id);
         if (!def || !factor(def)) return res(null, null, "No default UOM configured for " + v.type.tumt_name + ".");
-        var ratio = factor(v.uom) / factor(def), perUnit = req.width ? Math.sqrt(ratio) : ratio;
+        var ratio = factor(v.uom) / factor(def), perUnit = req.width ? (widthUnitMetres(uomId) || Math.sqrt(ratio)) : ratio;
         return res(Math.round(((ft * 12 + inc) * 0.0254 / perUnit + Number.EPSILON) * 1000000) / 1000000, v.uom);
     }
 
-    // Metres in one linear unit of an Area UOM (the side of one square unit: SQMT 1, SQFT 0.3048, SQINCH 0.0254); null when the UOM takes no width.
+    // Metres in one linear unit of an Area UOM (the side of one square unit: SQMT 1, SQFT 0.305, SQINCH 0.0254); null when the UOM takes no width.
+    // 0.305 per foot is the rate the business quotes with (the FEET UOM holds the same value).
     // Recognised names are used as such, any other Area UOM falls back to the square root of its factor against the category default.
     function widthUnitMetres(uomId) {
         var u = findUom(uomId);
         if (!u || !getRequirements(u.tum_id).width) return null;
         var s = String(u.tum_name || "").toUpperCase().replace(/^SQ\.?\s*/, "").replace(/[\s.]/g, "");
         if (/^(M|MT|MTR|MTRS|METER|METERS|METRE|METRES)$/.test(s)) return 1;
-        if (/^(FT|FEET|FOOT)$/.test(s)) return 0.3048;
+        if (/^(FT|FEET|FOOT)$/.test(s)) return 0.305;
         if (/^(IN|INCH|INCHES)$/.test(s)) return 0.0254;
         var def = getDefaultUom(u.tum_type_id);
         return def && factor(def) && factor(u) ? Math.sqrt(factor(u) / factor(def)) : null;
     }
 
     // The Item Specification width is always entered and shown in metres. These convert it to / from the linear unit of the line's UOM
-    // (3 decimals, as the width field used to show it), which is what the quantity calculation and the legacy width columns use.
+    // (6 decimals), which only the legacy width columns keep: the quantity is calculated from the width in metres.
     function widthToUnit(metres, uomId) {
         var m = num(metres), k = widthUnitMetres(uomId);
         if (!(m > 0) || !k) return m > 0 ? m : 0;
-        return Math.round((m / k + Number.EPSILON) * 1000) / 1000;
+        return Math.round((m / k + Number.EPSILON) * 1000000) / 1000000;
     }
     function widthToMetres(unitWidth, uomId) {
         var w = num(unitWidth), k = widthUnitMetres(uomId);
@@ -243,7 +248,7 @@ var UomConversion = (function () {
     }
 
     // Item Master width text such as 1.10M, 1100MM, 110CM, 3.6FT or 43" -> metres (6 decimals); a number without a unit (or with an unknown one) is taken as metres; null if there is no number.
-    var MASTER_UNIT_METRES = { MM: 0.001, CM: 0.01, M: 1, MT: 1, MTR: 1, MTRS: 1, METER: 1, METERS: 1, METRE: 1, METRES: 1, FT: 0.3048, FEET: 0.3048, FOOT: 0.3048, "'": 0.3048, IN: 0.0254, INCH: 0.0254, INCHES: 0.0254, '"': 0.0254 };
+    var MASTER_UNIT_METRES = { MM: 0.001, CM: 0.01, M: 1, MT: 1, MTR: 1, MTRS: 1, METER: 1, METERS: 1, METRE: 1, METRES: 1, FT: 0.305, FEET: 0.305, FOOT: 0.305, "'": 0.305, IN: 0.0254, INCH: 0.0254, INCHES: 0.0254, '"': 0.0254 };
     function masterWidthToMetres(text) {
         var m = String(text || "").match(/(\d+(?:\.\d+)?|\.\d+)\s*([A-Za-z'"]*)/);
         if (!m) return null;
@@ -308,7 +313,7 @@ var UomConversion = (function () {
         getCompatibleUoms: getCompatibleUoms, getRequirements: getRequirements,
         getPurchaseRequirements: getPurchaseRequirements, calculatePurchaseQuantity: calculatePurchaseQuantity,
         validatePurchaseLine: validatePurchaseLine, feetInchToLength: feetInchToLength,
-        widthToUnit: widthToUnit, widthToMetres: widthToMetres, masterWidthToMetres: masterWidthToMetres,
+        widthToUnit: widthToUnit, widthToMetres: widthToMetres, masterWidthToMetres: masterWidthToMetres, widthUnitMetres: widthUnitMetres,
         calculateFinalQuantity: calculateFinalQuantity, checkMasterData
     };
 })();

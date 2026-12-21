@@ -506,6 +506,87 @@
                 $('.so-status').attr('class', 'status so-status ' + d.statusCss).text(d.statusText);
             }
 
+            function showStatusMessage(ok, text) {
+                $('#statusActionMessage').html('<div class="alert ' + (ok ? 'alert-info' : 'alert-danger') + '" style="margin-bottom: 10px;">' + esc(text) + '</div>');
+            }
+
+            // Updates the parts of the page that depend on the status after Approve, so the page does not reload.
+            function applyApproval(d) {
+                if (!d.ok) {
+                    showStatusMessage(false, (d.message || 'The status could not be changed.') + ' Reload the page to see the current status of the order.');
+                    return;
+                }
+                showStatusMessage(true, d.message || '');
+                $('#btnApprove').hide();
+                if (!d.statusText) {
+                    return;
+                }
+                syncStatus(d);
+                $('#statusActionsBody').html($.map(d.actions || [], function (a) {
+                    return '<tr><td><span class="status ' + escAttr(a.Css) + '">' + esc(a.Status) + '</span></td><td>' + esc(a.User) + '</td><td>' + esc(a.Date) + '</td></tr>';
+                }).join(''));
+                $('#btnApprove').toggle(!!d.canApprove);
+                $('#btnHold').toggle(!!d.canHold);
+                $('#btnCancelCustomer, #btnCancelCompany').toggle(!!d.canCancel);
+                $('#statusActionHint').text(d.hint || '');
+                $('#transferCreateOn').toggle(!!d.canTransfer);
+                $('#transferCreateOff').toggle(!d.canTransfer).attr('title', d.transferHint || '');
+                $('#transferHint').text(d.transferHint || '');
+                refreshOverview();
+                refreshInvoiceBar();
+            }
+
+            // Whether an invoice can be created also depends on what is left to invoice, so it is read after Approve instead of during it.
+            function refreshInvoiceBar() {
+                $.ajax({
+                    type: 'POST',
+                    url: 'view_sales_order.aspx/LoadInvoiceBar',
+                    data: JSON.stringify({ smoId: parseInt($('#tabReserved').attr('data-order-id'), 10) }),
+                    contentType: 'application/json; charset=utf-8',
+                    dataType: 'json',
+                    success: function (response) {
+                        var d = response.d;
+                        if (!d || !d.ok) {
+                            return;
+                        }
+                        $('#invoiceCreateOn').toggle(!!d.canInvoice);
+                        $('#invoiceCreateOff').toggle(!d.canInvoice).attr('title', d.hint || '');
+                        $('#invoiceHint').text(d.hint || '');
+                    }
+                });
+            }
+
+            // Approve runs as a page method and updates the page in place; the other status buttons still post back.
+            var approveBusy = false;
+            window.approveOrder = function () {
+                if (approveBusy || !confirm('Approve this sales order? It will become eligible for stock reservation.')) {
+                    return false;
+                }
+                approveBusy = true;
+                var button = $('#btnApprove').addClass('disabled');
+                var icon = button.find('i').attr('class', 'fa fa-spinner fa-spin');
+                $('#statusActionMessage').empty();
+                $.ajax({
+                    type: 'POST',
+                    url: 'view_sales_order.aspx/ApproveOrder',
+                    data: JSON.stringify({ smoId: parseInt($('#tabReserved').attr('data-order-id'), 10) }),
+                    contentType: 'application/json; charset=utf-8',
+                    dataType: 'json',
+                    success: function (response) {
+                        applyApproval(response.d || {});
+                    },
+                    error: function () {
+                        showStatusMessage(false, 'The request failed. Reload the page to see the current status of the order.');
+                    },
+                    complete: function () {
+                        approveBusy = false;
+                        button.removeClass('disabled');
+                        icon.attr('class', 'fa fa-check');
+                    }
+                });
+                return false;
+            };
+
             function showReservedMessage(ok, text) {
                 $('#reservedMessage').html('<div class="alert ' + (ok ? 'alert-success' : 'alert-danger') + '">' + esc(text) + '</div>');
             }
@@ -1176,7 +1257,19 @@
                     if (ctx.whQty) {
                         delete ctx.whQty[branch];
                     }
-                    produceMessage(!!(d && d.ok), (d && d.message) || 'The request failed. Please review the figures and try again.');
+                    if (d && d.ok) {
+                        // The modal closes so it cannot be produced twice by mistake, and the Production Details tab shows the entry that was just created.
+                        produceCtx = null;
+                        $('#produceModal').modal('hide');
+                        $('#soTabs a[href="#tabProduction"]').tab('show');
+                        $('#statusActionsRow').hide();
+                        $('#productionMessage').html('<div class="alert alert-success">' + esc(d.message || 'Production completed.') + '</div>');
+                        loadProduction(true);
+                        $('html, body').animate({ scrollTop: Math.max(0, $('#soTabs').offset().top - 80) }, 200);
+                        return;
+                    }
+                    produceMessage(false, (d && d.message) || 'The request failed. Please review the figures and try again.');
+                    $('#produceModal .modal-body').scrollTop(0);
                     updateProduceButtons();
                 });
                 if (!started) {
@@ -2677,13 +2770,10 @@
                                         </div>
                                         <div class="tab-pane" id="tabInvoices">
                                             <% if (InvoiceMessage != "") { %><div class="alert alert-success"><%= Enc(InvoiceMessage) %></div><% } %>
-                                            <div style="margin-bottom: 10px; overflow: hidden;">
-                                                <% if (CanCreateInvoice) { %>
-                                                <a href="sales_order_invoice.aspx?smoId=<%= Enc(Order["smo_id"]) %>" class="btn btn-success pull-right"><i class="fa fa-plus"></i> Create Invoice</a>
-                                                <% } else { %>
-                                                <span class="btn btn-success pull-right disabled" title="<%= Enc(InvoiceHint) %>"><i class="fa fa-plus"></i> Create Invoice</span>
-                                                <% } %>
-                                                <% if (InvoiceHint != "") { %><span class="text-muted" style="line-height: 34px;"><%= Enc(InvoiceHint) %></span><% } %>
+                                            <div id="invoiceBar" style="margin-bottom: 10px; overflow: hidden;">
+                                                <a id="invoiceCreateOn" href="sales_order_invoice.aspx?smoId=<%= Enc(Order["smo_id"]) %>" class="btn btn-success pull-right"<%= CanCreateInvoice ? "" : " style=\"display: none;\"" %>><i class="fa fa-plus"></i> Create Invoice</a>
+                                                <span id="invoiceCreateOff" class="btn btn-success pull-right disabled" title="<%= Enc(InvoiceHint) %>"<%= CanCreateInvoice ? " style=\"display: none;\"" : "" %>><i class="fa fa-plus"></i> Create Invoice</span>
+                                                <span id="invoiceHint" class="text-muted" style="line-height: 34px;"><%= Enc(InvoiceHint) %></span>
                                             </div>
                                             <% if (Invoices.Count == 0) { %>
                                             <div class="tab-empty">No invoices have been created for this sales order.</div>
@@ -2726,12 +2816,9 @@
                                             <% if (TransferMessage != "") { %><div class="<%= TransferMessageCss %>"><%= Enc(TransferMessage) %></div><% } %>
                                             <div id="transferResult"></div>
                                             <div style="margin-bottom: 10px; overflow: hidden;">
-                                                <% if (CanCreateTransfer) { %>
-                                                <a href="new_stock_transfer.aspx?smoId=<%= Enc(Order["smo_id"]) %>" class="btn btn-success pull-right"><i class="fa fa-plus"></i> Create New Transfer</a>
-                                                <% } else { %>
-                                                <span class="btn btn-success pull-right disabled" title="<%= Enc(TransferHint) %>"><i class="fa fa-plus"></i> Create New Transfer</span>
-                                                <% } %>
-                                                <% if (TransferHint != "") { %><span class="text-muted" style="line-height: 34px; margin-left: 8px;"><%= Enc(TransferHint) %></span><% } %>
+                                                <a id="transferCreateOn" href="new_stock_transfer.aspx?smoId=<%= Enc(Order["smo_id"]) %>" class="btn btn-success pull-right"<%= CanCreateTransfer ? "" : " style=\"display: none;\"" %>><i class="fa fa-plus"></i> Create New Transfer</a>
+                                                <span id="transferCreateOff" class="btn btn-success pull-right disabled" title="<%= Enc(TransferHint) %>"<%= CanCreateTransfer ? " style=\"display: none;\"" : "" %>><i class="fa fa-plus"></i> Create New Transfer</span>
+                                                <span id="transferHint" class="text-muted" style="line-height: 34px; margin-left: 8px;"><%= Enc(TransferHint) %></span>
                                             </div>
                                             <div id="stBox">
                                                 <div id="stLoading" class="tab-empty">Open this tab to load the inter stock transfers.</div>
@@ -2834,9 +2921,11 @@
                             <div class="x_panel">
                                 <div class="x_title"><strong><i class="fa fa-flag"></i> Order Status &amp; Actions</strong><div class="clearfix"></div></div>
                                 <div class="x_content">
+                                    <div id="statusActionMessage">
                                     <% if (ActionMessage != "") { %>
                                     <div class="alert alert-info" style="margin-bottom: 10px;"><%= Enc(ActionMessage) %></div>
                                     <% } %>
+                                    </div>
                                     <div style="margin-bottom: 10px;">
                                         <span class="k" style="color: #777;">Current status:&nbsp;</span>
                                         <% if (StatusText != "") { %><span class="status so-status <%= StatusCss %>" style="font-size: 14px;"><%= StatusText %></span><% } else { %><span class="text-muted">Not available</span><% } %>
@@ -2851,7 +2940,7 @@
                                                     <th scope="col">Date of Action</th>
                                                 </tr>
                                             </thead>
-                                            <tbody>
+                                            <tbody id="statusActionsBody">
                                                 <% foreach (var action in StatusActions) { %>
                                                 <tr>
                                                     <td><span class="status <%= action.Css %>"><%= Enc(action.Status) %></span></td>
@@ -2863,11 +2952,11 @@
                                         </table>
                                     </div>
                                     <div>
-                                        <asp:LinkButton ID="btnApprove" runat="server" CssClass="btn btn-success" OnClick="btnApprove_Click" OnClientClick="return confirmStatusChange('Approve this sales order? It will become eligible for stock reservation.');"><i class="fa fa-check"></i> Approve</asp:LinkButton>
+                                        <asp:LinkButton ID="btnApprove" runat="server" CssClass="btn btn-success" OnClick="btnApprove_Click" OnClientClick="return approveOrder();"><i class="fa fa-check"></i> Approve</asp:LinkButton>
                                         <asp:LinkButton ID="btnHold" runat="server" CssClass="btn btn-info" OnClick="btnHold_Click" OnClientClick="return confirmStatusChange('Put this sales order on hold? No further stock can be reserved or invoiced until it is approved again. Existing reservations are kept.');"><i class="fa fa-pause"></i> Put on Hold</asp:LinkButton>
                                         <asp:LinkButton ID="btnCancelCustomer" runat="server" CssClass="btn btn-warning" OnClick="btnCancelCustomer_Click" OnClientClick="return confirmStatusChange('Cancel this sales order as cancelled by the customer? All of its stock reservations will be released. This cannot be undone.');"><i class="fa fa-times"></i> Cancel (Customer)</asp:LinkButton>
                                         <asp:LinkButton ID="btnCancelCompany" runat="server" CssClass="btn btn-danger" OnClick="btnCancelCompany_Click" OnClientClick="return confirmStatusChange('Cancel this sales order as cancelled by the company? All of its stock reservations will be released. This cannot be undone.');"><i class="fa fa-ban"></i> Cancel (Company)</asp:LinkButton>
-                                        <% if (ActionHint != "") { %><span class="text-muted"><%= Enc(ActionHint) %></span><% } %>
+                                        <span id="statusActionHint" class="text-muted"><%= Enc(ActionHint) %></span>
                                     </div>
                                 </div>
                             </div>

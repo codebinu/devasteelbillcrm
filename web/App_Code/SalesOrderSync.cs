@@ -27,19 +27,6 @@ public static class SalesOrderSync
         return Math.Round(v, acc, MidpointRounding.AwayFromZero);
     }
 
-    // Converts a customer-UOM length/width into the linear unit of the sales UOM. Returns null when the sales UOM has no length/width dimension.
-    static decimal? ToSalesLinear(decimal? value, UomInfo cust, UomInfo sales, bool isWidth)
-    {
-        if (value == null) return null;
-        bool length = string.Equals(sales.TypeName, "Length", StringComparison.OrdinalIgnoreCase);
-        bool area = string.Equals(sales.TypeName, "Area", StringComparison.OrdinalIgnoreCase);
-        if (!length && !area) return null;
-        if (length && isWidth) return null;
-        decimal ratio = cust.Factor / sales.Factor;
-        decimal linear = area ? (decimal)Math.Sqrt((double)ratio) : ratio;
-        return Math.Round(value.Value * linear, 4, MidpointRounding.AwayFromZero);
-    }
-
     public static bool SessionExists(decimal sessionId)
     {
         mySqlConnection db = new mySqlConnection();
@@ -206,10 +193,11 @@ public static class SalesOrderSync
                 decimal? custLen = it.length > 0 ? it.length : null, custWid = it.width > 0 ? it.width : null;
                 it.sio_length_cust_fraction = custLen;
                 it.sio_width_cust_fraction = custWid;
-                it.length = ToSalesLinear(custLen, custU, salesU, false);
-                it.width = ToSalesLinear(custWid, custU, salesU, true);
-                EditUom widthUom;
+                EditUom widthUom, salesEdit;
                 editUoms.TryGetValue(it.tum_id_cust.Value, out widthUom);
+                editUoms.TryGetValue(salesUom, out salesEdit);
+                it.length = SalesOrderEdit.ToSalesLinear(custLen ?? 0m, widthUom, salesEdit, false);
+                it.width = SalesOrderEdit.ToSalesLinear(custWid ?? 0m, widthUom, salesEdit, true);
                 it.width_m = WidthMeters.ForLine(it.width_m, custWid ?? 0m, widthUom);
 
                 it.row_no = row++;

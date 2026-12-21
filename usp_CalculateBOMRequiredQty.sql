@@ -324,7 +324,7 @@ main: BEGIN
                 WHEN v_wunit = 'MM' THEN 0.001
                 WHEN v_wunit = 'CM' THEN 0.01
                 WHEN v_wunit IN ('M', 'MT', 'MTR', 'MTRS', 'METER', 'METERS', 'METRE', 'METRES') THEN 1
-                WHEN v_wunit IN ('FT', 'FEET', 'FOOT', '''') THEN 0.3048
+                WHEN v_wunit IN ('FT', 'FEET', 'FOOT', '''') THEN 0.305
                 WHEN v_wunit IN ('IN', 'INCH', 'INCHES', '"') THEN 0.0254
                 WHEN v_wunit = '' AND CAST(v_wnum AS DECIMAL(36, 12)) < 10 THEN 1
                 ELSE NULL

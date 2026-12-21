@@ -91,6 +91,7 @@ public sealed class EditUom
     // Factor of the default UOM of the category (metre for Length, square metre for Area); 0 when none is configured.
     public decimal BaseFactor;
     public string TypeName;
+    public string Name;
 }
 
 public sealed class EditLineBase
@@ -151,9 +152,9 @@ public static class SalesOrderEdit
     public static Dictionary<int, EditUom> LoadUoms(mySqlConnection db, bool tx)
     {
         var uoms = new Dictionary<int, EditUom>();
-        foreach (DataRow r in Sel(db, tx, "select u.tum_id,u.tum_type_id,u.tum_convertion_fac,t.tumt_name,d.tum_convertion_fac as def_fac from tbl_item_uom u "
+        foreach (DataRow r in Sel(db, tx, "select u.tum_id,u.tum_name,u.tum_type_id,u.tum_convertion_fac,t.tumt_name,d.tum_convertion_fac as def_fac from tbl_item_uom u "
             + "left join tbl_item_uom_type t on t.tumt_id=u.tum_type_id left join tbl_item_uom d on d.tum_id=t.tum_id").Rows)
-            uoms[I(r["tum_id"])] = new EditUom { TypeId = I(r["tum_type_id"]), Factor = D(r["tum_convertion_fac"]), BaseFactor = D(r["def_fac"]), TypeName = Convert.ToString(r["tumt_name"]) };
+            uoms[I(r["tum_id"])] = new EditUom { TypeId = I(r["tum_type_id"]), Factor = D(r["tum_convertion_fac"]), BaseFactor = D(r["def_fac"]), TypeName = Convert.ToString(r["tumt_name"]), Name = Convert.ToString(r["tum_name"]) };
         return uoms;
     }
 
@@ -171,7 +172,8 @@ public static class SalesOrderEdit
         if (ft + inc <= 0m) return "Enter the length in feet and inches.";
         if (cust.Factor <= 0 || cust.BaseFactor <= 0) return "No default unit of measure is configured for the length of the selected unit.";
         decimal ratio = cust.Factor / cust.BaseFactor;
-        decimal metresPerUnit = NeedsWidth(cust) ? (decimal)Math.Sqrt((double)ratio) : ratio;
+        decimal metresPerUnit = NeedsWidth(cust) ? WidthMeters.UnitMetres(cust) : ratio;
+        if (metresPerUnit <= 0m) return "No default unit of measure is configured for the length of the selected unit.";
         length = Math.Round((ft * 12m + inc) * InchInMetres / metresPerUnit, 6, MidpointRounding.AwayFromZero);
         return length > 0m ? null : "Enter the length in feet and inches.";
     }
@@ -253,6 +255,13 @@ public static class SalesOrderEdit
     // Returns an error text, or null when the final quantity (in the line's UOM) was calculated.
     public static string CalcFinal(Dictionary<int, EditUom> uoms, int custUom, int targetUom, decimal qty, decimal len, decimal wid, out decimal final)
     {
+        return CalcFinal(uoms, custUom, targetUom, qty, len, wid, 0m, out final);
+    }
+
+    // An Area line is length (metres) x width (metres) x quantity, the length converted with the linear unit of the UOM (feet x 0.305, inch x 0.0254).
+    // widM is the width in metres; when it is 0 it is derived from wid (the width in the UOM's unit).
+    public static string CalcFinal(Dictionary<int, EditUom> uoms, int custUom, int targetUom, decimal qty, decimal len, decimal wid, decimal widM, out decimal final)
+    {
         final = 0m;
         EditUom c, t;
         if (!uoms.TryGetValue(custUom, out c) || c.Factor <= 0) return "Select a valid unit of measure.";
@@ -267,23 +276,35 @@ public static class SalesOrderEdit
         else
         {
             if (len <= 0) return "Length is required.";
-            if (NeedsWidth(c) && wid <= 0) return "Width is required.";
+            if (NeedsWidth(c) && wid <= 0 && widM <= 0) return "Width is required.";
+            decimal k = NeedsWidth(c) ? WidthMeters.UnitMetres(c) : 0m;
+            if (k > 0m)
+            {
+                decimal metres = widM > 0m ? widM : WidthMeters.FromUnit(wid, c);
+                final = Math.Round(len * k * metres * mult * c.BaseFactor / t.Factor, 4, MidpointRounding.AwayFromZero);
+                return final > 0 ? null : "The final quantity must be greater than zero.";
+            }
             bas = NeedsWidth(c) ? len * wid * mult : len * mult;
         }
         final = Math.Round(bas * c.Factor / t.Factor, 4, MidpointRounding.AwayFromZero);
         return final > 0 ? null : "The final quantity must be greater than zero.";
     }
 
-    // Length/width in the linear unit of the line's UOM, same rule as new_sales_order.aspx.cs.
-    static decimal? ToSalesLinear(decimal value, EditUom cust, EditUom sales, bool isWidth)
+    // Length/width in the linear unit of the line's UOM (an Area UOM's linear unit: SQMT 1 m, SQFT 0.305 m, SQINCH 0.0254 m), shared by the new order, the edit page and the mobile sync.
+    public static decimal? ToSalesLinear(decimal value, EditUom cust, EditUom sales, bool isWidth)
     {
-        if (value <= 0) return null;
+        if (value <= 0 || cust == null || sales == null) return null;
         bool length = string.Equals(sales.TypeName, "Length", StringComparison.OrdinalIgnoreCase);
         bool area = string.Equals(sales.TypeName, "Area", StringComparison.OrdinalIgnoreCase);
         if (!length && !area) return null;
         if (length && isWidth) return null;
         decimal ratio = cust.Factor / sales.Factor;
-        decimal linear = area ? (decimal)Math.Sqrt((double)ratio) : ratio;
+        decimal linear = ratio;
+        if (area)
+        {
+            decimal kc = WidthMeters.UnitMetres(cust), ks = WidthMeters.UnitMetres(sales);
+            linear = kc > 0m && ks > 0m ? kc / ks : (decimal)Math.Sqrt((double)ratio);
+        }
         return Math.Round(value * linear, 4, MidpointRounding.AwayFromZero);
     }
 
@@ -539,7 +560,7 @@ public static class SalesOrderEdit
                     if (s.discountRate < 0 || s.discountRate > 100)
                         throw new EditException(name + ": discount must be between 0 and 100.");
                     decimal final;
-                    string err = CalcFinal(uoms, s.tumIdCust, target, qty, len, wid, out final);
+                    string err = CalcFinal(uoms, s.tumIdCust, target, qty, len, wid, widM, out final);
                     if (err != null)
                         throw new EditException(name + ": " + err);
 
@@ -664,7 +685,7 @@ public static class SalesOrderEdit
                         inch = s.lenInch ?? 0m;
                     }
                     decimal final;
-                    string err = CalcFinal(uoms, s.tumIdCust, target, qty, len, wid, out final);
+                    string err = CalcFinal(uoms, s.tumIdCust, target, qty, len, wid, widM2, out final);
                     if (err != null)
                         throw new EditException(name + ": " + err);
                     // The same item can be added on several lines, so the stock is checked against their total

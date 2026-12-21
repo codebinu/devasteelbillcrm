@@ -323,11 +323,16 @@ public static partial class SalesOrderStatus
             db.BeginTransaction();
             started = true;
 
-            string scope = db.SelectScalarForTransaction("select smo_delivery_status from tbl_sales_master_order where smo_id=@o "
-                + "and branch_id in (select branch_id from tbl_user_branches where user_id=@u) for update",
+            // One round trip locks the order and reads what the change needs: the user type and the order branch's time zone come from
+            // subqueries, which a locking read does not lock.
+            DataTable scope = db.SelectQueryForTransaction("select smo.smo_delivery_status,smo.branch_id,"
+                + "(select u.user_type from tbl_user_details u where u.user_id=@u) as user_type,"
+                + "(select b.branch_timezone from tbl_branch b where b.branch_id=smo.branch_id) as branch_timezone "
+                + "from tbl_sales_master_order smo where smo.smo_id=@o "
+                + "and smo.branch_id in (select branch_id from tbl_user_branches where user_id=@u) for update",
                 new MySqlParameter[] { new MySqlParameter("@o", smoId), new MySqlParameter("@u", staffId) });
-            int current;
-            if (!int.TryParse(scope, out current))
+            int current = -1;
+            if (scope.Rows.Count == 0 || !int.TryParse(Convert.ToString(scope.Rows[0]["smo_delivery_status"]), out current))
             {
                 db.RollBackTransaction();
                 started = false;
@@ -342,9 +347,7 @@ public static partial class SalesOrderStatus
                 return "A production entry is being saved for this order. Try again in a moment.";
             }
             // Salesmen (user type 2) can view their orders but not change their status.
-            string userType = db.SelectScalarForTransaction("select user_type from tbl_user_details where user_id=@u",
-                new MySqlParameter[] { new MySqlParameter("@u", staffId) });
-            if (userType == "2")
+            if (Convert.ToString(scope.Rows[0]["user_type"]) == "2")
             {
                 db.RollBackTransaction();
                 started = false;
@@ -369,7 +372,7 @@ public static partial class SalesOrderStatus
                 + " where smo_id=@o and smo_delivery_status=@old",
                 new MySqlParameter[] { new MySqlParameter("@new", newStatus), new MySqlParameter("@u", staffId),
                     new MySqlParameter("@o", smoId), new MySqlParameter("@old", current),
-                    new MySqlParameter("@now", BranchClock.NowForSalesOrderInTransaction(db, smoId)) });
+                    new MySqlParameter("@now", BranchClock.FromBranchTimeZone(Convert.ToString(scope.Rows[0]["branch_timezone"]), Int(scope.Rows[0]["branch_id"]))) });
             if (db.SelectScalarForTransaction("select row_count()") != "1")
                 throw new InvalidOperationException("Sales order status update did not apply.");
 
@@ -377,7 +380,9 @@ public static partial class SalesOrderStatus
                 db.ExecuteQueryForTransaction("delete r from tbl_item_batchstock_reserve r "
                     + "inner join tbl_sales_items_order sio on sio.sio_id=r.sio_id where sio.smo_id=@o",
                     new MySqlParameter[] { new MySqlParameter("@o", smoId) });
-            else if (newStatus == Approved)
+            // Only a resumed order has records to recalculate from: reserving, producing and invoicing all need an approved order, so a first
+            // approval is always plain Approved.
+            else if (newStatus == Approved && current == OnHold)
                 TryUpdateSalesOrderStatus(db, smoId, staffId);
 
             db.CommitTransaction();

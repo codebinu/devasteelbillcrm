@@ -45,6 +45,18 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
             var t = Request.Cookies["invntrystaffTypeID"];
             string staffType = t != null ? t.Value : "";
 
+            // The only postbacks are the status buttons, which redirect back to a fresh load: the order is not rendered here, and
+            // ChangeSalesOrderStatus checks the branch scope, permission and transition under the order lock. So skip the page load.
+            if (IsPostBack)
+            {
+                this.smoId = smoId;
+                this.staffId = staffId;
+                this.staffType = staffType;
+                currentStatus = SalesOrderStatus.Read(smoId);
+                statusChangeReady = true;
+                return;
+            }
+
             // Recalculate before showing the order, so a status left stale by a failed or interrupted recalculation is corrected on open.
             SalesOrderStatus.UpdateSalesOrderStatus(smoId);
 
@@ -54,24 +66,10 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
                 + "smo.smo_total,smo.smo_discount_amount,smo.smo_tax_amount,smo.smo_tax_excluded_amt,smo.smo_netamount,smo.smo_roundoff,"
                 + "smo.smo_delivery_status,smo.smo_payment_type,smo.smo_order_type,"
                 + "DATE_FORMAT(smo.smo_date,'%d-%b-%Y %H:%i') as orderDate,concat(ifnull(ud.first_name,''),' ',ifnull(ud.last_name,'')) as seller_name,"
-                + "smo.smo_approved_id,smo.smo_processed_id,smo.smo_packed_id,smo.smo_delivered_id,smo.smo_cancelled_id,"
-                + "DATE_FORMAT(smo.smo_approved_date,'%Y-%m-%d %H:%i') as approved_date,"
-                + "DATE_FORMAT(smo.smo_processed_date,'%Y-%m-%d %H:%i') as processed_date,"
-                + "DATE_FORMAT(smo.smo_packed_date,'%Y-%m-%d %H:%i') as packed_date,"
-                + "DATE_FORMAT(smo.smo_delivered_date,'%Y-%m-%d %H:%i') as delivered_date,"
-                + "DATE_FORMAT(smo.smo_cancelled_date,'%Y-%m-%d %H:%i') as cancelled_date,"
-                + "trim(concat_ws(' ',approved.first_name,approved.last_name)) as approved_user,"
-                + "trim(concat_ws(' ',processed.first_name,processed.last_name)) as processed_user,"
-                + "trim(concat_ws(' ',packed.first_name,packed.last_name)) as packed_user,"
-                + "trim(concat_ws(' ',delivered.first_name,delivered.last_name)) as delivered_user,"
-                + "trim(concat_ws(' ',cancelled.first_name,cancelled.last_name)) as cancelled_user "
+                + SalesOrderStatusView.StatusColumnsSql
                 + "from tbl_sales_master_order smo inner join tbl_customer tc on tc.cust_id=smo.cust_id "
                 + "left join tbl_branch tb on tb.branch_id=smo.branch_id left join tbl_user_details ud on ud.user_id=smo.smo_userid "
-                + "left join tbl_user_details approved on approved.user_id=smo.smo_approved_id "
-                + "left join tbl_user_details processed on processed.user_id=smo.smo_processed_id "
-                + "left join tbl_user_details packed on packed.user_id=smo.smo_packed_id "
-                + "left join tbl_user_details delivered on delivered.user_id=smo.smo_delivered_id "
-                + "left join tbl_user_details cancelled on cancelled.user_id=smo.smo_cancelled_id "
+                + SalesOrderStatusView.StatusJoinsSql
                 + "where smo.smo_id=@id and smo.branch_id in (select branch_id from tbl_user_branches where user_id=@u)";
             var ps = new List<MySqlParameter> { new MySqlParameter("@id", smoId), new MySqlParameter("@u", staffId) };
             if (staffType == "2")
@@ -103,26 +101,27 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
             }
             BindStatusActions();
 
-            // Salesmen (type 2) can view their own orders but cannot change the status.
+            // Salesmen (type 2) can view their own orders but cannot change the status. The buttons are always rendered for the others and
+            // only hidden, so Approve can switch them in place.
             bool canAct = staffType != "2";
-            btnApprove.Visible = canAct && SalesOrderStatus.CanApprove(st);
-            btnHold.Visible = canAct && SalesOrderStatus.CanHold(st);
-            btnCancelCustomer.Visible = canAct && SalesOrderStatus.CanCancel(st);
-            btnCancelCompany.Visible = btnCancelCustomer.Visible;
-            HasActions = btnApprove.Visible || btnHold.Visible || btnCancelCustomer.Visible;
-            if (!canAct)
-                ActionHint = "You do not have permission to change the status of this order.";
-            else if (!HasActions)
-                ActionHint = SalesOrderStatus.IsCancelled(st) ? "This order is cancelled; no further status changes are allowed." : "No further actions are available for this order status.";
-            else if (st == SalesOrderStatus.OnHold)
-                ActionHint = "This order is on hold. Stock cannot be reserved or invoiced until it is approved again; approving restores its status from its reservations and invoices.";
-            else if (st == SalesOrderStatus.FullyDelivered)
-                ActionHint = "A fully delivered order cannot be put on hold.";
+            btnApprove.Visible = btnHold.Visible = btnCancelCustomer.Visible = btnCancelCompany.Visible = canAct;
+            if (canAct)
+            {
+                if (!SalesOrderStatus.CanApprove(st)) btnApprove.Style["display"] = "none";
+                if (!SalesOrderStatus.CanHold(st)) btnHold.Style["display"] = "none";
+                if (!SalesOrderStatus.CanCancel(st))
+                {
+                    btnCancelCustomer.Style["display"] = "none";
+                    btnCancelCompany.Style["display"] = "none";
+                }
+            }
+            HasActions = canAct && (SalesOrderStatus.CanApprove(st) || SalesOrderStatus.CanHold(st) || SalesOrderStatus.CanCancel(st));
+            ActionHint = SalesOrderStatusView.ActionHint(st, canAct);
 
             switch (Request.QueryString["done"])
             {
-                case "approved": ActionMessage = "Sales order approved. It is now eligible for stock reservation."; break;
-                case "resumed": ActionMessage = "Sales order approved again. Its status was recalculated from its reservations and invoices."; break;
+                case "approved": ActionMessage = SalesOrderStatusView.ApprovedMessage; break;
+                case "resumed": ActionMessage = SalesOrderStatusView.ResumedMessage; break;
                 case "hold": ActionMessage = "Sales order put on hold. Existing reservations were kept; no further reservations or invoices are allowed until it is approved again."; break;
                 case "cancelled": ActionMessage = "Sales order cancelled. Its stock reservations were released."; break;
                 case "failed": ActionMessage = "The status could not be changed because the order was modified or is not in a valid state."; break;
@@ -640,66 +639,33 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
     protected bool HasActions;
     protected string ActionHint = "";
     protected string ActionMessage = "";
-    protected readonly List<StatusAction> StatusActions = new List<StatusAction>();
+    protected List<StatusActionRow> StatusActions = new List<StatusActionRow>();
     int smoId, staffId, currentStatus = -1;
+    bool statusChangeReady;
     string staffType = "";
 
-    protected sealed class StatusAction
+    // Approves the order without a postback: the page updates itself from the result, so nothing but the status change is done here.
+    [WebMethod]
+    public static OrderApproveResult ApproveOrder(int smoId)
     {
-        public string Status;
-        public string Css;
-        public string User;
-        public string Date;
+        int staffId;
+        string staffType;
+        ValidateRemarkRequest(smoId, out staffId, out staffType);
+        return SalesOrderStatusView.Approve(smoId, staffId, staffType);
+    }
+
+    [WebMethod]
+    public static InvoiceBarResult LoadInvoiceBar(int smoId)
+    {
+        int staffId;
+        string staffType;
+        ValidateRemarkRequest(smoId, out staffId, out staffType);
+        return SalesOrderStatusView.LoadInvoiceBar(smoId, staffId, staffType);
     }
 
     void BindStatusActions()
     {
-        StatusActions.Clear();
-        int createdStatus = currentStatus == SalesOrderStatus.Draft ? SalesOrderStatus.Draft : SalesOrderStatus.New;
-        StatusActions.Add(new StatusAction {
-            Status = SalesOrderStatus.Name(createdStatus) + " (Created)", Css = SalesOrderStatus.Css(createdStatus),
-            User = DisplayRecordedValue(Order["seller_name"]),
-            Date = DisplayRecordedValue(Order["orderDate"])
-        });
-        bool isDelivered = currentStatus == SalesOrderStatus.FullyDelivered || currentStatus == SalesOrderStatus.PartiallyDelivered;
-        bool isCancelled = SalesOrderStatus.IsCancelled(currentStatus);
-        if (!SalesOrderStatus.IsUnapproved(currentStatus))
-            AddStatusAction("approved", SalesOrderStatus.Name(SalesOrderStatus.Approved), SalesOrderStatus.Css(SalesOrderStatus.Approved), currentStatus == SalesOrderStatus.Approved);
-        // Orders approved before the Processed status existed carry processed details too, so it is listed only once the order is really Processed.
-        if (currentStatus == SalesOrderStatus.Processed || currentStatus == SalesOrderStatus.OnHold || isDelivered || isCancelled)
-            AddStatusAction("processed", SalesOrderStatus.Name(SalesOrderStatus.Processed), SalesOrderStatus.Css(SalesOrderStatus.Processed), currentStatus == SalesOrderStatus.Processed);
-        if (isDelivered || isCancelled)
-            AddStatusAction("packed", "Packed", "label label-info", false);
-        if (isDelivered)
-            AddStatusAction("delivered", SalesOrderStatus.Name(currentStatus), SalesOrderStatus.Css(currentStatus), true);
-        if (currentStatus == SalesOrderStatus.OnHold)
-        {
-            StatusActions.Add(new StatusAction {
-                Status = SalesOrderStatus.Name(currentStatus), Css = SalesOrderStatus.Css(currentStatus), User = "Not recorded", Date = "Not recorded"
-            });
-        }
-        if (isCancelled)
-            AddStatusAction("cancelled", SalesOrderStatus.Name(currentStatus), SalesOrderStatus.Css(currentStatus), true);
-    }
-
-    void AddStatusAction(string field, string status, string css, bool isCurrent)
-    {
-        string date = DisplayRecordedValue(Order[field + "_date"]);
-        string userId = Convert.ToString(Order["smo_" + field + "_id"]).Trim();
-        if (!isCurrent && (userId == "" || userId == "0") && date == "Not recorded")
-            return;
-
-        string user = DisplayRecordedValue(Order[field + "_user"]);
-        if (user == "Not recorded" && userId != "" && userId != "0")
-            user = "User #" + userId;
-        StatusActions.Add(new StatusAction { Status = status, Css = css, User = user, Date = date });
-    }
-
-    static string DisplayRecordedValue(object value)
-    {
-        string text = Convert.ToString(value).Trim();
-        return text == "" || text.StartsWith("0000-") || text.StartsWith("00-")
-            ? "Not recorded" : text;
+        StatusActions = SalesOrderStatusView.BuildActions(Order, currentStatus);
     }
 
     protected void btnApprove_Click(object sender, EventArgs e)
@@ -726,7 +692,7 @@ public partial class web_sales_view_sales_order : System.Web.UI.Page
     // apply an invalid change.
     void ChangeStatus(int newStatus, string doneKey)
     {
-        bool ok = Order != null && staffType != "2" && SalesOrderStatus.CanTransition(currentStatus, newStatus)
+        bool ok = statusChangeReady && staffType != "2" && SalesOrderStatus.CanTransition(currentStatus, newStatus)
             && SalesOrderStatus.ChangeSalesOrderStatus(smoId, staffId, newStatus) == null;
         Response.Redirect("view_sales_order.aspx?smoId=" + smoId + "&done=" + (ok ? doneKey : "failed"));
     }

@@ -3,7 +3,7 @@
 --   tbl_sales_items_order.sio_width_m   width of an order line, in metres
 --   tbl_item_batch.itbh_width_m         width of a purchase / production batch, in metres
 -- The older columns (sio_width_cust_fraction, sio_width, itbh_width) are NOT changed: they keep the width in the linear unit of the line's UOM
--- (SQMT = metre, SQFT = 0.3048 m, SQINCH = 0.0254 m; the square root of the UOM factor for any other Area UOM), so quantities, the stored
+-- (SQMT = metre, SQFT = 0.305 m, SQINCH = 0.0254 m; the square root of the UOM factor for any other Area UOM), so quantities, the stored
 -- procedures, production and the mobile app keep working. Final quantities, prices and stock of saved documents are not touched.
 -- A NULL metre column is read as: older width x metres in one linear unit of its UOM, so the application also works before the backfill below.
 --

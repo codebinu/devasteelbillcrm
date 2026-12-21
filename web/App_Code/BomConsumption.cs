@@ -287,7 +287,7 @@ public static class BomConsumption
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // Item Master spec values are text such as "1.10M", "0.45MM", "8 FEET" or 10". A value without a unit is taken as metres.
-    // 0.3048 m per foot and 0.0254 m per inch are the exact definitions.
+    // 0.305 m per foot (the rate used for every sales / purchase calculation) and 0.0254 m per inch.
     public static bool TryParseMetres(string text, out decimal metres, out string error)
     {
         metres = 0m;
@@ -314,7 +314,7 @@ public static class BomConsumption
             case "FT":
             case "FEET":
             case "FOOT":
-            case "'": factor = 0.3048m; break;
+            case "'": factor = 0.305m; break;
             case "IN":
             case "INCH":
             case "INCHES":

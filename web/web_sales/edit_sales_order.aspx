@@ -9,7 +9,7 @@
     <script src="../js/common.js" type="text/javascript"></script>
     <script type="text/javascript" src="../js/jquery-2.0.3.js"></script>
     <script type="text/javascript" src="../js/jquery.cookie.js"></script>
-    <script type="text/javascript" src="../js/uom-conversion.js?v=widthm1"></script>
+    <script type="text/javascript" src="../js/uom-conversion.js?v=widthm2"></script>
     <script type="text/javascript" src="../js/item-remark.js"></script>
     <script type="text/javascript" src="../js/print-name.js"></script>
     <script type="text/javascript" src="../js/shipping-address.js"></script>
@@ -491,7 +491,7 @@
                 };
                 if (changed) {
                     var f = UomConversion.calculateFinalQuantity({
-                        uomId: s.uom, targetUomId: $tr.attr('data-target'), quantity: s.qty, length: s.len, width: s.wid
+                        uomId: s.uom, targetUomId: $tr.attr('data-target'), quantity: s.qty, length: s.len, width: s.wid, widthMetres: s.widM
                     });
                     var msg = '';
                     if (s.ftErr) msg = s.ftErr;
