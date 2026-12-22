@@ -1,0 +1,14 @@
+/* Generic report screen (report_view.aspx); builds on track-batch.css and stock-view.css */
+.rv-desc { font-size: 12px; margin-bottom: 10px; }
+.rv-main { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; }
+.rv-field { flex: 0 1 190px; }
+.rv-field label { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #6b7280; font-weight: 700; margin-bottom: 3px; display: block; }
+.rv-field .form-control { height: 38px; }
+.rv-field.rv-wh { flex: 1 1 320px; max-width: 460px; }
+.rv-field.rv-wh select { font-weight: 600; border: 2px solid #1a56c4; border-radius: 6px; }
+.rv-field.rv-actions { flex: 1 1 auto; text-align: right; }
+.rv-req { color: #b42318; }
+.rv-msg { margin: 12px 0 0; padding: 8px 12px; }
+.rv-card .v { font-size: 20px; }
+.rv-table td.rv-cell { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-table th { white-space: nowrap; }

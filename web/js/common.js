@@ -122,11 +122,22 @@ function loadMenu() {
     htm += '<li><a href="../web_opcenter/users.aspx"><label style="font-size:12px;">Users</label></a></li>';
     htm += '<li><a href="../web_opcenter/trackUsers.aspx"><label style="font-size:12px;">Track Users</label></a></li>';
     //htm += '<li><a href="../web_opcenter/leaveManagement.aspx"><label style="font-size:12px;">Leave Management</label></a></li>';
-        
+    htm += '</ul>';
+    htm += '</li>';
+
     htm += '<li><a><i class="fa fa-file-text-o"></i><label style="font-size:12px;">Reports</label><span class="fa fa-chevron-down"></span></a>';
     htm += '<ul class="nav child_menu">';
     htm += '<li><a href="../web_reports/stock_view.aspx"><label style="font-size:12px;">Stock View</label></a></li>';
     htm += '<li><a href="../web_reports/track_batch.aspx"><label style="font-size:12px;">Track Batch</label></a></li>';
+    htm += '<li><a href="../web_reports/daily_sales_register.aspx"><label style="font-size:12px;">Daily Sales Register</label></a></li>';
+    htm += '<li><a href="../web_reports/asm_item_sales.aspx"><label style="font-size:12px;">ASM Wise Item Sales</label></a></li>';
+    htm += '<li><a href="../web_reports/dispatch_consolidated.aspx"><label style="font-size:12px;">Dispatch Consolidated</label></a></li>';
+    htm += '<li><a href="../web_reports/loading_plan.aspx"><label style="font-size:12px;">Loading Plan</label></a></li>';
+    htm += '<li><a href="../web_reports/production_list.aspx"><label style="font-size:12px;">Production List</label></a></li>';
+    htm += '<li><a href="../web_reports/sales_order_status_report.aspx"><label style="font-size:12px;">Sales Order Status</label></a></li>';
+    htm += '<li><a href="../web_reports/pending_sales_orders.aspx"><label style="font-size:12px;">Pending Sales Orders</label></a></li>';
+    htm += '<li><a href="../web_reports/manufacturing_report.aspx"><label style="font-size:12px;">Manufacturing Report</label></a></li>';
+    htm += '<li><a href="../web_reports/profitability_report.aspx"><label style="font-size:12px;">Profitability (Invoice Wise)</label></a></li>';
 
     //htm += '<li><a href="../web_reports/SalesOverview.aspx"><label style="font-size:12px;">Sales Overview</label></a></li>';
     //htm += '<li><a href="../web_reports/profitAndLossReport.aspx"><label style="font-size:12px;">Profit & Loss Report</label></a></li>';
@@ -163,8 +174,6 @@ function loadMenu() {
     htm += '</ul>';
     htm += '</li>';
 
-    htm+='</ul>';
-    htm+='</li>';
     htm += '<li><a><i class="fa fa-gears"></i> <label style="font-size:12px;">Settings</label> <span class="fa fa-chevron-down"></span></a>';
     htm+='<ul class="nav child_menu">';
     htm += '<li><a href="../settings.aspx"><label style="font-size:12px;">Settings</label></a></li>';

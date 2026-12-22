@@ -276,6 +276,30 @@ Quantities are shown in the item's sales UOM and follow the existing workflows (
 - **Item type** (no raw / finished flag exists): Finished Goods when the item has a BOM, Raw Material when it is a BOM component, otherwise Other. **Category** is the item's stock group and **Brand** its spec brand (`tbl_item_master_spe_values`); there is no barcode column.
 - Orders still on the pre-migration status values (see `sales-order-status-migration.sql`) are not counted as active.
 
+## Operational reports
+
+Nine read-only reports live under **Reports** (`common.js` menu), each on its own page in `web/web_reports/` (own URL and code-behind: `daily_sales_register`, `asm_item_sales`, `dispatch_consolidated`, `loading_plan`, `production_list`, `sales_order_status_report`, `pending_sales_orders`, `manufacturing_report`, `profitability_report`). The pages share the markup in [`ReportShell.ascx`](web/web_reports/ReportShell.ascx), the script [`report-view.js`](web/js/report-view.js), one Excel export, [`report_export.aspx`](web/web_reports/report_export.aspx)`?r=<key>`, and one engine, [`ReportEngine.cs`](web/App_Code/ReportEngine.cs). Each report is a declaration in [`ReportDefs.cs`](web/App_Code/ReportDefs.cs): select list, FROM / WHERE, columns, extra filters and summary cards. A page only names its report key and forwards its two page methods (`getOptions`, `searchReport`) to [`ReportPage.cs`](web/App_Code/ReportPage.cs). Adding a report = one `ReportDef`, a copy of one of the small pages with its key, and a menu line.
+
+- **Mandatory filters on every report:** warehouse (limited to the user's `tbl_user_branches`, "All Warehouses" = every accessible one) and a date range (both dates required, From <= To, at most 366 days; enforced on the page and on the server). Other filters (search, ASM, Route Code, brand / thickness / machine, status) are optional.
+- **Paging and summary:** the grid is paginated on the server (25 / 50 / 100). The summary cards and the row count are aggregated over **all** rows that match the filters, never just the visible page. **Excel** exports every matching row (cap 100,000) in the screen's sort order, with title, warehouse and period above the table and a TOTAL row for the columns that can be added up. Quantity columns in mixed units (SQMT, KGS, NOS...) are not added up; the cards split them by unit.
+- **Permissions** (`tbl_user_permissions.page_id`, re-checked by every page method): Daily Sales Register, Dispatch, Loading Plan, Production List, Sales Order Status, Pending Sales Orders and Manufacturing use 27 (Sales Reports); ASM Wise Item Sales 28; Profitability 45 (Profit & Loss).
+
+| Key | Rows | Warehouse / date | Notes |
+|---|---|---|---|
+| `daily-sales-register` | one per invoice | `sm.branch_id` / `sm.sm_date` | Taxable = `sm_tax_excluded_amt`, Net = `sm_netamount`. |
+| `asm-item-sales` | one per invoice line | `sm.branch_id` / `sm.sm_date` | Rate = taxable amount / quantity; item specs from `tbl_item_master_spe_values`. |
+| `dispatch-consolidated` | one per invoice | `sm.branch_id` / `sm.sm_date` | SO via `sm_refid`; vehicle = `sm_vehicle_no` (else the vehicle user), driver = delivery man (`sm_delivered_id`, phone from `tbl_user_details`). |
+| `loading-plan` | one per order (status 2, 3, 9, 10) | `smo.branch_id` / `smo.smo_date` | Delivery site = the order's shipping address; Dispatched = YES (10) / PARTIAL (9) / NO. |
+| `production-list` | one per order line with a BOM (orders 2, 3, 9) | `smo.branch_id` / `smo.smo_date` | Remarks = the line's print name; raw-material batch = batches reserved for the line. |
+| `sales-order-status` | one per order line (orders 2, 3, 9, 10) | `smo.branch_id` / `smo.smo_date` | Dispatched = quantity on valid invoices; FG = own item reserved (line UOM); RM = other items reserved; WIP = still to produce while RM is reserved. |
+| `pending-sales-orders` | one per order (2, 3, 9) | `smo.branch_id` / `smo.smo_date` | Status = Produced (a production entry exists) / Partially Delivered / Reserved / Approved. |
+| `manufacturing-report` | one per production entry | output batch branch / `itpm_docdate` | Order via the finished batch `PRO-<itpm_id>-<sio_id>`. |
+| `profitability-invoice-wise` | one per invoice line (and batch) | `sm.branch_id` / `sm.sm_date` | Purchase rate = batch `itbh_cost` converted to the line UOM (else `itbs_purchase_price`); sales rate before tax. |
+
+Shared rules: an invoice is a `tbl_sales_master` row with an invoice number that is not cancelled / rejected (`sm_delivery_status` 4 / 5) and not an inter-stock transfer. An order with no saved number is shown as `#<order id>`. **ASM** = the customer's assigned user (`tbl_customer.user_id`); **Route Code** = the district of the customer's location. **Item weight** = quantity x the Item Master `itsv_spec_weight_kg` (kg per sales unit; a KGS quantity is the weight itself); items with no weight count as 0.
+
+Known gaps, not implemented yet: Modified User on orders, scrap weight and an `MF` production numbering, Addt Exp1 / Exp2 on the profitability report (shown as 0), and a planned loading / dispatch date on orders.
+
 ## Stored procedures
 
 The configured database currently exposes these procedures:
