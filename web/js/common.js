@@ -116,6 +116,8 @@ function loadMenu() {
     //htm += '</ul>';
     //htm += '</li>';
 
+    htm += '<li><a href="../web_inventory/qr_manager.aspx"><i class="fa fa-qrcode"></i> <label style="font-size:12px;">QR Manager</label></a></li>';
+
     htm += '<li><a><i class="fa fa-wrench"></i><label style="font-size:12px;">OP Center</label> <span class="fa fa-chevron-down"></span></a>';
     htm+='<ul class="nav child_menu">';
     htm += ' <li><a href="../web_opcenter/userTypes.aspx"><label style="font-size:12px;">User Types</label></a></li>';

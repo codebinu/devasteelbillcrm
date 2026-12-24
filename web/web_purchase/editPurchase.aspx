@@ -759,8 +759,8 @@
             $("#itemSpec_Taxable").val(taxable.toFixed(2));
             $("#itemSpec_TaxAmount").val(tax.toFixed(2));
             $("#itemSpec_Net").val(net.toFixed(2));
-            // Net Purchase Cost = (Taxable Value + Cost With Invoice + Cost Without Invoice + Round Off) / Final Quantity, rounded up to 2 decimals (tax excluded; no line-level round off)
-            $("#itemSpec_NetCost").val(qty > 0 ? (Math.ceil((taxable + costWithout) / qty * 100 - 1e-9) / 100).toFixed(2) : "");
+            // Net Purchase Cost = (Taxable Value + Cost With Invoice + Cost Without Invoice + Round Off) / Final Quantity, rounded to 2 decimals (tax excluded; no line-level round off)
+            $("#itemSpec_NetCost").val(qty > 0 ? (Math.round((taxable + costWithout) / qty * 100 + 1e-9) / 100).toFixed(2) : "");
         }
 
         function specResetForm() {
