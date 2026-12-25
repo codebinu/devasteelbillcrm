@@ -12,3 +12,11 @@
 .rv-card .v { font-size: 20px; }
 .rv-table td.rv-cell { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-table th { white-space: nowrap; }
+
+/* Filter row: left-aligned, wraps evenly however many filters a report has (the Bootstrap column floats made the last filter drift right) */
+#divFilters { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-start; }
+#divFilters:before, #divFilters:after { display: none; }
+#divFilters > .form-group { float: none; width: auto; flex: 0 0 200px; margin-bottom: 10px; }
+#divFilters > .form-group:first-child { flex: 0 0 320px; }
+#divFilters label { display: block; margin-bottom: 3px; line-height: 16px; }
+#divFilters .form-control, #divFilters .input-group-addon { height: 34px; }

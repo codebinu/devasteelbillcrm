@@ -38,6 +38,17 @@
         #popupQr .form-control[readonly] { background: #f3f4f6; font-weight: 600; }
         #popupQr .qr-hint { font-size: 12px; color: #6b7280; margin-top: 4px; }
         #popupQr .qr-error { display: none; margin: 0 0 10px; }
+        #popupPrint .pr-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 18px; margin-bottom: 10px; }
+        #popupPrint .pr-bar label { display: block; font-size: 12px; color: #6b7280; margin-bottom: 2px; }
+        #popupPrint .pr-list { max-height: 300px; overflow-y: auto; border: 1px solid #e5e7eb; }
+        #popupPrint .pr-list .table { margin-bottom: 0; }
+        #popupPrint .pr-selected { font-size: 14px; color: #4b5563; }
+        #popupPrint .pr-selected b { color: #d00101; font-size: 16px; }
+        #popupPrint .pr-done { display: none; margin-top: 12px; }
+        #popupPrint .pr-history { margin-top: 14px; }
+        #popupPrint .pr-history h5 { margin: 0 0 6px; font-weight: 600; }
+        #popupPrint .pr-error { display: none; margin: 0 0 10px; }
+        .tb-badge-confirmed { background: #e3f6ec; color: #17794a; }
     </style>
 
     <script type="text/javascript">
@@ -47,6 +58,8 @@
         var MAX_PER_RUN = 10000;
         var qrStart = 0;     // start serial shown in the modal
         var generating = false;
+        var curPage = 1;
+        var batchRows = {};  // the listed batches by id, for the Print modal
 
         $(document).ready(function () {
             if (!$.cookie("invntrystaffBranchId")) {
@@ -70,6 +83,20 @@
                 if (e.which == 13) { generateQr(); return false; }
             });
             $("#popupQr").on("shown.bs.modal", function () { $("#txtCount").focus(); });
+            $("#tblPrQrs").on("change", ".chkQr", function () {
+                setSerial($(this).val(), this.checked);
+                updateSelected();
+                $("#chkPage").prop("checked", $(".chkQr:not(:checked)").length == 0);
+            });
+            $("#chkPage").on("change", function () {
+                var on = this.checked;
+                $(".chkQr").each(function () { setSerial($(this).val(), on); $(this).prop("checked", on); });
+                updateSelected();
+                $("#chkPage").prop("checked", on);
+            });
+            $("#txtPrSearch").keypress(function (e) { if (e.which == 13) { loadPrintPage(1); return false; } });
+            $("#slPrPerpage").on("change", function () { pr.perpage = parseInt($(this).val(), 10); loadPrintPage(1); });
+            $("#txtPrFrom, #txtPrTo").on("input", function () { $(this).val($(this).val().replace(/\D/g, "")); });
             $('#form1').on('submit', function (e) { e.preventDefault(); });
             loadOptions();
             runSearch();
@@ -154,6 +181,7 @@
         }
 
         function loadPage(page) {
+            curPage = page;
             updateSortIcons();
             $("#tblBatches > tbody").html(TB.skeletonRows(Math.min(query.perpage, 8), COLS));
             TB.ajax("qr_manager.aspx/searchBatches",
@@ -174,21 +202,172 @@
             }
             $("#divSummary").html('QR codes: <b>' + num(obj.qr) + '</b> &nbsp;|&nbsp; Mapped: <b>' + num(obj.mapped) + '</b> &nbsp;|&nbsp; Printed batches: <b>' + obj.printed + '</b>');
             var h = "";
+            batchRows = {};
             $.each(obj.rows, function (i, r) {
+                batchRows[r.id] = r;
                 h += '<tr data-id="' + r.id + '">';
-                h += '<td class="qr-id">#' + TB.esc(r.id) + '</td>';
+                h += '<td class="qr-id"><a href="qr_batch.aspx?id=' + encodeURIComponent(r.id) + '" title="View the QR codes of this batch">#' + TB.esc(r.id) + '</a></td>';
                 h += '<td class="qr-range">' + TB.esc(r.start) + ' &ndash; ' + TB.esc(r.end) + '</td>';
                 h += '<td class="qr-num"><b>' + num(r.qty) + '</b></td>';
                 h += '<td class="qr-num">' + num(r.mapped) + ' <span class="tb-muted tb-small">of ' + num(r.qty) + '</span><div>' + mappingBadge(r) + '</div></td>';
                 h += '<td>' + printedBadge(r.printed) + '</td>';
                 h += '<td>' + (r.user ? TB.esc(r.user) : '<span class="tb-muted">&mdash;</span>') + '</td>';
                 h += '<td class="tb-nowrap">' + TB.date(r.created) + '</td>';
+                h += '<td class="tb-nowrap"><a class="btn btn-default btn-xs" href="qr_batch.aspx?id=' + encodeURIComponent(r.id) + '"><i class="fa fa-qrcode"></i> View QR Codes</a> '
+                    + '<button type="button" class="btn btn-primary btn-xs" onclick="openPrint(' + r.id + ');"><i class="fa fa-print"></i> Print</button></td>';
                 h += '</tr>';
             });
             $("#tblBatches > tbody").html(h);
             var from = (page - 1) * query.perpage + 1, to = Math.min(page * query.perpage, obj.count);
             $("#divRange").text("Showing " + from + "-" + to + " of " + obj.count);
             $("#divPagination").html(paginate(obj.count, query.perpage, page, "loadPage"));
+        }
+
+        // ---------- Print QR Codes ----------
+        var pr = { id: 0, start: 0, end: 0, qty: 0, sel: {}, count: 0, page: 1, perpage: 50, total: 0, lastPrintId: 0 };
+
+        function showPrintError(msg) {
+            if (msg) $("#divPrError").text(msg).show(); else $("#divPrError").hide().text("");
+        }
+
+        function updateSelected() {
+            $("#lblSelected").text(num(pr.count));
+            $("#lblSelectedOf").text(num(pr.qty));
+            $("#btnPrnGenerate").prop("disabled", pr.count == 0);
+            $("#chkPage").prop("checked", false);
+        }
+
+        function openPrint(id) {
+            var b = batchRows[id];
+            if (!b) return;
+            pr = { id: b.id, start: b.start, end: b.end, qty: b.qty, sel: {}, count: 0, page: 1, perpage: parseInt($("#slPrPerpage").val(), 10), total: 0, lastPrintId: 0 };
+            $("#lblPrBatch").text("#" + b.id + "  (" + b.start + " - " + b.end + ")");
+            $("#txtPrSearch, #txtPrFrom, #txtPrTo").val("");
+            $("#divPrDone").hide();
+            showPrintError("");
+            updateSelected();
+            $("#popupPrint").modal("show");
+            loadPrintPage(1);
+            loadPrints();
+        }
+
+        function loadPrintPage(page) {
+            pr.page = page;
+            $("#tblPrQrs > tbody").html(TB.skeletonRows(6, 3));
+            var f = {};
+            if ($.trim($("#txtPrSearch").val()) != "") f.search = $.trim($("#txtPrSearch").val());
+            TB.ajax("qr_manager.aspx/searchQrs", { headerId: pr.id, page: page, filters: f, perpage: pr.perpage, sortBy: "serial", sortDir: "asc" }, function (o) {
+                pr.total = o.count;
+                if (o.count == 0) {
+                    $("#tblPrQrs > tbody").html('<tr><td colspan="3"><div class="tb-state"><i class="fa fa-search"></i>No QR codes match.</div></td></tr>');
+                    $("#divPrPaging").html("");
+                    return;
+                }
+                var h = "";
+                $.each(o.rows, function (i, r) {
+                    h += '<tr><td style="width:36px"><input type="checkbox" class="chkQr" value="' + r.serial + '"' + (pr.sel[r.serial] ? ' checked="checked"' : '') + ' /></td>';
+                    h += '<td class="qr-range">' + TB.esc(r.serial) + '</td>';
+                    h += '<td>' + (r.mapped ? '<span class="tb-badge tb-badge-mapped">Mapped</span>' : '<span class="tb-badge tb-badge-unmapped">Not mapped</span>') + '</td></tr>';
+                });
+                $("#tblPrQrs > tbody").html(h);
+                $("#divPrPaging").html(paginate(o.count, pr.perpage, page, "loadPrintPage"));
+                $("#chkPage").prop("checked", $(".chkQr").length > 0 && $(".chkQr:not(:checked)").length == 0);
+            }, function () {
+                $("#tblPrQrs > tbody").html('<tr><td colspan="3"><div class="tb-state tb-error"><i class="fa fa-exclamation-triangle"></i>Unable to load the QR codes.</div></td></tr>');
+            });
+        }
+
+        function setSerial(serial, on) {
+            if (on && !pr.sel[serial]) { pr.sel[serial] = true; pr.count++; }
+            else if (!on && pr.sel[serial]) { delete pr.sel[serial]; pr.count--; }
+        }
+
+        function printSelectAll() {
+            for (var s = pr.start; s <= pr.end; s++) setSerial(s, true);
+            $(".chkQr").prop("checked", true);
+            updateSelected();
+            $("#chkPage").prop("checked", $(".chkQr").length > 0);
+        }
+
+        function printDeselectAll() {
+            pr.sel = {}; pr.count = 0;
+            $(".chkQr").prop("checked", false);
+            updateSelected();
+        }
+
+        function printSelectRange() {
+            var from = parseInt($("#txtPrFrom").val(), 10), to = parseInt($("#txtPrTo").val(), 10);
+            if (isNaN(from) || isNaN(to)) { showPrintError("Enter the first and the last serial number of the range."); return; }
+            if (from > to) { showPrintError("The first serial number is greater than the last one."); return; }
+            if (from < pr.start || to > pr.end) { showPrintError("The range must be inside this batch (" + pr.start + " - " + pr.end + ")."); return; }
+            showPrintError("");
+            for (var s = from; s <= to; s++) setSerial(s, true);
+            $(".chkQr").each(function () { if (pr.sel[$(this).val()]) $(this).prop("checked", true); });
+            updateSelected();
+            $("#chkPage").prop("checked", $(".chkQr").length > 0 && $(".chkQr:not(:checked)").length == 0);
+        }
+
+        function selectionText() {
+            var keys = $.map(pr.sel, function (v, k) { return parseInt(k, 10); }).sort(function (a, b) { return a - b; });
+            var parts = [], i = 0;
+            while (i < keys.length) {
+                var j = i;
+                while (j + 1 < keys.length && keys[j + 1] == keys[j] + 1) j++;
+                parts.push(keys[i] == keys[j] ? String(keys[i]) : keys[i] + "-" + keys[j]);
+                i = j + 1;
+            }
+            return parts.join(",");
+        }
+
+        function downloadPrn(printId) {
+            var f = $('<iframe style="display:none"></iframe>').attr("src", "qr_print_download.aspx?id=" + encodeURIComponent(printId)).appendTo("body");
+            setTimeout(function () { f.remove(); }, 60000);
+        }
+
+        function loadPrints() {
+            $("#divPrHistory").html('<span class="tb-muted"><i class="fa fa-spinner fa-spin"></i> Loading print history...</span>');
+            TB.ajax("qr_manager.aspx/getPrints", { headerId: pr.id }, function (o) {
+                if (o.ok === false || !o.rows || o.rows.length == 0) { $("#divPrHistory").html('<span class="tb-muted tb-small">Not printed yet.</span>'); return; }
+                var h = '<table class="table table-condensed table-bordered"><thead><tr><th>Print</th><th>Labels</th><th>Serials</th><th>Generated</th><th>Status</th><th></th></tr></thead><tbody>';
+                $.each(o.rows, function (i, p) {
+                    h += '<tr><td>#' + p.id + '</td><td>' + num(p.count) + (p.full ? ' <span class="tb-muted tb-small">(whole batch)</span>' : '') + '</td>';
+                    h += '<td class="tb-small" style="word-break:break-all">' + TB.esc(p.selection) + '</td>';
+                    h += '<td class="tb-nowrap">' + TB.date(p.created) + (p.user ? '<div class="tb-muted tb-small">' + TB.esc(p.user) + '</div>' : '') + '</td>';
+                    h += '<td>' + (p.confirmed ? '<span class="tb-badge tb-badge-confirmed"><i class="fa fa-check-circle"></i> Printed</span>' : '<span class="tb-badge tb-badge-notprinted">Not confirmed</span>') + '</td>';
+                    h += '<td class="tb-nowrap"><button type="button" class="btn btn-default btn-xs" onclick="downloadPrn(' + p.id + ');"><i class="fa fa-download"></i> PRN</button>'
+                        + (p.confirmed ? '' : ' <button type="button" class="btn btn-success btn-xs" onclick="confirmPrint(' + p.id + ');"><i class="fa fa-check"></i> Confirm printed</button>') + '</td></tr>';
+                });
+                $("#divPrHistory").html(h + '</tbody></table>');
+            }, function () { $("#divPrHistory").html('<span class="text-danger tb-small">Unable to load the print history.</span>'); });
+        }
+
+        var prnBusy = false;
+        function generatePrn() {
+            if (prnBusy || pr.count == 0) return;
+            prnBusy = true;
+            $("#btnPrnGenerate").prop("disabled", true).html('<i class="fa fa-spinner fa-spin"></i> Generating...');
+            showPrintError("");
+            var done = function () { prnBusy = false; $("#btnPrnGenerate").html('<i class="fa fa-download"></i> Generate PRN &amp; Download'); updateSelected(); };
+            TB.ajax("qr_manager.aspx/createPrint", { headerId: pr.id, selection: selectionText() }, function (o) {
+                done();
+                if (o.ok === false) { showPrintError(o.message || "Unable to generate the PRN file."); return; }
+                pr.lastPrintId = o.printId;
+                downloadPrn(o.printId);
+                $("#lblDoneText").html("PRN file of print <b>#" + o.printId + "</b> (" + num(o.count) + " labels" + (o.full ? ", the whole batch" : ", partial selection") + ") downloaded. "
+                    + (o.full ? "Once the labels are printed, confirm it to mark the batch as printed." : "Confirm it once the labels are printed; a partial print does not mark the batch as printed."));
+                $("#divPrDone").show();
+                loadPrints();
+            }, function () { done(); showPrintError("The request failed. Please try again."); });
+        }
+
+        function confirmPrint(printId) {
+            TB.ajax("qr_manager.aspx/confirmPrint", { printId: printId }, function (o) {
+                if (o.ok === false) { showPrintError(o.message || "Unable to confirm the print."); return; }
+                showPrintError("");
+                if (printId == pr.lastPrintId) $("#divPrDone").hide();
+                loadPrints();
+                if (o.batchPrinted) loadPage(curPage);
+            }, function () { showPrintError("The request failed. Please try again."); });
         }
 
         // ---------- New QR Generation ----------
@@ -365,6 +544,7 @@
                                                 <th class="sortable" data-col="printed" onclick="sortBy('printed')">Printed<i class="fa fa-sort"></i></th>
                                                 <th class="sortable" data-col="user" onclick="sortBy('user')">Generated By<i class="fa fa-sort"></i></th>
                                                 <th class="sortable" data-col="date" onclick="sortBy('date')">Generated On<i class="fa fa-sort"></i></th>
+                                                <th>Actions</th>
                                             </tr>
                                         </thead>
                                         <tbody></tbody>
@@ -416,6 +596,76 @@
                     <div class="modal-footer">
                         <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
                         <button type="button" class="btn btn-success" id="btnGenerate" onclick="generateQr();" disabled="disabled"><i class="fa fa-qrcode"></i> Generate</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Print QR Codes modal -->
+        <div class="modal fade" id="popupPrint" tabindex="-1" role="dialog" aria-labelledby="popupPrintTitle" data-backdrop="static">
+            <div class="modal-dialog modal-lg" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                        <h4 class="modal-title" id="popupPrintTitle"><i class="fa fa-print"></i> Print QR Codes &ndash; Batch <span id="lblPrBatch"></span></h4>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-danger pr-error" id="divPrError" role="alert"></div>
+                        <div class="pr-bar">
+                            <div>
+                                <button type="button" class="btn btn-default btn-sm" onclick="printSelectAll();"><i class="fa fa-check-square-o"></i> Select All</button>
+                                <button type="button" class="btn btn-default btn-sm" onclick="printDeselectAll();"><i class="fa fa-square-o"></i> Deselect All</button>
+                            </div>
+                            <div>
+                                <label for="txtPrFrom">Serial range</label>
+                                <input type="text" class="form-control input-sm" id="txtPrFrom" style="width: 110px; display: inline-block;" placeholder="From" maxlength="19" inputmode="numeric" />
+                                <input type="text" class="form-control input-sm" id="txtPrTo" style="width: 110px; display: inline-block;" placeholder="To" maxlength="19" inputmode="numeric" />
+                                <button type="button" class="btn btn-default btn-sm" onclick="printSelectRange();"><i class="fa fa-plus"></i> Select Range</button>
+                            </div>
+                            <div>
+                                <label for="txtPrSearch">Find a serial</label>
+                                <input type="text" class="form-control input-sm" id="txtPrSearch" style="width: 140px; display: inline-block;" placeholder="Serial number" />
+                                <button type="button" class="btn btn-default btn-sm" onclick="loadPrintPage(1);"><i class="fa fa-search"></i></button>
+                            </div>
+                            <div class="pr-selected" style="margin-left: auto;">Selected: <b id="lblSelected">0</b> of <span id="lblSelectedOf">0</span></div>
+                        </div>
+                        <div class="pr-list">
+                            <table class="table table-condensed table-hover" id="tblPrQrs">
+                                <thead>
+                                    <tr><th style="width: 36px"><input type="checkbox" id="chkPage" title="Select the QR codes on this page" /></th><th>Serial No.</th><th>Status</th></tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                        <div class="tb-pager">
+                            <div id="divPrPaging"></div>
+                            <div>
+                                <span class="tb-muted tb-small">Rows per page</span>
+                                <select id="slPrPerpage" class="input-sm">
+                                    <option value="50" selected="selected">50</option>
+                                    <option value="100">100</option>
+                                    <option value="200">200</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="alert alert-info pr-done" id="divPrDone" role="alert">
+                            <span id="lblDoneText"></span>
+                            <div class="tb-small" style="margin-top: 6px;">
+                                Label: 110 &times; 50 mm, gap 3 mm (TVS LP 46 DLite). Send the downloaded <b>.PRN</b> file to the printer as raw data, e.g.
+                                <code>copy /b "file.prn" "\\localhost\&lt;printer share name&gt;"</code>.
+                            </div>
+                            <div style="margin-top: 8px;">
+                                <button type="button" class="btn btn-default btn-sm" onclick="downloadPrn(pr.lastPrintId);"><i class="fa fa-download"></i> Download again</button>
+                                <button type="button" class="btn btn-success btn-sm" onclick="confirmPrint(pr.lastPrintId);"><i class="fa fa-check"></i> Labels printed &ndash; Confirm</button>
+                            </div>
+                        </div>
+                        <div class="pr-history">
+                            <h5>Print history of this batch</h5>
+                            <div id="divPrHistory"></div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
+                        <button type="button" class="btn btn-primary" id="btnPrnGenerate" onclick="generatePrn();" disabled="disabled"><i class="fa fa-download"></i> Generate PRN &amp; Download</button>
                     </div>
                 </div>
             </div>

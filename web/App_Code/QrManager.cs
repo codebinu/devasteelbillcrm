@@ -7,6 +7,7 @@ using System.Data;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Web;
 
 // QR Manager (web_inventory/qr_manager.aspx): lists the QR code batches and generates new ones. Read the batch listing and the generator together:
 //  - One generation = one tbl_qr_code_header (start_series..end_series, created_by, is_printed = 0) + one tbl_qr_code_details row per serial (header_id, series_number;
@@ -19,7 +20,7 @@ public class QrException : Exception
     public QrException(string message) : base(message) { }
 }
 
-public static class QrManager
+public static partial class QrManager
 {
     // Same permission as the other Inventory pages (Item Master / Batch Master).
     public const int PageId = 12;
@@ -66,6 +67,7 @@ public static class QrManager
 
     static int I(object o) { return o == null || o == DBNull.Value ? 0 : Convert.ToInt32(o, CultureInfo.InvariantCulture); }
     static long L(object o) { return o == null || o == DBNull.Value ? 0L : Convert.ToInt64(o, CultureInfo.InvariantCulture); }
+    static decimal D(object o) { return o == null || o == DBNull.Value ? 0m : Convert.ToDecimal(o, CultureInfo.InvariantCulture); }
     static string S(object o) { return o == null || o == DBNull.Value ? "" : Convert.ToString(o, CultureInfo.InvariantCulture); }
     static string EscapeLike(string s) { return s.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_"); }
 
@@ -108,6 +110,25 @@ public static class QrManager
     }
 
     // ---------- access ----------
+    // The application stores branch-local times (tbl_branch.branch_timezone, see BranchClock), never the database clock, so every QR timestamp is the current time of the
+    // user's branch (the one selected at login, which must be one of the user's warehouses).
+    static DateTime BranchNow(MySqlConnection con, int staffId)
+    {
+        HttpCookie c = HttpContext.Current == null ? null : HttpContext.Current.Request.Cookies["invntrystaffBranchId"];
+        int branchId;
+        if (c == null || !int.TryParse(HttpUtility.UrlDecode(c.Value), out branchId) || branchId <= 0)
+            throw new QrException("Your warehouse is not selected. Please sign in again.");
+        string tz;
+        using (var cmd = new MySqlCommand("select b.branch_timezone from tbl_branch b inner join tbl_user_branches ub on ub.branch_id=b.branch_id where ub.user_id=@u and b.branch_id=@b", con))
+        {
+            cmd.Parameters.Add(P("@u", staffId));
+            cmd.Parameters.Add(P("@b", branchId));
+            tz = S(cmd.ExecuteScalar());
+        }
+        try { return BranchClock.FromBranchTimeZone(tz, branchId); }
+        catch (InvalidOperationException ex) { throw new QrException(ex.Message); }
+    }
+
     // Page methods bypass Page_Load, so the login cookies and the page permission are checked again here.
     public static int Staff()
     {
@@ -161,6 +182,13 @@ public static class QrManager
 
     public static string ApiGenerate(int count) { return Respond(() => Generate(Staff(), count)); }
 
+    public static string ApiBatch(int headerId) { return Respond(() => Batch(Staff(), headerId)); }
+
+    public static string ApiSearchQrs(int headerId, int page, Dictionary<string, string> filters, int perpage, string sortBy, string sortDir)
+    {
+        return RespondList(() => SearchQrs(Staff(), headerId, page, perpage, filters, sortBy, sortDir));
+    }
+
     // ---------- serials ----------
     // The last serial in use + 1: the greater of the details' series_number and the headers' end_series (a header whose details were removed still owns its range).
     static long NextSerial(MySqlConnection con, MySqlTransaction tx)
@@ -183,6 +211,7 @@ public static class QrManager
         using (MySqlConnection con = Open())
         using (new NamedLock(con, "qr_generate"))
         {
+            DateTime now = BranchNow(con, staffId);
             MySqlTransaction tx = con.BeginTransaction();
             try
             {
@@ -190,11 +219,12 @@ public static class QrManager
                 long end = start + count - 1;
 
                 long headerId;
-                using (var cmd = new MySqlCommand("insert into tbl_qr_code_header (start_series,end_series,is_printed,created_by) values (@s,@e,0,@u)", con, tx))
+                using (var cmd = new MySqlCommand("insert into tbl_qr_code_header (start_series,end_series,is_printed,created_by,created_at) values (@s,@e,0,@u,@t)", con, tx))
                 {
                     cmd.Parameters.Add(P("@s", start));
                     cmd.Parameters.Add(P("@e", end));
                     cmd.Parameters.Add(P("@u", staffId));
+                    cmd.Parameters.Add(P("@t", now));
                     cmd.ExecuteNonQuery();
                     headerId = cmd.LastInsertedId;
                 }
@@ -339,5 +369,91 @@ public static class QrManager
             user = S(r["user_name"])
         }).ToList();
         return JsonConvert.SerializeObject(new { count = count, qr = L(summary.Rows[0]["qr"]), printed = I(summary.Rows[0]["pr"]), mapped = L(summary.Rows[0]["mp"]), rows = rows });
+    }
+
+    // ---------- one batch and its QR codes (web_inventory/qr_batch.aspx) ----------
+    static object Batch(int staffId, int headerId)
+    {
+        DataTable dt = Q("select h.id,h.start_series,h.end_series," + TotalSql + " as qty," + MappedSql + " as mapped,ifnull(h.is_printed,0) as is_printed,"
+            + "date_format(h.created_at," + DateFmt + ") as created_at,"
+            + "(select concat_ws(' ',u.first_name,u.last_name) from tbl_user_details u where u.user_id=h.created_by) as user_name"
+            + ListFrom + "where h.id=@id", P("@id", headerId));
+        if (dt.Rows.Count == 0)
+            throw new QrException("The QR batch was not found.");
+        DataRow r = dt.Rows[0];
+        return new { ok = true, id = I(r["id"]), start = L(r["start_series"]), end = L(r["end_series"]), qty = L(r["qty"]), mapped = L(r["mapped"]), printed = I(r["is_printed"]) == 1, created = S(r["created_at"]), user = S(r["user_name"]) };
+    }
+
+    // One row per QR code of the batch; the item, batch and user are only filled once the QR is mapped.
+    static string SearchQrs(int staffId, int headerId, int page, int perpage, Dictionary<string, string> filters, string sortBy, string sortDir)
+    {
+        if (filters == null) filters = new Dictionary<string, string>();
+        if (page < 1) page = 1;
+        if (perpage != 25 && perpage != 50 && perpage != 100 && perpage != 200) perpage = 50;
+
+        const string from = " from tbl_qr_code_details d left join tbl_item_master im on im.itm_id=d.item_master_id left join tbl_item_batch bt on bt.itbh_id=d.batch_id "
+            + "left join tbl_user_details u on u.user_id=d.mapped_by ";
+        var ps = new List<MySqlParameter> { P("@h", headerId) };
+        string cond = " where d.header_id=@h";
+        string v;
+        DateTime dt;
+        if (filters.TryGetValue("search", out v) && v.Trim() != "")
+        {
+            // A serial number (or part of it), or text of the mapped item / batch.
+            cond += " and (cast(d.series_number as char) like @s or im.itm_name like @s or im.itm_code like @s or bt.itbh_no like @s or bt.itbh_custbatchid like @s)";
+            ps.Add(P("@s", "%" + EscapeLike(v.Trim()) + "%"));
+        }
+        if (filters.TryGetValue("status", out v))
+        {
+            if (v == "mapped") cond += " and d.mapped_at is not null";
+            else if (v == "unmapped") cond += " and d.mapped_at is null";
+        }
+        if (filters.TryGetValue("from_date", out v) && TryDate(v, out dt))
+        {
+            cond += " and d.mapped_at >= @from";
+            ps.Add(P("@from", dt.Date));
+        }
+        if (filters.TryGetValue("to_date", out v) && TryDate(v, out dt))
+        {
+            cond += " and d.mapped_at < @to";
+            ps.Add(P("@to", dt.Date.AddDays(1)));
+        }
+
+        DataTable summary = Q("select count(*) as c,ifnull(sum(d.mapped_at is not null),0) as mp" + from + cond, Clone(ps).ToArray());
+        int count = I(summary.Rows[0]["c"]);
+        if (count == 0)
+            return JsonConvert.SerializeObject(new { count = 0, mapped = 0, rows = new object[0] });
+
+        string key;
+        switch (sortBy)
+        {
+            case "status": key = "(d.mapped_at is not null)"; break;
+            case "item": key = "im.itm_name"; break;
+            case "batch": key = "bt.itbh_no"; break;
+            case "user": key = "user_name"; break;
+            case "mapped_at": key = "d.mapped_at"; break;
+            default: key = "d.series_number"; break;
+        }
+        string dir = (sortDir ?? "").ToLower() == "asc" ? "asc" : "desc";
+        int offset = (page - 1) * perpage;
+
+        DataTable rowsDt = Q("select d.id,d.series_number,d.item_master_id,im.itm_name,im.itm_code,d.batch_id," + BatchLabel.Sql("bt") + " as batch_no,"
+            + "concat_ws(' ',u.first_name,u.last_name) as user_name,date_format(d.mapped_at," + DateFmt + ") as mapped_at"
+            + from + cond + " order by " + key + " " + dir + ",d.series_number asc limit " + offset + "," + perpage, Clone(ps).ToArray());
+
+        var rows = rowsDt.Rows.Cast<DataRow>().Select(r => new
+        {
+            id = I(r["id"]),
+            serial = L(r["series_number"]),
+            mapped = S(r["mapped_at"]) != "",
+            itemId = I(r["item_master_id"]),
+            item = S(r["itm_name"]),
+            code = S(r["itm_code"]),
+            batchId = I(r["batch_id"]),
+            batch = S(r["batch_no"]),
+            user = S(r["user_name"]),
+            mappedAt = S(r["mapped_at"])
+        }).ToList();
+        return JsonConvert.SerializeObject(new { count = count, mapped = I(summary.Rows[0]["mp"]), rows = rows });
     }
 }

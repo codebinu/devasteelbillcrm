@@ -126,8 +126,103 @@ public static class ReportDefs
     {
         return new List<ReportDef>
         {
-            DailySales(), AsmItemSales(), Dispatch(), LoadingPlan(), ProductionList(), SalesOrderStatus(), PendingOrders(), Manufacturing(), Profitability()
+            DailySales(), AsmItemSales(), Dispatch(), LoadingPlan(), ProductionList(), SalesOrderStatus(), PendingOrders(), Manufacturing(), Profitability(),
+            SalesRegister(), PurchaseRegister()
         };
+    }
+
+    // CGST / SGST (UTGST is counted with SGST) / IGST amount of a line: the line's tax amount split by the line's tax rates.
+    static string TaxPart(string amount, string rates, string part)
+    {
+        string total = "(ifnull(" + rates + "cgst,0)+ifnull(" + rates + "sgst,0)+ifnull(" + rates + "utgst,0)+ifnull(" + rates + "igst,0)+ifnull(" + rates + "cess,0))";
+        string share = part == "cgst" ? "ifnull(" + rates + "cgst,0)" : part == "sgst" ? "(ifnull(" + rates + "sgst,0)+ifnull(" + rates + "utgst,0))" : "ifnull(" + rates + "igst,0)";
+        return "if(" + total + ">0,ifnull(" + amount + ",0)*" + share + "/" + total + ",0)";
+    }
+
+    // ================= 10. Sales register =================
+    static ReportDef SalesRegister()
+    {
+        string tax = "(select t_si.sm_id,sum(" + TaxPart("t_si.si_tax_amount", "t_si.si_item_", "cgst") + ") as cgst,sum(" + TaxPart("t_si.si_tax_amount", "t_si.si_item_", "sgst") + ") as sgst,"
+            + "sum(" + TaxPart("t_si.si_tax_amount", "t_si.si_item_", "igst") + ") as igst from tbl_sales_items t_si group by t_si.sm_id)";
+        var d = new ReportDef
+        {
+            Key = "sales-register", Title = "Detailed Sales Register Report",
+            Description = "Every invoice with its taxable value, CGST / SGST / IGST, loading charge, round off and net amount.",
+            PageId = 27, DateLabel = "Invoice date",
+            WhExpr = "sm.branch_id", DateExpr = "sm.sm_date", Where = InvoiceWhere,
+            Select = "sm.sm_id as id, sm.sm_id as oid, " + Dt("sm.sm_date") + " as inv_date, b.branch_name as unit, sm.sm_invoice_no as inv_no, c.cust_name as customer, "
+                + "ifnull(sm.sm_tax_excluded_amt,0) as taxable, ifnull(tx.cgst,0) as cgst, ifnull(tx.sgst,0) as sgst, ifnull(tx.igst,0) as igst, "
+                + "cast(null as decimal(18,2)) as freight, ifnull(sm.sm_loading_charge,0) as loading, cast(null as decimal(18,2)) as tcs, ifnull(sm.sm_roundoff,0) as roundoff, "
+                + "ifnull(sm.sm_netamount,0) as net, " + Asm + " as asm, dist.dis_name as route, "
+                + "coalesce((select replace(replace(sa.sosa_address,char(13),''),char(10),', ') from tbl_sales_order_shp_address sa where sa.sm_id=sm.sm_id limit 1),"
+                + "(select replace(replace(sa.sosa_address,char(13),''),char(10),', ') from tbl_sales_order_shp_address sa where sa.smo_id=sm.sm_refid and sa.sm_id=0 and ifnull(sm.sm_refid,0)>0 limit 1)) as site",
+            From = "tbl_sales_master sm" + CustJoin("sm") + BranchJoin("sm") + " left join " + tax + " tx on tx.sm_id=sm.sm_id",
+            SearchExprs = new[] { "sm.sm_invoice_no", "c.cust_name" }, SearchHint = "Invoice no. or customer",
+            DefaultSort = "inv_date", DefaultDir = "asc"
+        };
+        d.Filters.Add(AsmFilter());
+        d.Filters.Add(RouteFilter());
+        Cols(d, ReportCol.Hidden("id"), ReportCol.Hidden("oid"), ReportCol.Date("inv_date", "Date"), ReportCol.Text("unit", "Business Unit"), ReportCol.Ref("inv_no", "Invoice No.", SalesPage),
+            ReportCol.Text("customer", "Customer Ac. Name"), ReportCol.Money("taxable", "Taxable Value", true), ReportCol.Money("cgst", "CGST", true), ReportCol.Money("sgst", "SGST", true),
+            ReportCol.Money("igst", "IGST", true), ReportCol.Money("freight", "Freight Value", true).Hint("Freight is not recorded on invoices."), ReportCol.Money("loading", "Loading Charges", true),
+            ReportCol.Money("tcs", "TCS Value", true).Hint("TCS is not recorded on invoices."), ReportCol.Money("roundoff", "Round Off", true), ReportCol.Money("net", "Net Amount", true),
+            ReportCol.Text("asm", "ASM"), ReportCol.Text("route", "Route"), ReportCol.Text("site", "Delivery Site"));
+        d.Cards.Add(new ReportCard("Invoices", "count(*)", "int", "Invoices in the period (cancelled and rejected excluded)."));
+        d.Cards.Add(new ReportCard("Taxable Value", "sum(x.taxable)", "money", "Total taxable value."));
+        d.Cards.Add(new ReportCard("CGST", "sum(x.cgst)", "money", "Total CGST."));
+        d.Cards.Add(new ReportCard("SGST", "sum(x.sgst)", "money", "Total SGST."));
+        d.Cards.Add(new ReportCard("IGST", "sum(x.igst)", "money", "Total IGST."));
+        d.Cards.Add(new ReportCard("Loading Charges", "sum(x.loading)", "money", "Total loading charges."));
+        d.Cards.Add(new ReportCard("Round Off", "sum(x.roundoff)", "money", "Total round off."));
+        d.Cards.Add(new ReportCard("Net Amount", "sum(x.net)", "money", "Total invoice value."));
+        return d;
+    }
+
+    // ================= 11. Purchase register =================
+    static ReportDef PurchaseRegister()
+    {
+        const string first = "pi.pi_id=(select min(f_pi.pi_id) from tbl_purchase_items f_pi where f_pi.pm_id=pm.pm_id)";
+        var d = new ReportDef
+        {
+            Key = "purchase-register", Title = "Detailed Purchase Register Report",
+            Description = "Every purchase line with its bill, vendor, batch, taxable value and taxes. Round off and other charges are shown once per bill, on its first line.",
+            PageId = 39, DateLabel = "Bill date",
+            WhExpr = "pm.branch_id", DateExpr = "pm.pm_date", Where = "pm.pm_status=1",
+            Select = "pi.pi_id as id, pm.pm_id as oid, pm.pm_ref_no as doc_no, " + Dt("pm.pm_date") + " as bill_date, pm.pm_invoice_no as bill_no, vn.vn_name as vendor, b.branch_name as warehouse, "
+                + "concat(" + BatchLabel.Sql("bt") + ",ifnull(concat(' ',nullif(" + ItemDimension.Batch("bt", "bdu") + ",'')),'')) as batch_no, pi.itm_name as item_name, pi.itm_code as item_code, "
+                + "ifnull(pi.pi_qty,0) as qty, u.tum_name as uom, ifnull(pi.pi_price,0) as rate, ifnull(pi.pi_tax_excluded_total,0) as taxable, "
+                + TaxPart("pi.pi_tax_amount", "pi.pi_item_", "cgst") + " as cgst, " + TaxPart("pi.pi_tax_amount", "pi.pi_item_", "sgst") + " as sgst, " + TaxPart("pi.pi_tax_amount", "pi.pi_item_", "igst") + " as igst, "
+                + "cast(null as decimal(18,2)) as freight, if(" + first + ",ifnull(pm.pm_carry_forward_amt,0),0) as other, ifnull(pi.pi_discount_amount,0) as discount, "
+                + "if(" + first + ",ifnull(pm.pm_roundoff,0),0) as roundoff, ifnull(pi.pi_net_amount,0)+if(" + first + ",ifnull(pm.pm_roundoff,0)+ifnull(pm.pm_carry_forward_amt,0),0) as net, "
+                + "nullif(trim(sv.sm_vehicle_no),'') as vehicle",
+            From = "tbl_purchase_items pi inner join tbl_purchase_master pm on pm.pm_id=pi.pm_id left join tbl_vendor vn on vn.vn_id=pm.vn_id left join tbl_branch b on b.branch_id=pm.branch_id "
+                + "left join tbl_item_batch bt on bt.itbh_id=pi.itbh_id and ifnull(pi.itbh_id,0)>0" + ItemDimension.BatchJoin("bt", "bdu")
+                + " left join tbl_item_uom u on u.tum_id=pi.itsv_uom_purchase left join tbl_sales_master sv on sv.sm_id=pm.sm_id and ifnull(pm.sm_id,0)>0",
+            SearchExprs = new[] { "pm.pm_invoice_no", "cast(pm.pm_ref_no as char)", "vn.vn_name", "pi.itm_name", "pi.itm_code", "bt.itbh_no" }, SearchHint = "Bill / doc no., vendor, item or batch",
+            DefaultSort = "bill_date", DefaultDir = "asc"
+        };
+        d.Filters.Add(new ReportFilter
+        {
+            Key = "vendor", Label = "Vendor", Cond = "pm.vn_id=@v",
+            OptionsSql = "select v.vn_id,v.vn_name from tbl_vendor v where v.vn_id in (select distinct vn_id from tbl_purchase_master) order by v.vn_name"
+        });
+        Cols(d, ReportCol.Hidden("id"), ReportCol.Hidden("oid"), ReportCol.Ref("doc_no", "Doc No", "../web_purchase/managepurchase.aspx?purchaseId={oid}"), ReportCol.Date("bill_date", "Bill Date"),
+            ReportCol.Text("bill_no", "Bill No."), ReportCol.Text("vendor", "Vendor Ac. Name"), ReportCol.Text("warehouse", "Warehouse"), ReportCol.Text("batch_no", "Batch No."),
+            ReportCol.Text("item_name", "Item Name"), ReportCol.Text("item_code", "Item Code"), ReportCol.Qty("qty", "Quantity", false).Hint("Quantities are in each line's own unit, so the column is not added up."),
+            ReportCol.Text("uom", "Unit"), ReportCol.Money("rate", "Rate"), ReportCol.Money("taxable", "Taxable Value", true), ReportCol.Money("cgst", "CGST", true), ReportCol.Money("sgst", "SGST", true),
+            ReportCol.Money("igst", "IGST", true), ReportCol.Money("freight", "Freight Value", true).Hint("Freight is not recorded on purchases."),
+            ReportCol.Money("other", "Other Charges", true).Hint("The bill's carry forward amount, on its first line."), ReportCol.Money("discount", "Discount", true),
+            ReportCol.Money("roundoff", "Round Off", true).Hint("The bill's round off, on its first line."), ReportCol.Money("net", "Net Amount", true).Hint("Line net amount; the first line of a bill also carries the bill's round off and other charges, so the column adds up to the bills' net amounts."),
+            ReportCol.Text("vehicle", "Vehicle No.").Hint("From the sales invoice of an inter-stock transfer purchase."));
+        d.Cards.Add(new ReportCard("Purchase Bills", "count(distinct x.oid)", "int", "Distinct purchase bills."));
+        d.Cards.Add(new ReportCard("Lines", "count(*)", "int", "Purchase lines."));
+        d.Cards.Add(new ReportCard("Taxable Value", "sum(x.taxable)", "money", "Total taxable value."));
+        d.Cards.Add(new ReportCard("CGST", "sum(x.cgst)", "money", "Total CGST."));
+        d.Cards.Add(new ReportCard("SGST", "sum(x.sgst)", "money", "Total SGST."));
+        d.Cards.Add(new ReportCard("IGST", "sum(x.igst)", "money", "Total IGST."));
+        d.Cards.Add(new ReportCard("Round Off", "sum(x.roundoff)", "money", "Total round off."));
+        d.Cards.Add(new ReportCard("Net Amount", "sum(x.net)", "money", "Total of the bills' net amounts."));
+        return d;
     }
 
     // ================= 1. Daily Sales Register =================

@@ -116,7 +116,12 @@ function loadMenu() {
     //htm += '</ul>';
     //htm += '</li>';
 
-    htm += '<li><a href="../web_inventory/qr_manager.aspx"><i class="fa fa-qrcode"></i> <label style="font-size:12px;">QR Manager</label></a></li>';
+    htm += '<li><a><i class="fa fa-qrcode"></i> <label style="font-size:12px;">QR Manager</label><span class="fa fa-chevron-down"></span></a>';
+    htm += '<ul class="nav child_menu">';
+    htm += '<li><a href="../web_inventory/qr_manager.aspx"><label style="font-size:12px;">QR Manager</label></a></li>';
+    htm += '<li><a href="../web_inventory/qr_mapping.aspx"><label style="font-size:12px;">QR Item Mapping</label></a></li>';
+    htm += '</ul>';
+    htm += '</li>';
 
     htm += '<li><a><i class="fa fa-wrench"></i><label style="font-size:12px;">OP Center</label> <span class="fa fa-chevron-down"></span></a>';
     htm+='<ul class="nav child_menu">';
@@ -140,6 +145,8 @@ function loadMenu() {
     htm += '<li><a href="../web_reports/pending_sales_orders.aspx"><label style="font-size:12px;">Pending Sales Orders</label></a></li>';
     htm += '<li><a href="../web_reports/manufacturing_report.aspx"><label style="font-size:12px;">Manufacturing Report</label></a></li>';
     htm += '<li><a href="../web_reports/profitability_report.aspx"><label style="font-size:12px;">Profitability (Invoice Wise)</label></a></li>';
+    htm += '<li><a href="../web_reports/sales_register.aspx"><label style="font-size:12px;">Sales Register</label></a></li>';
+    htm += '<li><a href="../web_reports/purchase_register.aspx"><label style="font-size:12px;">Purchase Register</label></a></li>';
 
     //htm += '<li><a href="../web_reports/SalesOverview.aspx"><label style="font-size:12px;">Sales Overview</label></a></li>';
     //htm += '<li><a href="../web_reports/profitAndLossReport.aspx"><label style="font-size:12px;">Profit & Loss Report</label></a></li>';
@@ -186,7 +193,16 @@ function loadMenu() {
     htm += '<li><a href="../login.aspx"><i class="fa fa-power-off"></i><label style="font-size:12px;">Log Out</label><span class="fa fa-chevron-down"></span></a></li>';
     htm+='</ul>';
     htm+='</div>';
-    
+
+    // Icons have different glyph widths and the markup mixes spaces around them, which staggers the labels; use a fixed icon column instead.
+    htm = htm.replace(/<\/i>\s*<label style="font-size:12px;">\s*/g, '</i><label style="font-size:12px;">');
+    if (!document.getElementById('side-menu-align')) {
+        var alignStyle = document.createElement('style');
+        alignStyle.id = 'side-menu-align';
+        alignStyle.appendChild(document.createTextNode('.nav-md .nav.side-menu>li>a>i.fa{display:inline-block;width:22px;margin-right:8px;text-align:center}'));
+        document.head.appendChild(alignStyle);
+    }
+
     var menuParents = document.getElementsByClassName('main_menu_side hidden-print main_menu');
     if (menuParents.length > 0) {
         menuParents[0].innerHTML = htm;
@@ -194,7 +210,7 @@ function loadMenu() {
 
     var invoicedetails = document.getElementsByClassName('navbar nav_title');
     if (invoicedetails.length > 0) {
-        invoicedetails[0].innerHTML = "<a href='../dashboard.aspx' class='site_title'><i class='fa fa-file-text'></i><span>Invoice Me</span></a>";
+        invoicedetails[0].innerHTML = "<a href='../dashboard.aspx' class='site_title'><img src='../images/deva-mark.png' alt='DEVA STEELS' style='height:32px;width:auto;margin:-4px 8px 0 0;vertical-align:middle;'><span>Invoice Me</span></a>";
     }
 
     var sidemenudata = document.getElementsByClassName("profile clearfix");

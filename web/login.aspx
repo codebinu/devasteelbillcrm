@@ -184,7 +184,7 @@
         <div class="login_wrapper">
             <div class="col-md-12 col-sm-12 col-xs-12 animate form login_form " style="background-color: #ffffff; border-radius: 10px; border: 2px solid #516274">
                 <div>
-                    <h1 style="font-size: 40px; text-align: center; color: #3095da">Invoice<b style="color: #808080">Me</b></h1>
+                    <img src="images/deva-logo.png" alt="DEVA STEELS" style="display: block; margin: 12px auto 8px; height: 105px; width: auto; max-width: 80%;" />
                 </div>
                 <section class="login_content" style="width: 50%;">
                     <form class="form-horizontal" method="" action="">

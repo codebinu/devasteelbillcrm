@@ -145,6 +145,9 @@
                 theme: 'ios', display: 'modal', mode: 'scroller', dateFormat: 'dd-mm-yy'
             });
             $('.footerDivContent').html("Copyright " + new Date().getFullYear() + " &copy;");
+            // Deep link from the dashboard: sales_order_list.aspx?status=<order status or "cancelled">&branch=<warehouse id>
+            var qStatus = getQueryString("status");
+            if (qStatus && /^[a-z0-9]+$/i.test(qStatus) && $("#slOrderStatus option[value='" + qStatus + "']").length) $("#slOrderStatus").val(qStatus);
             getBranches();
         });
 
@@ -160,6 +163,8 @@
                         htm += '<option value="' + soEscape(row.branch_id) + '">' + soEscape(row.branch_name) + '</option>';
                     });
                     $("#slBranch").html(htm);
+                    var qBranch = getQueryString("branch");
+                    if (qBranch && /^[0-9]+$/.test(qBranch) && $("#slBranch option[value='" + qBranch + "']").length) $("#slBranch").val(qBranch);
                     Unloading();
                     searchOrders(1);
                 },
